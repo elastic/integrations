@@ -14,14 +14,18 @@ processors:
         not in top_level makes the route "/<prefix>/{other}" with event.action "<method>-request",
         and a literal segment after a known resource that is not in segments becomes {other},
         so probes such as /api/v1/chats/does-not-exist cannot add values to event.action or
-        open_webui.audit.route. A route that is not in the table gets
-        event.action "<entity>-<operations>": the entity is the singular of the first path
-        segment after /api/v1 or /api (users becomes user), the operations are the literal
-        segments that follow it (without id markers and the entity itself), and when the
-        last of them is not a known verb, an operation from the HTTP method is added
-        (DELETE delete, PUT and PATCH update, GET read, POST create on a collection and
-        update otherwise). Its category comes from the resources table (configuration for
-        any route with a config segment, api by default) and its type from the operation.
+        open_webui.audit.route. A numeric segment (the index of an Ollama or OpenAI connection,
+        as in /ollama/api/chat/0) becomes {idx} and the route is looked up without it. A route
+        that is not in the table gets event.action "<entity>-<operations>": the entity is the
+        singular of the first path segment after /api/v1 or /api (users becomes user), the
+        operations are the literal segments that follow it (without id markers and the entity
+        itself, with underscores written as hyphens), and the operation type comes from the last
+        known verb among them. When there is no verb, an operation from the HTTP method is added
+        (DELETE delete, PUT and PATCH update, GET read, POST create on a collection and update
+        otherwise). A DELETE always ends in a delete and a GET never keeps a verb that changes
+        something (it gets read). Its category comes from the resources table (configuration for
+        any route with a config segment, api by default) and its type from the operation; the
+        authentication category only uses start, end and info.
       lang: painless
       params:
         id_markers:
@@ -30,6 +34,7 @@ processors:
           oauth: '{provider}'
           actions: '{id}'
           webhooks: '{id}'
+          hooks: '{id}'
         routes:
           'POST /api/v1/auths/signin':
             action: signin
@@ -125,12 +130,12 @@ processors:
             type: [change]
           'POST /api/v1/users/user/settings/update':
             action: user-settings-update
-            category: [api]
-            type: [change]
+            category: [iam]
+            type: [user, change]
           'POST /api/v1/users/user/info/update':
             action: user-info-update
-            category: [api]
-            type: [change]
+            category: [iam]
+            type: [user, change]
           'POST /api/v1/scim/v2/Users':
             action: scim-user-create
             category: [iam]
@@ -246,11 +251,104 @@ processors:
             action: chat-completed
             category: [api]
             type: [info]
+          'POST /api/v1/auths/mfa/enroll/start':
+            action: mfa-enroll-start
+            category: [authentication]
+            type: [info]
+          'POST /api/v1/auths/mfa/enroll/confirm':
+            action: mfa-enroll-confirm
+            category: [iam]
+            type: [user, change]
+          'POST /api/v1/auths/mfa/recovery/codes':
+            action: mfa-recovery-codes-regenerate
+            category: [iam]
+            type: [user, change]
+          'POST /api/v1/auths/mfa/replace':
+            action: mfa-replace
+            category: [iam]
+            type: [user, change]
+          'POST /api/v1/auths/mfa/recover':
+            action: mfa-recover
+            category: [authentication]
+            type: [info]
+          'POST /api/v1/auths/mfa/challenge':
+            action: mfa-challenge
+            category: [authentication]
+            type: [info]
+          'POST /oauth/backchannel-logout':
+            action: oauth-backchannel-logout
+            category: [authentication]
+            type: [end]
+          'DELETE /api/v1/chats':
+            action: chat-delete-all
+            category: [api]
+            type: [deletion]
+          'GET /api/events/webhooks':
+            action: webhook-read
+            category: [configuration]
+            type: [access]
+          'POST /api/message/count_tokens':
+            action: count-tokens
+            category: [api]
+            type: [access]
+          'POST /ollama/api/embeddings':
+            action: embeddings
+            category: [api]
+            type: [access]
+            genai: embeddings
+          'POST /ollama/v1/embeddings':
+            action: embeddings
+            category: [api]
+            type: [access]
+            genai: embeddings
+          'POST /ollama/v1/chat/completions':
+            action: chat-completion
+            category: [api]
+            type: [access]
+            genai: chat
+          'POST /ollama/v1/completions':
+            action: text-completion
+            category: [api]
+            type: [access]
+            genai: text_completion
+          'POST /ollama/v1/messages':
+            action: chat-completion
+            category: [api]
+            type: [access]
+            genai: chat
+          'POST /ollama/v1/responses':
+            action: chat-completion
+            category: [api]
+            type: [access]
+            genai: chat
+          'POST /openai/responses':
+            action: chat-completion
+            category: [api]
+            type: [access]
+            genai: chat
+          'POST /api/v1/auths/update/timezone':
+            action: timezone-update
+            category: [iam]
+            type: [user, change]
+          'POST /api/v1/channels/webhooks/{id}/{other}':
+            action: channel-webhook-post
+            category: [api]
+            type: [creation]
+          'GET /api/v1/automations/hooks/{id}/{other}':
+            action: automation-hook-trigger
+            category: [api]
+            type: [access]
+          'POST /api/v1/automations/hooks/{id}/{other}':
+            action: automation-hook-trigger
+            category: [api]
+            type: [access]
         resources:
           auths:
             entity: ''
             category: authentication
-            type: [info]
+          oauth:
+            entity: oauth
+            category: authentication
           users:
             entity: user
             category: iam
@@ -296,6 +394,32 @@ processors:
             entity: task
           utils:
             entity: util
+          apps:
+            entity: app
+          artifacts:
+            entity: artifact
+          automations:
+            entity: automation
+          calendars:
+            entity: calendar
+          canvases:
+            entity: canvas
+          comments:
+            entity: comment
+          machines:
+            entity: machine
+          notifications:
+            entity: notification
+          pins:
+            entity: pin
+          skills:
+            entity: skill
+          teams:
+            entity: team
+          videos:
+            entity: video
+          runs:
+            entity: run
         top_level:
           'activity': true
           'analytics': true
@@ -372,6 +496,7 @@ processors:
           'analytics': true
           'api': true
           'api_key': true
+          'app': true
           'apps': true
           'archive': true
           'archived': true
@@ -383,10 +508,12 @@ processors:
           'auths': true
           'auto': true
           'automations': true
+          'backchannel-logout': true
           'backlinks': true
           'banner': true
           'banners': true
           'base': true
+          'batch': true
           'browser': true
           'cache': true
           'caldav': true
@@ -403,9 +530,13 @@ processors:
           'chats': true
           'check': true
           'children': true
+          'cleanup': true
+          'clients': true
           'clone': true
+          'code': true
           'code_execution': true
           'codes': true
+          'collection': true
           'collections': true
           'command': true
           'comments': true
@@ -419,7 +550,9 @@ processors:
           'connect': true
           'connections': true
           'connectors': true
+          'content': true
           'context': true
+          'copy': true
           'count': true
           'count_tokens': true
           'create': true
@@ -431,9 +564,13 @@ processors:
           'delete': true
           'details': true
           'diff': true
+          'dirs': true
           'disable': true
           'discover': true
+          'doc': true
+          'download': true
           'edit': true
+          'embed': true
           'embedding': true
           'embeddings': true
           'emoji': true
@@ -443,6 +580,9 @@ processors:
           'event': true
           'events': true
           'exchange': true
+          'execute': true
+          'expanded': true
+          'export': true
           'external': true
           'failed': true
           'favicon.png': true
@@ -464,11 +604,13 @@ processors:
           'health': true
           'history': true
           'hooks': true
+          'html': true
           'id': true
           'ids': true
           'image': true
           'image_prompt': true
           'images': true
+          'import': true
           'inbox': true
           'info': true
           'install': true
@@ -505,6 +647,8 @@ processors:
           'moa': true
           'model': true
           'models': true
+          'move': true
+          'mute': true
           'namespace': true
           'new': true
           'notes': true
@@ -517,7 +661,9 @@ processors:
           'options': true
           'overview': true
           'owners': true
+          'pages': true
           'params': true
+          'parent': true
           'password': true
           'path': true
           'paths': true
@@ -527,12 +673,17 @@ processors:
           'pinned': true
           'pins': true
           'pipelines': true
+          'post': true
           'preview': true
+          'priority': true
           'probe': true
           'process': true
           'profile': true
           'prompts': true
+          'ps': true
           'publish': true
+          'pull': true
+          'push': true
           'queries': true
           'query': true
           'reactions': true
@@ -544,14 +695,18 @@ processors:
           'refresh': true
           'refs': true
           'regenerate': true
+          'register': true
           'reindex': true
           'remove': true
+          'rename': true
           'replace': true
           'replies': true
           'request': true
           'requests': true
+          'reset': true
           'resolve': true
           'responses': true
+          'restart': true
           'restore': true
           'result': true
           'resume': true
@@ -559,7 +714,9 @@ processors:
           'retrieve-test': true
           'revoke': true
           'role': true
+          'rotate': true
           'router_models': true
+          'rpc': true
           'rsvp': true
           'run': true
           'runs': true
@@ -571,6 +728,7 @@ processors:
           'setup': true
           'share': true
           'shared': true
+          'show': true
           'signin': true
           'signout': true
           'signup': true
@@ -579,6 +737,7 @@ processors:
           'source': true
           'spec': true
           'specs': true
+          'speech': true
           'sse': true
           'ssh': true
           'start': true
@@ -601,18 +760,24 @@ processors:
           'templates': true
           'terminals': true
           'test': true
+          'text': true
           'thread': true
+          'timezone': true
           'title': true
           'toggle': true
           'token': true
           'tokens': true
           'tools': true
           'trace': true
+          'transcriptions': true
+          'unarchive': true
           'unload': true
           'unread': true
           'update': true
           'updates': true
           'upgrade': true
+          'upload': true
+          'uploads': true
           'url': true
           'usage': true
           'user': true
@@ -620,6 +785,7 @@ processors:
           'utils': true
           'v1': true
           'v2': true
+          'validate': true
           'valves': true
           'variables': true
           'vector': true
@@ -630,13 +796,21 @@ processors:
           'visibility': true
           'voices': true
           'waiting': true
+          'web': true
           'webhook': true
           'webhooks': true
           'ws': true
+          'youtube': true
         verbs:
           create: creation
           upload: creation
           clone: creation
+          fork: creation
+          register: creation
+          install: creation
+          post: creation
+          copy: creation
+          pull: creation
           add: change
           update: change
           remove: change
@@ -653,11 +827,57 @@ processors:
           enable: change
           disable: change
           setup: change
+          configure: change
+          start: change
+          stop: change
+          cancel: change
+          restart: change
+          upgrade: change
+          rotate: change
+          regenerate: change
+          rename: change
+          move: change
+          refresh: change
+          resolve: change
+          rsvp: change
+          join: change
+          reindex: change
+          cleanup: change
+          connect: change
+          mute: change
+          unload: change
+          load: change
+          replace: change
+          confirm: change
+          recover: change
+          publish: change
+          subscribe: change
+          process: change
+          push: change
           verify: info
+          test: info
+          probe: info
+          check: info
+          validate: info
+          preview: info
+          discover: info
+          challenge: info
           export: access
-          delete: deletion
           read: access
           completion: access
+          query: access
+          search: access
+          execute: access
+          run: access
+          call: access
+          speech: access
+          edit: access
+          retrieve-test: info
+          transcriptions: access
+          generations: access
+          download: creation
+          show: access
+          delete: deletion
         aliases:
           new: create
           completions: completion
@@ -671,6 +891,18 @@ processors:
           return s.length() >= 36 && s.length() <= 48 && s.charAt(8) == (char) '-' && s.charAt(13) == (char) '-'
             && s.charAt(18) == (char) '-' && s.charAt(23) == (char) '-' && (s.length() == 36 || s.charAt(36) == (char) '.');
         }
+        boolean isNumber(String s) {
+          // The index of an Ollama or OpenAI connection (url_idx) in /ollama/api/chat/0.
+          if (s.isEmpty() || s.length() > 4) {
+            return false;
+          }
+          for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) < (char) '0' || s.charAt(i) > (char) '9') {
+              return false;
+            }
+          }
+          return true;
+        }
         String method = '';
         if (ctx.http != null && ctx.http.request != null && ctx.http.request.method instanceof String) {
           method = ctx.http.request.method;
@@ -682,7 +914,11 @@ processors:
           if (s.isEmpty()) {
             continue;
           }
-          if (pending != null) {
+          if (pending == '{provider}' && (s == 'clients' || s == 'backchannel-logout')) {
+            // Routes of the OAuth clients of tool servers are not sign-in providers.
+            pending = null;
+            tpl.add(s);
+          } else if (pending != null) {
             tpl.add(pending);
             if (pending == '{id}' && rid == null) {
               rid = s;
@@ -693,6 +929,8 @@ processors:
             if (rid == null) {
               rid = s;
             }
+          } else if (isNumber(s) && tpl.size() > 0) {
+            tpl.add('{idx}');
           } else {
             tpl.add(s);
             if (params.id_markers.containsKey(s) && (s != 'oauth' || tpl.size() == 1)) {
@@ -765,6 +1003,10 @@ processors:
         List type = null;
         String genai = null;
         def route = params.routes.get(method + ' ' + template);
+        if (route == null && template.endsWith('/{idx}')) {
+          // The same route with an explicit connection index.
+          route = params.routes.get(method + ' ' + template.substring(0, template.length() - 6));
+        }
         if (unknownTop) {
           action = fallbackAction;
           category = ['api'];
@@ -802,25 +1044,56 @@ processors:
             if (t == 'config') {
               cat = 'configuration';
             }
-            if (params.id_markers.containsKey(t) || t == entity) {
+            if (t == 'id' || t == 'command' || t == entity) {
               continue;
             }
             ops.add(params.aliases.getOrDefault(t, t));
           }
-          if (ops.isEmpty() || !params.verbs.containsKey(ops.get(ops.size() - 1))) {
-            if (method == 'DELETE') {
-              ops.add('delete');
-            } else if (method == 'PUT' || method == 'PATCH') {
-              ops.add('update');
-            } else if (method == 'GET') {
-              ops.add('read');
-            } else if (method == 'POST') {
-              ops.add(ops.isEmpty() && !hasId ? 'create' : 'update');
+          // The operation is the last known verb among the literal segments (the last one that is in the verbs
+          // table), and the HTTP method when there is none. A read never carries a verb that changes
+          // something, and a DELETE always deletes.
+          String verb = null;
+          for (int i = ops.size() - 1; i >= 0 && verb == null; i--) {
+            if (params.verbs.containsKey(ops.get(i))) {
+              verb = ops.get(i);
             }
           }
-          String opType = ops.isEmpty() ? 'info' : params.verbs.getOrDefault(ops.get(ops.size() - 1), 'info');
-          String joined = String.join('-', ops);
+          String lastOp = ops.isEmpty() ? '' : ops.get(ops.size() - 1);
+          String lastVerbType = params.verbs.get(lastOp);
+          boolean mutatingLast = lastVerbType == 'creation' || lastVerbType == 'change' || lastVerbType == 'deletion';
+          if (method == 'DELETE') {
+            if (!ops.contains('delete')) {
+              ops.add('delete');
+            }
+            verb = 'delete';
+          } else if (method == 'GET' || method == 'HEAD') {
+            if (lastVerbType == null || mutatingLast) {
+              ops.add('read');
+              verb = 'read';
+            }
+          } else if (method == 'OPTIONS') {
+            ops.add('options');
+            verb = null;
+          } else if (verb == null) {
+            if (method == 'PUT' || method == 'PATCH') {
+              ops.add('update');
+              verb = 'update';
+            } else if (method == 'POST') {
+              verb = ops.isEmpty() && !hasId ? 'create' : 'update';
+              ops.add(verb);
+            }
+          }
+          String opType = verb == null ? 'info' : params.verbs.getOrDefault(verb, 'info');
+          if (cat == 'authentication') {
+            // ECS allows start, end and info for the authentication category.
+            opType = opType == 'creation' ? 'start' : (opType == 'deletion' ? 'end' : 'info');
+          }
+          if (entity.isEmpty() && ops.size() <= 1) {
+            entity = 'auth';
+          }
+          String joined = String.join('-', ops).replace('_', '-').replace('.', '-');
           action = entity.isEmpty() ? joined : (joined.isEmpty() ? entity : entity + '-' + joined);
+          action = action.replace('_', '-').replace('.', '-');
           category = [cat];
           if (r != null && r.type != null) {
             type = new ArrayList(r.type);

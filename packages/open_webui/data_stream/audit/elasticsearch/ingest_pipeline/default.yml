@@ -127,7 +127,7 @@ processors:
       target_field: '@timestamp'
       formats:
         - UNIX
-      if: ctx.json?.timestamp instanceof Number && ctx.json.timestamp < 1e11
+      if: ctx.json?.timestamp instanceof Number && ctx.json.timestamp >= 0 && ctx.json.timestamp < 1e11
       on_failure:
         - remove:
             field: json.timestamp
@@ -147,12 +147,12 @@ processors:
       description: The audit record timestamp is not a UNIX time in seconds, so @timestamp is left as the collection time.
       value: open_webui_invalid_timestamp
       allow_duplicates: false
-      if: ctx.json?.timestamp != null && !(ctx.json.timestamp instanceof Number && ctx.json.timestamp < 1e11)
+      if: ctx.json?.timestamp != null && !(ctx.json.timestamp instanceof Number && ctx.json.timestamp >= 0 && ctx.json.timestamp < 1e11)
   - remove:
       field: json.timestamp
       tag: remove_unparsed_json_timestamp
       ignore_missing: true
-      if: ctx.json?.timestamp != null && !(ctx.json.timestamp instanceof Number && ctx.json.timestamp < 1e11)
+      if: ctx.json?.timestamp != null && !(ctx.json.timestamp instanceof Number && ctx.json.timestamp >= 0 && ctx.json.timestamp < 1e11)
   - set:
       field: event.kind
       tag: set_event_kind

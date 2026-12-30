@@ -1,9 +1,11 @@
 ---
 description: >-
   Map Open WebUI inference records to ECS gen_ai fields: chat completion HTTP records (the
-  OpenAI-compatible or Ollama request body in request_object and the response, JSON or
-  streamed, in response_object) and model usage records (model and token usage). Token usage
-  comes only from the model usage records, so that the usage of a call is counted once.
+  OpenAI-compatible, Ollama, Anthropic Messages or OpenAI Responses request body in
+  request_object and the response, JSON or streamed, in response_object) and model usage
+  records (model and token usage). Chat routes that write model usage records get tokens only
+  from those records, so that the usage of a call is counted once; the direct proxy routes
+  (/openai/*, /ollama/*) write none, so their tokens come from the response body.
   gen_ai.provider.name is not set: Open WebUI routes a model to any configured backend and
   the audit record does not say which one served it.
 processors:
@@ -38,7 +40,11 @@ processors:
         Object decode(def v) {
           def d = v;
           if (v instanceof String) {
-            try { d = Json.load(v); } catch (Exception e) { d = v; }
+            // Json.load reads the leading number of a string such as "12 C, cloudy", so only objects and arrays are decoded.
+            String t = v.trim();
+            if (t.startsWith('{') || t.startsWith('[')) {
+              try { d = Json.load(t); } catch (Exception e) { d = v; }
+            }
           }
           if (d == null || d instanceof Map || d instanceof List) { return d; }
           return [['type': 'text', 'content': d.toString()]];
@@ -50,7 +56,7 @@ processors:
           } else if (content instanceof List) {
             for (def c : content) {
               if (!(c instanceof Map)) { continue; }
-              if (c.type == 'text' && c.text != null) {
+              if ((c.type == 'text' || c.type == 'input_text' || c.type == 'output_text') && c.text != null) {
                 out.add(['type': 'text', 'content': c.text]);
               } else if (c.type != null) {
                 out.add(['type': c.type]);
@@ -83,6 +89,7 @@ processors:
         }
         def maxTokens = param(rb, 'max_completion_tokens');
         if (maxTokens == null) { maxTokens = param(rb, 'max_tokens'); }
+        if (maxTokens == null) { maxTokens = param(rb, 'max_output_tokens'); }
         if (maxTokens == null) { maxTokens = param(rb, 'num_predict'); }
         if (maxTokens instanceof Number) { req.max_tokens = ((Number) maxTokens).longValue(); }
         for (def k : params.doubles) {
@@ -114,6 +121,47 @@ processors:
         if (rb.messages instanceof List) {
           for (def m : rb.messages) {
             if (!(m instanceof Map) || m.role == null) { continue; }
+            boolean blocks = false;
+            if (m.content instanceof List) {
+              for (def c : m.content) {
+                if (c instanceof Map && (c.type == 'tool_use' || c.type == 'tool_result' || c.type == 'thinking')) { blocks = true; }
+              }
+            }
+            if (blocks && m.role != 'tool') {
+              // Anthropic Messages API: tool_use and thinking blocks stay in the message, a tool_result goes to a
+              // role: tool message of its own, in source order.
+              List cur = new ArrayList();
+              for (def c : m.content) {
+                if (!(c instanceof Map)) { continue; }
+                if (c.type == 'tool_result') {
+                  if (!cur.isEmpty()) { input.add(['role': m.role, 'parts': cur]); cur = new ArrayList(); }
+                  Map p = ['type': 'tool_call_response'];
+                  if (c.tool_use_id != null) { p.id = c.tool_use_id; }
+                  def rc = c.content;
+                  if (rc instanceof List) {
+                    StringBuilder sb = new StringBuilder();
+                    for (def x : rc) { if (x instanceof Map && x.type == 'text' && x.text instanceof String) { sb.append(x.text); } }
+                    rc = sb.toString();
+                  }
+                  def r = decode(rc);
+                  if (r != null) { p.response = r; }
+                  input.add(['role': 'tool', 'parts': [p]]);
+                } else if (c.type == 'tool_use') {
+                  Map p = ['type': 'tool_call'];
+                  if (c.id != null) { p.id = c.id; }
+                  if (c.name != null) { p.name = c.name; }
+                  def ar = decode(c.input);
+                  if (ar != null) { p.arguments = ar; }
+                  cur.add(p);
+                } else if (c.type == 'thinking') {
+                  if (c.thinking instanceof String && !c.thinking.isEmpty()) { cur.add(['type': 'reasoning', 'content': c.thinking]); }
+                } else {
+                  cur.addAll(textParts([c]));
+                }
+              }
+              if (!cur.isEmpty()) { input.add(['role': m.role, 'parts': cur]); }
+              continue;
+            }
             List parts;
             if (m.role == 'tool') {
               Map p = ['type': 'tool_call_response'];
@@ -130,6 +178,34 @@ processors:
               }
             }
             input.add(['role': m.role, 'parts': parts]);
+          }
+        } else if (rb.input != null && ctx._temp.genai_operation != 'embeddings') {
+          // OpenAI Responses API: input is a string or a list of items; instructions is the system prompt.
+          if (rb.input instanceof String) {
+            if (!rb.input.isEmpty()) { input.add(['role': 'user', 'parts': [['type': 'text', 'content': rb.input]]]); }
+          } else if (rb.input instanceof List) {
+            for (def it : rb.input) {
+              if (!(it instanceof Map)) { continue; }
+              if (it.type == 'function_call') {
+                Map p = ['type': 'tool_call'];
+                if (it.call_id != null) { p.id = it.call_id; }
+                if (it.name != null) { p.name = it.name; }
+                def a = decode(it.arguments);
+                if (a != null) { p.arguments = a; }
+                input.add(['role': 'assistant', 'parts': [p]]);
+              } else if (it.type == 'function_call_output') {
+                Map p = ['type': 'tool_call_response'];
+                if (it.call_id != null) { p.id = it.call_id; }
+                def r = decode(it.output);
+                if (r != null) { p.response = r; }
+                input.add(['role': 'tool', 'parts': [p]]);
+              } else if (it.role != null) {
+                input.add(['role': it.role, 'parts': textParts(it.content)]);
+              }
+            }
+          }
+          if (rb.instructions instanceof String && !rb.instructions.isEmpty()) {
+            g.system_instructions = [['type': 'text', 'content': rb.instructions]];
           }
         } else if (rb.prompt instanceof String && !rb.prompt.isEmpty() && ctx._temp.genai_operation != 'embeddings') {
           input.add(['role': 'user', 'parts': [['type': 'text', 'content': rb.prompt]]]);
@@ -205,12 +281,18 @@ processors:
       tag: script_gen_ai_response
       description: >-
         Decode the response_object of an inference record: an OpenAI Chat Completions JSON
-        body, an Ollama chat or generate body, or a streamed response (OpenAI server-sent
-        events, or Ollama NDJSON chunks) whose deltas are joined per choice. The output
-        messages use the OTel finish_reason value; gen_ai.response.finish_reasons keeps the
-        provider value. The tool name, type and id arrays list the response's tool calls in
-        generation order. A response that Open WebUI truncated (2048 bytes) leaves the chunks
-        that are complete JSON and is tagged open_webui_response_object_invalid_json.
+        body, an Ollama chat or generate body, an Anthropic Messages body, an OpenAI Responses
+        body, or a streamed response (OpenAI server-sent events, Ollama NDJSON chunks,
+        Anthropic message events, Responses API events) whose deltas are joined per choice.
+        The output messages use the OTel finish_reason value; gen_ai.response.finish_reasons
+        keeps the provider value. The tool name, type and id arrays list the response's tool
+        calls in generation order. Reasoning content becomes a reasoning part before the text.
+        A response that Open WebUI truncated (2048 bytes by default) leaves the chunks that are
+        complete JSON; a body that is cut inside a chunk, or a stream without its end marker, is
+        tagged open_webui_response_object_invalid_json. Open WebUI writes no model usage record
+        for its direct proxy routes (/openai/*, /ollama/*), so the token usage that the
+        response itself reports is mapped there; the other routes get tokens from the model
+        usage records and would count them twice.
       lang: painless
       if: ctx.open_webui?.audit?.response_object instanceof String && ctx._temp?.genai_operation != 'embeddings'
       params:
@@ -222,11 +304,22 @@ processors:
           end_turn: stop
           max_tokens: length
           stop_sequence: stop
+          completed: stop
+          max_output_tokens: length
+          failed: error
+          cancelled: error
+        direct_prefixes:
+          - /openai/
+          - /ollama/
       source: |
         Object decode(def v) {
           def d = v;
           if (v instanceof String) {
-            try { d = Json.load(v); } catch (Exception e) { d = v; }
+            // Json.load reads the leading number of a string such as "12 C, cloudy", so only objects and arrays are decoded.
+            String t = v.trim();
+            if (t.startsWith('{') || t.startsWith('[')) {
+              try { d = Json.load(t); } catch (Exception e) { d = v; }
+            }
           }
           if (d == null || d instanceof Map || d instanceof List) { return d; }
           return [['type': 'text', 'content': d.toString()]];
@@ -234,10 +327,25 @@ processors:
         Map choice(Map agg, int idx) {
           Map a = agg.get(idx);
           if (a == null) {
-            a = ['role': null, 'content': '', 'finish': null, 'tools': new TreeMap()];
+            a = ['role': null, 'content': '', 'reasoning': '', 'finish': null, 'tools': new TreeMap()];
             agg.put(idx, a);
           }
           return a;
+        }
+        Map toolAt(Map a, int ti) {
+          Map t = a.tools.get(ti);
+          if (t == null) {
+            t = ['id': null, 'name': null, 'arguments': ''];
+            a.tools.put(ti, t);
+          }
+          return t;
+        }
+        void addArguments(Map t, def args) {
+          if (args instanceof String) {
+            t.arguments = t.arguments instanceof String ? t.arguments + args : args;
+          } else if (args instanceof Map) {
+            t.arguments = args;
+          }
         }
         void addToolCalls(Map a, def calls, boolean stream) {
           if (!(calls instanceof List)) { return; }
@@ -246,26 +354,106 @@ processors:
             // Streamed deltas carry the call index; complete messages list each call once.
             int ti = a.tools.size();
             if (stream && tc.index instanceof Number) { ti = ((Number) tc.index).intValue(); }
-            Map t = a.tools.get(ti);
-            if (t == null) {
-              t = ['id': null, 'name': null, 'arguments': ''];
-              a.tools.put(ti, t);
-            }
+            Map t = toolAt(a, ti);
             if (tc.id instanceof String) { t.id = tc.id; }
             if (tc.function instanceof Map) {
               if (tc.function.name instanceof String) { t.name = tc.function.name; }
-              def args = tc.function.arguments;
-              if (args instanceof String) {
-                t.arguments = t.arguments + args;
-              } else if (args instanceof Map) {
-                t.arguments = args;
-              }
+              addArguments(t, tc.function.arguments);
             }
           }
         }
+        void addReasoning(Map a, def m) {
+          // OpenAI-compatible servers send reasoning_content (or reasoning), Ollama sends thinking.
+          for (def k : ['reasoning_content', 'reasoning', 'thinking']) {
+            def r = m.get(k);
+            if (r instanceof String) { a.reasoning = a.reasoning + r; }
+          }
+        }
+        void addUsage(Map meta, def u) {
+          if (!(u instanceof Map)) { return; }
+          def i = u.prompt_tokens instanceof Number ? u.prompt_tokens : u.input_tokens;
+          def o = u.completion_tokens instanceof Number ? u.completion_tokens : u.output_tokens;
+          if (i instanceof Number) { meta.input = ((Number) i).longValue(); }
+          if (o instanceof Number) { meta.output = ((Number) o).longValue(); }
+          if (u.total_tokens instanceof Number) { meta.total = ((Number) u.total_tokens).longValue(); }
+        }
+        void addResponsesObject(Map r, Map agg, Map meta) {
+          // An OpenAI Responses API response: output items and a status.
+          Map a = choice(agg, 0);
+          a.role = 'assistant';
+          a.content = '';
+          a.reasoning = '';
+          a.tools.clear();
+          if (r.output instanceof List) {
+            for (def it : r.output) {
+              if (!(it instanceof Map)) { continue; }
+              if (it.type == 'message') {
+                if (it.content instanceof List) {
+                  for (def c : it.content) {
+                    if (c instanceof Map && (c.type == 'output_text' || c.type == 'text') && c.text instanceof String) {
+                      a.content = a.content + c.text;
+                    } else if (c instanceof Map && c.type == 'refusal' && c.refusal instanceof String) {
+                      a.content = a.content + c.refusal;
+                    }
+                  }
+                }
+              } else if (it.type == 'function_call') {
+                Map t = toolAt(a, a.tools.size());
+                if (it.call_id instanceof String) { t.id = it.call_id; }
+                if (it.name instanceof String) { t.name = it.name; }
+                addArguments(t, it.arguments);
+              } else if (it.type == 'reasoning' && it.summary instanceof List) {
+                for (def s : it.summary) {
+                  if (s instanceof Map && s.text instanceof String) { a.reasoning = a.reasoning + s.text; }
+                }
+              }
+            }
+          }
+          if (r.incomplete_details instanceof Map && r.incomplete_details.reason instanceof String) {
+            a.finish = r.incomplete_details.reason;
+          } else if (r.status instanceof String) {
+            a.finish = r.status;
+          }
+          if (r.id instanceof String) { meta.id = r.id; }
+          if (r.model instanceof String) { meta.model = r.model; }
+          addUsage(meta, r.usage);
+        }
         void addChunk(Map c, Map agg, Map meta, boolean stream) {
+          if (c.error != null) { meta.terminal = true; }
+          if (c.run_ids instanceof List) {
+            // The asynchronous chat run that Open WebUI started: the answer is delivered over the websocket, not in this response.
+            List runs = new ArrayList();
+            for (def r : c.run_ids) { if (r instanceof String) { runs.add(r); } }
+            if (!runs.isEmpty()) { meta.runs = runs; }
+          }
+          if (c.type instanceof String && c.type.startsWith('response.')) {
+            // OpenAI Responses API server-sent events. The completed event carries the whole response.
+            if (c.response instanceof Map && (c.type == 'response.completed' || c.type == 'response.incomplete' || c.type == 'response.failed')) {
+              addResponsesObject(c.response, agg, meta);
+              meta.terminal = true;
+            } else if (c.response instanceof Map) {
+              if (meta.id == null && c.response.id instanceof String) { meta.id = c.response.id; }
+              if (meta.model == null && c.response.model instanceof String) { meta.model = c.response.model; }
+            } else if (c.type == 'response.output_text.delta' && c.delta instanceof String) {
+              Map a = choice(agg, 0);
+              a.content = a.content + c.delta;
+            } else if (c.type == 'response.output_item.added' && c.item instanceof Map && c.item.type == 'function_call') {
+              Map t = toolAt(choice(agg, 0), c.output_index instanceof Number ? ((Number) c.output_index).intValue() : 0);
+              if (c.item.call_id instanceof String) { t.id = c.item.call_id; }
+              if (c.item.name instanceof String) { t.name = c.item.name; }
+            } else if (c.type == 'response.function_call_arguments.delta' && c.delta instanceof String) {
+              addArguments(toolAt(choice(agg, 0), c.output_index instanceof Number ? ((Number) c.output_index).intValue() : 0), c.delta);
+            }
+            return;
+          }
+          if (c.object == 'response' && c.output instanceof List) {
+            addResponsesObject(c, agg, meta);
+            meta.terminal = true;
+            return;
+          }
           if (meta.id == null && c.id instanceof String) { meta.id = c.id; }
           if (meta.model == null && c.model instanceof String) { meta.model = c.model; }
+          addUsage(meta, c.usage);
           if (c.choices instanceof List) {
             for (def ch : c.choices) {
               if (!(ch instanceof Map)) { continue; }
@@ -275,6 +463,7 @@ processors:
               if (msg instanceof Map) {
                 if (msg.role instanceof String) { a.role = msg.role; }
                 if (msg.content instanceof String) { a.content = a.content + msg.content; }
+                addReasoning(a, msg);
                 addToolCalls(a, msg.tool_calls, stream);
               }
               if (ch.finish_reason instanceof String) { a.finish = ch.finish_reason; }
@@ -287,28 +476,79 @@ processors:
               if (!(b instanceof Map)) { continue; }
               if (b.type == 'text' && b.text instanceof String) {
                 a.content = a.content + b.text;
+              } else if (b.type == 'thinking' && b.thinking instanceof String) {
+                a.reasoning = a.reasoning + b.thinking;
               } else if (b.type == 'tool_use') {
-                Map t = ['id': b.id instanceof String ? b.id : null, 'name': b.name instanceof String ? b.name : null, 'arguments': b.input instanceof Map ? b.input : ''];
-                a.tools.put(a.tools.size(), t);
+                Map t = toolAt(a, a.tools.size());
+                if (b.id instanceof String) { t.id = b.id; }
+                if (b.name instanceof String) { t.name = b.name; }
+                if (b.input instanceof Map) { t.arguments = b.input; }
               }
             }
             if (c.stop_reason instanceof String) { a.finish = c.stop_reason; }
+            meta.terminal = true;
+          } else if (c.type == 'message_start' && c.message instanceof Map) {
+            // Anthropic Messages API stream events.
+            Map a = choice(agg, 0);
+            if (c.message.role instanceof String) { a.role = c.message.role; }
+            if (c.message.id instanceof String) { meta.id = c.message.id; }
+            if (c.message.model instanceof String) { meta.model = c.message.model; }
+            addUsage(meta, c.message.usage);
+          } else if (c.type == 'content_block_start' && c.content_block instanceof Map) {
+            Map a = choice(agg, 0);
+            def b = c.content_block;
+            int bi = c.index instanceof Number ? ((Number) c.index).intValue() : 0;
+            if (b.type == 'tool_use') {
+              Map t = toolAt(a, bi);
+              if (b.id instanceof String) { t.id = b.id; }
+              if (b.name instanceof String) { t.name = b.name; }
+              if (b.input instanceof Map && !b.input.isEmpty()) { t.arguments = b.input; }
+            } else if (b.type == 'text' && b.text instanceof String) {
+              a.content = a.content + b.text;
+            } else if (b.type == 'thinking' && b.thinking instanceof String) {
+              a.reasoning = a.reasoning + b.thinking;
+            }
+          } else if (c.type == 'content_block_delta' && c.delta instanceof Map) {
+            Map a = choice(agg, 0);
+            def d = c.delta;
+            int bi = c.index instanceof Number ? ((Number) c.index).intValue() : 0;
+            if (d.type == 'text_delta' && d.text instanceof String) {
+              a.content = a.content + d.text;
+            } else if (d.type == 'thinking_delta' && d.thinking instanceof String) {
+              a.reasoning = a.reasoning + d.thinking;
+            } else if (d.type == 'input_json_delta' && d.partial_json instanceof String) {
+              addArguments(toolAt(a, bi), d.partial_json);
+            }
+          } else if (c.type == 'message_delta' && c.delta instanceof Map) {
+            Map a = choice(agg, 0);
+            if (c.delta.stop_reason instanceof String) { a.finish = c.delta.stop_reason; }
+            addUsage(meta, c.usage);
+          } else if (c.type == 'message_stop') {
+            meta.terminal = true;
           } else if (c.message instanceof Map || c.response instanceof String) {
             Map a = choice(agg, 0);
             if (c.message instanceof Map) {
               if (c.message.role instanceof String) { a.role = c.message.role; }
               if (c.message.content instanceof String) { a.content = a.content + c.message.content; }
+              addReasoning(a, c.message);
               addToolCalls(a, c.message.tool_calls, false);
             } else {
               a.content = a.content + c.response;
             }
             if (c.done_reason instanceof String) { a.finish = c.done_reason; }
+            if (c.done == true) {
+              meta.terminal = true;
+              // Ollama reports the token counts in the final chunk.
+              if (c.prompt_eval_count instanceof Number) { meta.input = ((Number) c.prompt_eval_count).longValue(); }
+              if (c.eval_count instanceof Number) { meta.output = ((Number) c.eval_count).longValue(); }
+            }
           }
         }
         String raw = ctx.open_webui.audit.response_object;
         Map agg = new TreeMap();
         Map meta = new HashMap();
         boolean invalid = false;
+        boolean whole1 = false;
         String trimmed = raw.trim();
         def whole = null;
         if (trimmed.startsWith('{') && trimmed.indexOf(params.newline) < 0) {
@@ -316,6 +556,7 @@ processors:
         }
         if (whole instanceof Map) {
           addChunk(whole, agg, meta, false);
+          whole1 = true;
         } else {
           // Streamed response: one chunk per line, with or without the SSE data: prefix.
           for (String line : trimmed.splitOnToken(params.newline)) {
@@ -323,7 +564,8 @@ processors:
             if (l.startsWith('data:')) {
               l = l.substring(5).trim();
             }
-            if (l.isEmpty() || l == '[DONE]' || !l.startsWith('{')) { continue; }
+            if (l == '[DONE]') { meta.terminal = true; continue; }
+            if (l.isEmpty() || !l.startsWith('{')) { continue; }
             def c = null;
             try { c = Json.load(l); } catch (Exception e) { invalid = true; continue; }
             if (c instanceof Map) { addChunk(c, agg, meta, true); }
@@ -334,7 +576,12 @@ processors:
             if (whole instanceof Map) {
               invalid = false;
               addChunk(whole, agg, meta, false);
+              whole1 = true;
             }
+          }
+          // A stream that ends without its end marker was cut off by the body size limit.
+          if (!whole1 && !invalid && meta.terminal != true && !(agg.isEmpty() && meta.isEmpty())) {
+            invalid = true;
           }
         }
         if (invalid) {
@@ -354,6 +601,7 @@ processors:
         List toolIds = new ArrayList();
         for (def a : agg.values()) {
           List parts = new ArrayList();
+          if (!a.reasoning.isEmpty()) { parts.add(['type': 'reasoning', 'content': a.reasoning]); }
           if (!a.content.isEmpty()) { parts.add(['type': 'text', 'content': a.content]); }
           for (def t : a.tools.values()) {
             Map p = ['type': 'tool_call'];
@@ -366,7 +614,10 @@ processors:
           if (parts.isEmpty() && a.finish == null) { continue; }
           Map om = ['role': a.role != null ? a.role : 'assistant', 'parts': parts];
           if (a.finish != null) {
-            om.finish_reason = params.finish_reasons.getOrDefault(a.finish, a.finish);
+            String fr = params.finish_reasons.getOrDefault(a.finish, a.finish);
+            // Ollama and the Responses API report a stop (completed) for a message that ends in a tool call.
+            if (fr == 'stop' && !a.tools.isEmpty()) { fr = 'tool_call'; }
+            om.finish_reason = fr;
             reasons.add(a.finish);
           }
           output.add(om);
@@ -383,6 +634,29 @@ processors:
           tool.type = types;
           if (toolIds.size() == toolNames.size()) { tool.call = ['id': toolIds]; }
           g.tool = tool;
+        }
+        String route = ctx.open_webui.audit.route;
+        boolean direct = false;
+        if (route != null) {
+          for (def p : params.direct_prefixes) { if (route.startsWith(p)) { direct = true; } }
+        }
+        if (direct) {
+          Map usage = g.usage instanceof Map ? g.usage : new HashMap();
+          if (meta.input != null) { usage.input_tokens = meta.input; }
+          if (meta.output != null) { usage.output_tokens = meta.output; }
+          if (!usage.isEmpty()) { g.usage = usage; }
+          if (meta.total != null || (meta.input != null && meta.output != null)) {
+            Map ow = ctx.open_webui;
+            Map audit = ow.audit;
+            Map u = audit.usage instanceof Map ? audit.usage : new HashMap();
+            u.total_tokens = meta.total != null ? meta.total : (long) meta.input + (long) meta.output;
+            audit.usage = u;
+          }
+        }
+        if (meta.runs != null) {
+          Map ow = ctx.open_webui;
+          Map audit = ow.audit;
+          audit.run_ids = meta.runs;
         }
         if (!g.isEmpty()) { ctx.gen_ai = g; }
 
