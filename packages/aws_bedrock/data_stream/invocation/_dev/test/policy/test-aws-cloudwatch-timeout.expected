@@ -1,0 +1,39 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: aws_bedrock
+      name: test-aws-cloudwatch-timeout-aws_bedrock
+      streams:
+        - access_key_id: ${SECRET_0}
+          api_sleep: 200ms
+          api_timeout: 90s
+          data_stream:
+            dataset: aws_bedrock.invocation
+          log_group_arn: arn:aws:logs:us-east-1:123456789012:log-group:test:*
+          publisher_pipeline.disable_host: true
+          scan_frequency: 1m
+          secret_access_key: ${SECRET_1}
+          start_position: beginning
+          tags:
+            - forwarded
+      type: aws-cloudwatch
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-aws_bedrock.invocation-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}
