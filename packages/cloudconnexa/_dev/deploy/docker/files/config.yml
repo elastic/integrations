@@ -1,0 +1,42 @@
+rules:
+- path: /api/v1/oauth/token
+  methods:
+  - POST
+  query_params:
+    client_id: client
+    client_secret: test-secret
+    grant_type: client_credentials
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"tok\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 43199\n}"
+- path: /api/v1/audit-log
+  methods:
+  - GET
+  query_params:
+    size: '2'
+    cursor: cur-2
+  request_headers: &id001
+    Authorization:
+    - Bearer tok
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"auditLogs\": [\n    {\n      \"id\": \"aud-3\",\n      \"tenantId\": \"example\",\n      \"timestamp\": \"2026-12-01T10:10:00Z\",\n      \"initiatorType\": \"USER\",\n      \"initiatorId\": \"usr-1\",\n      \"initiatorFirstName\": \"Jane\",\n      \"initiatorLastName\": \"Doe\",\n      \"initiatorEmail\": \"jane@example.com\",\n      \"initiatorName\": \"jane\",\n      \"initiatorPublicIp\": \"203.0.113.10\",\n      \"operation\": \"DELETE\",\n      \"entityType\": \"NETWORK\",\n      \"entityId\": \"ent-3\",\n      \"entityName\": \"Paris\",\n      \"description\": \"DELETE NETWORK Paris\",\n      \"requestId\": \"req-3\",\n      \"initiatorDeleted\": false,\n      \"fields\": [\n        {\n          \"name\": \"name\",\n          \"oldValue\": \"a\",\n          \"newValue\": \"Paris\"\n        }\n      ]\n    }\n  ]\n}"
+- path: /api/v1/audit-log
+  methods:
+  - GET
+  query_params:
+    size: '2'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"auditLogs\": [\n    {\n      \"id\": \"aud-1\",\n      \"tenantId\": \"example\",\n      \"timestamp\": \"2026-12-01T10:00:00Z\",\n      \"initiatorType\": \"USER\",\n      \"initiatorId\": \"usr-1\",\n      \"initiatorFirstName\": \"Jane\",\n      \"initiatorLastName\": \"Doe\",\n      \"initiatorEmail\": \"jane@example.com\",\n      \"initiatorName\": \"jane\",\n      \"initiatorPublicIp\": \"203.0.113.10\",\n      \"operation\": \"CREATE\",\n      \"entityType\": \"USER\",\n      \"entityId\": \"ent-1\",\n      \"entityName\": \"sam\",\n      \"description\": \"CREATE USER sam\",\n      \"requestId\": \"req-1\",\n      \"initiatorDeleted\": false,\n      \"fields\": [\n        {\n          \"name\": \"name\",\n          \"oldValue\": \"a\",\n          \"newValue\": \"sam\"\n        }\n      ]\n    },\n    {\n      \"id\": \"aud-2\",\n      \"tenantId\": \"example\",\n      \"timestamp\": \"2026-12-01T10:05:00Z\",\n      \"initiatorType\": \"USER\",\n      \"initiatorId\"\
+      : \"usr-1\",\n      \"initiatorFirstName\": \"Jane\",\n      \"initiatorLastName\": \"Doe\",\n      \"initiatorEmail\": \"jane@example.com\",\n      \"initiatorName\": \"jane\",\n      \"initiatorPublicIp\": \"203.0.113.10\",\n      \"operation\": \"UPDATE\",\n      \"entityType\": \"ACCESS_GROUP\",\n      \"entityId\": \"ent-2\",\n      \"entityName\": \"Default\",\n      \"description\": \"UPDATE ACCESS_GROUP Default\",\n      \"requestId\": \"req-2\",\n      \"initiatorDeleted\": false,\n      \"fields\": [\n        {\n          \"name\": \"name\",\n          \"oldValue\": \"a\",\n          \"newValue\": \"Default\"\n        }\n      ]\n    }\n  ],\n  \"nextCursor\": \"cur-2\"\n}"
