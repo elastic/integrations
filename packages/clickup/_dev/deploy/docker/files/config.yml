@@ -1,0 +1,31 @@
+rules:
+- path: /api/v3/workspaces/9001/auditlogs
+  methods:
+  - POST
+  query_params:
+    limit: '2'
+    cursor: cur-2
+  request_headers: &id001
+    Authorization:
+    - test-secret
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": [\n    {\n      \"appName\": \"auth\",\n      \"auditEventId\": \"evt-1\",\n      \"eventType\": \"USER_LOGIN\",\n      \"eventStatus\": \"success\",\n      \"startTime\": \"2026-12-01T10:00:00.000Z\",\n      \"startTimestamp\": 1796119200000,\n      \"endTime\": \"2026-12-01T10:00:00.000Z\",\n      \"endTimestamp\": 1796119200000,\n      \"traceId\": \"trace-1\",\n      \"workspaceId\": 9001,\n      \"userId\": 182,\n      \"title\": \"User Login\",\n      \"eventData\": {\n        \"note\": \"example\"\n      },\n      \"errorMessage\": \"\"\n    }\n  ],\n  \"next_cursor\": \"\"\n}"
+  request_body: /.*"applicability":"auth-and-security".*/
+- path: /api/v3/workspaces/9001/auditlogs
+  methods:
+  - POST
+  query_params:
+    limit: '2'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": [\n    {\n      \"appName\": \"auth\",\n      \"auditEventId\": \"evt-3\",\n      \"eventType\": \"CHANGE_USER_ROLE\",\n      \"eventStatus\": \"success\",\n      \"startTime\": \"2026-12-01T10:10:00.000Z\",\n      \"startTimestamp\": 1796119800000,\n      \"endTime\": \"2026-12-01T10:10:00.000Z\",\n      \"endTimestamp\": 1796119800000,\n      \"traceId\": \"trace-3\",\n      \"workspaceId\": 9001,\n      \"userId\": 182,\n      \"title\": \"Change User Role\",\n      \"eventData\": {\n        \"note\": \"example\"\n      },\n      \"errorMessage\": \"\"\n    },\n    {\n      \"appName\": \"auth\",\n      \"auditEventId\": \"evt-2\",\n      \"eventType\": \"USER_LOGIN\",\n      \"eventStatus\": \"failed\",\n      \"startTime\": \"2026-12-01T10:05:00.000Z\",\n      \"startTimestamp\": 1796119500000,\n      \"endTime\": \"2026-12-01T10:05:00.000Z\",\n      \"endTimestamp\": 1796119500000,\n      \"traceId\": \"trace-2\",\n      \"workspaceId\": 9001,\n      \"userId\"\
+      : 182,\n      \"title\": \"User Login\",\n      \"eventData\": {\n        \"note\": \"example\"\n      },\n      \"errorMessage\": \"Wrong password\"\n    }\n  ],\n  \"next_cursor\": \"cur-2\"\n}"
+  request_body: /.*"applicability":"auth-and-security".*/
