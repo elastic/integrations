@@ -1,0 +1,376 @@
+rules:
+  # OAuth2 client_credentials token (auth.oauth2 in cel.yml.hbs). The client
+  # credentials are not matched: the Go oauth2 client sends them in a Basic
+  # Authorization header while other clients send them as form parameters.
+  - path: /tenant-id/oauth2/v2.0/token
+    methods: [POST]
+    query_params:
+      grant_type: client_credentials
+    request_headers:
+      Content-Type:
+        - "application/x-www-form-urlencoded"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"token_type":"Bearer","expires_in":3599,"ext_expires_in":3599,"access_token":"test-software-access-token"}
+  # SoftwareInventoryByMachine (CPE software), page 2 of the round 1 snapshot.
+  # Query keys are matched case-sensitively: the nextLinks use pagesize and the
+  # first-page requests use pageSize, so the page rules cannot match each other.
+  - path: /api/machines/SoftwareInventoryByMachine
+    methods: [GET]
+    query_params:
+      pagesize: "2"
+      $skiptoken: "eyJFeHBvcnREZWZpbml0aW9uIjp7IlRpbWVQYXRoIjoiMjAyNi0xMS0yNS8wMjAwLyJ9LCJFeHBvcnRGaWxlSW5kZXgiOjAsIkxpbmVTdG9wcGVkQXQiOjJ9"
+    request_headers:
+      Authorization:
+        - "Bearer test-software-access-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Collection(microsoft.windowsDefenderATP.api.AssetSoftware)",
+            "value": [
+              {
+                "deviceId": "7f3e9a1c5b2d4e6f8a0b1c2d3e4f5a6b7c8d9e0f",
+                "rbacGroupName": "Example-Servers",
+                "rbacGroupId": "42",
+                "deviceName": "srv-example-02.example.com",
+                "osPlatform": "WindowsServer2019",
+                "softwareVendor": "example_vendor",
+                "softwareName": "example_database_server",
+                "softwareVersion": "15.0.2000.5",
+                "numberOfWeaknesses": 3,
+                "diskPaths": ["C:\\Program Files\\Example Vendor\\Database Server\\bin\\dbserver.exe"],
+                "registryPaths": ["HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0}"],
+                "softwareFirstSeenTimestamp": "2026-10-02 08:15:42",
+                "endOfSupportStatus": "EOS Version",
+                "endOfSupportDate": "2026-01-14T00:00:00+00:00"
+              },
+              {
+                "deviceId": "7f3e9a1c5b2d4e6f8a0b1c2d3e4f5a6b7c8d9e0f",
+                "rbacGroupName": "Example-Servers",
+                "rbacGroupId": "42",
+                "deviceName": "srv-example-02.example.com",
+                "osPlatform": "WindowsServer2019",
+                "softwareVendor": "microsoft",
+                "softwareName": "windows_server_2019",
+                "softwareVersion": "10.0.17763.6532",
+                "numberOfWeaknesses": 0,
+                "diskPaths": [],
+                "registryPaths": [],
+                "softwareFirstSeenTimestamp": "2026-09-30 22:01:09",
+                "endOfSupportStatus": "Upcoming EOS Software",
+                "endOfSupportDate": "2029-01-09T00:00:00+00:00"
+              }
+            ],
+            "@odata.nextLink": "http://{{ .request.host }}/api/machines/SoftwareInventoryByMachine?pagesize=2&$skiptoken=eyJFeHBvcnREZWZpbml0aW9uIjp7IlRpbWVQYXRoIjoiMjAyNi0xMS0yNS8wMjAwLyJ9LCJFeHBvcnRGaWxlSW5kZXgiOjAsIkxpbmVTdG9wcGVkQXQiOjR9"
+          }
+  # SoftwareInventoryByMachine, page 3 (terminal page of the CPE endpoint: no @odata.nextLink).
+  - path: /api/machines/SoftwareInventoryByMachine
+    methods: [GET]
+    query_params:
+      pagesize: "2"
+      $skiptoken: "eyJFeHBvcnREZWZpbml0aW9uIjp7IlRpbWVQYXRoIjoiMjAyNi0xMS0yNS8wMjAwLyJ9LCJFeHBvcnRGaWxlSW5kZXgiOjAsIkxpbmVTdG9wcGVkQXQiOjR9"
+    request_headers:
+      Authorization:
+        - "Bearer test-software-access-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Collection(microsoft.windowsDefenderATP.api.AssetSoftware)",
+            "value": [
+              {
+                "deviceId": "2c4e6a8b0d1f3e5a7c9b2d4f6e8a0c1b3d5f7e9a",
+                "rbacGroupName": "Unassigned",
+                "deviceName": "lnx-example-03.example.com",
+                "osPlatform": "Linux",
+                "softwareVendor": "example_foundation",
+                "softwareName": "example_ssl_library",
+                "softwareVersion": "3.0.13",
+                "numberOfWeaknesses": 1,
+                "diskPaths": ["/usr/lib/x86_64-linux-gnu/libexamplessl.so.3"],
+                "registryPaths": [],
+                "softwareFirstSeenTimestamp": "2026-11-01 13:45:00",
+                "endOfSupportStatus": "None",
+                "endOfSupportDate": null
+              }
+            ]
+          }
+          ` }}
+  # SoftwareInventoryByMachine, first page of each run (no $skiptoken).
+  # req_num 1: round 1 snapshot page 1 (2 rows + @odata.nextLink).
+  # req_num 2: round 2 (next interval, new snapshot): 1 row, single page.
+  # req_num 3+: later rounds: empty snapshot, so the asserted hit count stays fixed.
+  - path: /api/machines/SoftwareInventoryByMachine
+    methods: [GET]
+    query_params:
+      pageSize: "2"
+    request_headers:
+      Authorization:
+        - "Bearer test-software-access-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ if eq .req_num 1 }}{
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Collection(microsoft.windowsDefenderATP.api.AssetSoftware)",
+            "value": [
+              {
+                "deviceId": "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
+                "rbacGroupName": "Example-Workstations",
+                "deviceName": "ws-example-01.example.com",
+                "osPlatform": "Windows11",
+                "softwareVendor": "microsoft",
+                "softwareName": "windows_11",
+                "softwareVersion": "10.0.22631.4460",
+                "numberOfWeaknesses": 58,
+                "diskPaths": [],
+                "registryPaths": [],
+                "softwareFirstSeenTimestamp": "2026-09-14 11:07:15",
+                "endOfSupportStatus": "Upcoming EOS Version",
+                "endOfSupportDate": "2027-11-10T00:00:00+00:00"
+              },
+              {
+                "deviceId": "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
+                "rbacGroupName": "Example-Workstations",
+                "deviceName": "ws-example-01.example.com",
+                "osPlatform": "Windows11",
+                "softwareVendor": "microsoft",
+                "softwareName": ".net_framework",
+                "softwareVersion": "4.8.9032.0",
+                "numberOfWeaknesses": 0,
+                "diskPaths": [],
+                "registryPaths": ["SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full\\Install"],
+                "softwareFirstSeenTimestamp": "2026-09-14 11:07:15",
+                "endOfSupportStatus": "None",
+                "endOfSupportDate": null
+              }
+            ],
+            "@odata.nextLink": "http://{{ .request.host }}/api/machines/SoftwareInventoryByMachine?pagesize=2&$skiptoken=eyJFeHBvcnREZWZpbml0aW9uIjp7IlRpbWVQYXRoIjoiMjAyNi0xMS0yNS8wMjAwLyJ9LCJFeHBvcnRGaWxlSW5kZXgiOjAsIkxpbmVTdG9wcGVkQXQiOjJ9"
+          }{{ else if eq .req_num 2 }}{{ minify_json `
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Collection(microsoft.windowsDefenderATP.api.AssetSoftware)",
+            "value": [
+              {
+                "deviceId": "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
+                "rbacGroupName": "Example-Workstations",
+                "deviceName": "ws-example-01.example.com",
+                "osPlatform": "Windows11",
+                "softwareVendor": "example_vendor",
+                "softwareName": "example_browser",
+                "softwareVersion": "131.0.6778.86",
+                "numberOfWeaknesses": 2,
+                "diskPaths": ["C:\\Program Files\\Example Vendor\\Browser\\Application\\browser.exe"],
+                "registryPaths": [],
+                "softwareFirstSeenTimestamp": "2026-11-25 04:30:00",
+                "endOfSupportStatus": "None",
+                "endOfSupportDate": null
+              }
+            ]
+          }
+          ` }}{{ else }}{"@odata.context":"https://api.security.microsoft.com/api/$metadata#Collection(microsoft.windowsDefenderATP.api.AssetSoftware)","value":[]}{{ end }}
+  # SoftwareInventoryNoProductCodeByMachine (software without a CPE), page 2 (terminal page).
+  - path: /api/machines/SoftwareInventoryNoProductCodeByMachine
+    methods: [GET]
+    query_params:
+      pagesize: "2"
+      $skiptoken: "eyJFeHBvcnREZWZpbml0aW9uIjp7IlRpbWVQYXRoIjoiMjAyNi0xMS0yNS8xMTAwLyJ9LCJFeHBvcnRGaWxlSW5kZXgiOjAsIkxpbmVTdG9wcGVkQXQiOjJ9"
+    request_headers:
+      Authorization:
+        - "Bearer test-software-access-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Collection(microsoft.windowsDefenderATP.api.AssetNonCpeSoftware)",
+            "value": [
+              {
+                "deviceId": "7f3e9a1c5b2d4e6f8a0b1c2d3e4f5a6b7c8d9e0f",
+                "rbacGroupId": 42,
+                "rbacGroupName": "Example-Servers",
+                "deviceName": "srv-example-02.example.com",
+                "osPlatform": "WindowsServer2019",
+                "softwareVendor": "Example LOB Apps",
+                "softwareName": "Example Backup Agent",
+                "softwareVersion": "7.2.1",
+                "softwareLastSeenTimestamp": "2026-11-25 09:12:44.508",
+                "registryPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ExampleBackupAgent"
+              }
+            ]
+          }
+          ` }}
+  # SoftwareInventoryNoProductCodeByMachine, first page of each run (no $skiptoken).
+  # req_num 1: round 1 page 1 (2 rows + @odata.nextLink); req_num 2: round 2, 1 row; req_num 3+: empty.
+  - path: /api/machines/SoftwareInventoryNoProductCodeByMachine
+    methods: [GET]
+    query_params:
+      pageSize: "2"
+    request_headers:
+      Authorization:
+        - "Bearer test-software-access-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ if eq .req_num 1 }}{
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Collection(microsoft.windowsDefenderATP.api.AssetNonCpeSoftware)",
+            "value": [
+              {
+                "deviceId": "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
+                "rbacGroupId": 11,
+                "rbacGroupName": "Example-Workstations",
+                "deviceName": "ws-example-01.example.com",
+                "osPlatform": "Windows11",
+                "softwareVendor": "example",
+                "softwareName": "example_communitymsi",
+                "softwareVersion": "17.11.35312.1",
+                "softwareLastSeenTimestamp": "2026-11-25 11:31:12.271"
+              },
+              {
+                "deviceId": "1e2d3c4b5a69788796a5b4c3d2e1f00112233445",
+                "rbacGroupId": 11,
+                "rbacGroupName": "Example-Workstations",
+                "deviceName": "ws-example-01.example.com",
+                "osPlatform": "Windows11",
+                "softwareVendor": "example",
+                "softwareName": "example®_software_installer",
+                "softwareVersion": "22.20.2.2",
+                "softwareLastSeenTimestamp": "2026-11-25 15:35:12.271"
+              }
+            ],
+            "@odata.nextLink": "http://{{ .request.host }}/api/machines/SoftwareInventoryNoProductCodeByMachine?pagesize=2&$skiptoken=eyJFeHBvcnREZWZpbml0aW9uIjp7IlRpbWVQYXRoIjoiMjAyNi0xMS0yNS8xMTAwLyJ9LCJFeHBvcnRGaWxlSW5kZXgiOjAsIkxpbmVTdG9wcGVkQXQiOjJ9"
+          }{{ else if eq .req_num 2 }}{{ minify_json `
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Collection(microsoft.windowsDefenderATP.api.AssetNonCpeSoftware)",
+            "value": [
+              {
+                "deviceId": "2c4e6a8b0d1f3e5a7c9b2d4f6e8a0c1b3d5f7e9a",
+                "rbacGroupId": 0,
+                "rbacGroupName": "Unassigned",
+                "deviceName": "lnx-example-03.example.com",
+                "osPlatform": "Linux",
+                "softwareVendor": "Example Labs",
+                "softwareName": "example-monitoring-agent",
+                "softwareVersion": "2.4.0",
+                "softwareLastSeenTimestamp": "2026-11-25 18:05:00.000"
+              }
+            ]
+          }
+          ` }}{{ else }}{"@odata.context":"https://api.security.microsoft.com/api/$metadata#Collection(microsoft.windowsDefenderATP.api.AssetNonCpeSoftware)","value":[]}{{ end }}
+  # Field errors (test-field-errors-config.yml, tenant "tenant-field-errors").
+  # The CPE endpoint returns one page: a complete row, a row with an
+  # unparseable endOfSupportDate and a row with a non-numeric
+  # numberOfWeaknesses. Both bad values are dropped with an error.message and
+  # the rows keep event.kind: asset. The non-CPE endpoint returns no rows.
+  - path: /tenant-field-errors/oauth2/v2.0/token
+    methods: [POST]
+    query_params:
+      grant_type: client_credentials
+    request_headers:
+      Content-Type:
+        - "application/x-www-form-urlencoded"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"token_type":"Bearer","expires_in":3599,"ext_expires_in":3599,"access_token":"test-software-field-errors-token"}
+  - path: /api/machines/SoftwareInventoryByMachine
+    methods: [GET]
+    query_params:
+      pageSize: "2"
+    request_headers:
+      Authorization:
+        - "Bearer test-software-field-errors-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ minify_json `
+          {
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Collection(microsoft.windowsDefenderATP.api.AssetSoftware)",
+            "value": [
+              {
+                "deviceId": "5e4d3c2b1a09f8e7d6c5b4a3928171609c8b7a6f",
+                "rbacGroupName": "Example-Workstations",
+                "deviceName": "ws-example-09.example.com",
+                "osPlatform": "Windows11",
+                "softwareVendor": "example_vendor",
+                "softwareName": "example_agent",
+                "softwareVersion": "2.4.1",
+                "numberOfWeaknesses": 0,
+                "diskPaths": [],
+                "registryPaths": [],
+                "softwareFirstSeenTimestamp": "2026-11-20 09:12:44",
+                "endOfSupportStatus": "None",
+                "endOfSupportDate": null
+              },
+              {
+                "deviceId": "5e4d3c2b1a09f8e7d6c5b4a3928171609c8b7a6f",
+                "rbacGroupName": "Example-Workstations",
+                "deviceName": "ws-example-09.example.com",
+                "osPlatform": "Windows11",
+                "softwareVendor": "example_vendor",
+                "softwareName": "example_legacy_tool",
+                "softwareVersion": "1.0.0",
+                "numberOfWeaknesses": 4,
+                "diskPaths": [],
+                "registryPaths": [],
+                "softwareFirstSeenTimestamp": "2026-11-20 09:12:44",
+                "endOfSupportStatus": "EOS Version",
+                "endOfSupportDate": "not-a-date"
+              },
+              {
+                "deviceId": "5e4d3c2b1a09f8e7d6c5b4a3928171609c8b7a6f",
+                "rbacGroupName": "Example-Workstations",
+                "deviceName": "ws-example-09.example.com",
+                "osPlatform": "Windows11",
+                "softwareVendor": "example_vendor",
+                "softwareName": "example_viewer",
+                "softwareVersion": "7.3",
+                "numberOfWeaknesses": "unknown",
+                "diskPaths": [],
+                "registryPaths": [],
+                "softwareFirstSeenTimestamp": "2026-11-20 09:12:44",
+                "endOfSupportStatus": "None",
+                "endOfSupportDate": null
+              }
+            ]
+          }
+          ` }}
+  - path: /api/machines/SoftwareInventoryNoProductCodeByMachine
+    methods: [GET]
+    query_params:
+      pageSize: "2"
+    request_headers:
+      Authorization:
+        - "Bearer test-software-field-errors-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"@odata.context":"https://api.security.microsoft.com/api/$metadata#Collection(microsoft.windowsDefenderATP.api.AssetNonCpeSoftware)","value":[]}

@@ -1,0 +1,478 @@
+---
+description: Pipeline for processing incident logs.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.5.0'
+  - remove:
+      field:
+        - organization
+        - division
+        - team
+      ignore_missing: true
+      if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+      tag: remove_agentless_tags
+      description: >-
+        Removes the fields added by Agentless as metadata,
+        as they can collide with ECS fields.
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      target_field: json
+      tag: parse_json
+      if: ctx.event?.original != null
+  - fingerprint:
+      fields:
+        - json.uuid
+        - json.updateTime
+      target_field: _id
+      ignore_missing: true
+      tag: fingerprint_incident
+      if: ctx.json?.uuid != null
+      description: A new document is stored each time an incident is updated, and the CEL program fetches the incident at the cursor boundary again. The `_id` is derived from the incident `uuid` and `updateTime` so that a fetched revision is not indexed twice.
+
+  # eset_protect.incident.*
+  - rename:
+      field: json.uuid
+      target_field: eset_protect.incident.uuid
+      tag: rename_uuid
+      ignore_missing: true
+  - rename:
+      field: json.displayName
+      target_field: eset_protect.incident.display_name
+      tag: rename_display_name
+      ignore_missing: true
+  - rename:
+      field: json.description
+      target_field: eset_protect.incident.description
+      tag: rename_description
+      ignore_missing: true
+  - rename:
+      field: json.ownerUuid
+      target_field: eset_protect.incident.owner_uuid
+      tag: rename_owner_uuid
+      ignore_missing: true
+  - rename:
+      field: json.createTime
+      target_field: eset_protect.incident.create_time
+      tag: rename_create_time
+      ignore_missing: true
+  - rename:
+      field: json.updateTime
+      target_field: eset_protect.incident.update_time
+      tag: rename_update_time
+      ignore_missing: true
+  - rename:
+      field: json.severity
+      target_field: eset_protect.incident.severity
+      tag: rename_severity
+      ignore_missing: true
+  - rename:
+      field: json.status
+      target_field: eset_protect.incident.status
+      tag: rename_status
+      ignore_missing: true
+  - rename:
+      field: json.resolveReason
+      target_field: eset_protect.incident.resolve_reason
+      tag: rename_resolve_reason
+      ignore_missing: true
+  - rename:
+      field: json.assigneeUuid
+      target_field: eset_protect.incident.assignee_uuid
+      tag: rename_assignee_uuid
+      ignore_missing: true
+      if: ctx.json?.assigneeUuid != '' && ctx.json?.assigneeUuid != '00000000-0000-0000-0000-000000000000'
+      description: The all-zero UUID is a placeholder that does not identify a user.
+  - rename:
+      field: json.authorUuid
+      target_field: eset_protect.incident.author_uuid
+      tag: rename_author_uuid
+      ignore_missing: true
+      if: ctx.json?.authorUuid != '' && ctx.json?.authorUuid != '00000000-0000-0000-0000-000000000000'
+      description: The all-zero UUID is a placeholder that does not identify a user.
+  - rename:
+      field: json.editorUuid
+      target_field: eset_protect.incident.editor_uuid
+      tag: rename_editor_uuid
+      ignore_missing: true
+      if: ctx.json?.editorUuid != '' && ctx.json?.editorUuid != '00000000-0000-0000-0000-000000000000'
+      description: The all-zero UUID is a placeholder that does not identify a user.
+  - rename:
+      field: json.indicatorUuids
+      target_field: eset_protect.incident.indicator_uuids
+      tag: rename_indicator_uuids
+      ignore_missing: true
+  - rename:
+      field: json.mitreTechniqueIds
+      target_field: eset_protect.incident.mitre_technique_ids
+      tag: rename_mitre_technique_ids
+      ignore_missing: true
+  - rename:
+      field: json.tags
+      target_field: eset_protect.incident.tags
+      tag: rename_tags
+      ignore_missing: true
+  - foreach:
+      field: json.affectedAssets
+      tag: foreach_affected_assets_device_uuid
+      if: ctx.json?.affectedAssets instanceof List
+      processor:
+        rename:
+          field: _ingest._value.deviceUuid
+          target_field: _ingest._value.device_uuid
+          tag: rename_affected_asset_device_uuid
+          ignore_missing: true
+  - foreach:
+      field: json.affectedAssets
+      tag: foreach_affected_assets_identity_uuid
+      if: ctx.json?.affectedAssets instanceof List
+      processor:
+        rename:
+          field: _ingest._value.identityUuid
+          target_field: _ingest._value.identity_uuid
+          tag: rename_affected_asset_identity_uuid
+          ignore_missing: true
+  - rename:
+      field: json.affectedAssets
+      target_field: eset_protect.incident.affected_assets
+      tag: rename_affected_assets
+      ignore_missing: true
+  - rename:
+      field: json.triageDuration
+      target_field: eset_protect.incident.triage_duration
+      tag: rename_triage_duration
+      ignore_missing: true
+  - gsub:
+      field: eset_protect.incident.triage_duration
+      pattern: 's$'
+      replacement: ''
+      tag: gsub_triage_duration
+      if: ctx.eset_protect?.incident?.triage_duration instanceof String
+      description: Removes the `s` suffix of the protobuf Duration JSON form, which gives the duration in seconds.
+  - convert:
+      field: eset_protect.incident.triage_duration
+      type: double
+      tag: convert_triage_duration_to_double
+      ignore_missing: true
+      if: ctx.eset_protect?.incident?.triage_duration != ''
+      on_failure:
+        - remove:
+            field: eset_protect.incident.triage_duration
+            tag: remove_invalid_triage_duration
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_triage_duration_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - rename:
+      field: json.responseDuration
+      target_field: eset_protect.incident.response_duration
+      tag: rename_response_duration
+      ignore_missing: true
+  - gsub:
+      field: eset_protect.incident.response_duration
+      pattern: 's$'
+      replacement: ''
+      tag: gsub_response_duration
+      if: ctx.eset_protect?.incident?.response_duration instanceof String
+      description: Removes the `s` suffix of the protobuf Duration JSON form, which gives the duration in seconds.
+  - convert:
+      field: eset_protect.incident.response_duration
+      type: double
+      tag: convert_response_duration_to_double
+      ignore_missing: true
+      if: ctx.eset_protect?.incident?.response_duration != ''
+      on_failure:
+        - remove:
+            field: eset_protect.incident.response_duration
+            tag: remove_invalid_response_duration
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_response_duration_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # Dates
+  - date:
+      field: eset_protect.incident.create_time
+      target_field: eset_protect.incident.create_time
+      formats:
+        - ISO8601
+      tag: date_create_time
+      if: ctx.eset_protect?.incident?.create_time != null && ctx.eset_protect.incident.create_time != ''
+      on_failure:
+        - remove:
+            field: eset_protect.incident.create_time
+            tag: remove_invalid_create_time
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_create_time_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: eset_protect.incident.update_time
+      target_field: eset_protect.incident.update_time
+      formats:
+        - ISO8601
+      tag: date_update_time
+      if: ctx.eset_protect?.incident?.update_time != null && ctx.eset_protect.incident.update_time != ''
+      on_failure:
+        - remove:
+            field: eset_protect.incident.update_time
+            tag: remove_invalid_update_time
+            ignore_missing: true
+        - append:
+            field: error.message
+            tag: append_update_time_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+
+  # event.*
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: alert
+  - append:
+      field: event.category
+      tag: append_event_category
+      value: intrusion_detection
+  - append:
+      field: event.type
+      tag: append_event_type
+      value: info
+  - set:
+      field: event.id
+      tag: set_event_id
+      copy_from: eset_protect.incident.uuid
+      ignore_empty_value: true
+  - set:
+      field: event.created
+      tag: set_event_created
+      copy_from: eset_protect.incident.create_time
+      ignore_empty_value: true
+  - set:
+      field: event.severity
+      tag: set_event_severity_to_21
+      value: 21
+      if: ctx.eset_protect?.incident?.severity == 'INCIDENT_SEVERITY_LEVEL_LOW'
+  - set:
+      field: event.severity
+      tag: set_event_severity_to_47
+      value: 47
+      if: ctx.eset_protect?.incident?.severity == 'INCIDENT_SEVERITY_LEVEL_MEDIUM'
+  - set:
+      field: event.severity
+      tag: set_event_severity_to_73
+      value: 73
+      if: ctx.eset_protect?.incident?.severity == 'INCIDENT_SEVERITY_LEVEL_HIGH'
+
+  # observer.*
+  - set:
+      field: observer.vendor
+      tag: set_observer_vendor
+      value: ESET
+  - set:
+      field: observer.product
+      tag: set_observer_product
+      value: ESET PROTECT
+
+  # message
+  - set:
+      field: message
+      tag: set_message
+      copy_from: eset_protect.incident.display_name
+      ignore_empty_value: true
+
+  # organization.*
+  - set:
+      field: organization.id
+      tag: set_organization_id
+      copy_from: eset_protect.incident.owner_uuid
+      ignore_empty_value: true
+
+  # @timestamp
+  - set:
+      field: '@timestamp'
+      tag: set_timestamp_from_update_time
+      copy_from: eset_protect.incident.update_time
+      if: ctx.eset_protect?.incident?.update_time != null && ctx.eset_protect.incident.update_time != ''
+  - set:
+      field: '@timestamp'
+      tag: set_timestamp_from_create_time
+      copy_from: eset_protect.incident.create_time
+      if: (ctx.eset_protect?.incident?.update_time == null || ctx.eset_protect.incident.update_time == '') && ctx.eset_protect?.incident?.create_time != null && ctx.eset_protect.incident.create_time != ''
+      description: An incident that was never modified may have no update time.
+
+  # host.*
+  - foreach:
+      field: eset_protect.incident.affected_assets
+      tag: foreach_affected_assets_into_host_id
+      if: ctx.eset_protect?.incident?.affected_assets instanceof List
+      description: Assets without a device UUID add an empty value, which is removed with the other empty values at the end of the pipeline.
+      processor:
+        append:
+          field: host.id
+          tag: append_device_uuid_into_host_id
+          value: '{{{_ingest._value.device_uuid}}}'
+          allow_duplicates: false
+
+  # threat.*
+  - script:
+      lang: painless
+      tag: script_map_mitre_technique_ids
+      description: Maps MITRE ATT&CK technique IDs to ECS technique IDs, and sub-technique IDs such as `T1059.001` to both the sub-technique ID and its parent technique ID.
+      if: ctx.eset_protect?.incident?.mitre_technique_ids instanceof List
+      source: |-
+        Set techniques = new LinkedHashSet();
+        Set subtechniques = new LinkedHashSet();
+        for (def value : ctx.eset_protect.incident.mitre_technique_ids) {
+          if (!(value instanceof String)) {
+            continue;
+          }
+          String id = value.trim();
+          if (id.isEmpty()) {
+            continue;
+          }
+          int dot = id.indexOf('.');
+          if (dot > 0) {
+            techniques.add(id.substring(0, dot));
+            subtechniques.add(id);
+          } else {
+            techniques.add(id);
+          }
+        }
+        if (techniques.isEmpty()) {
+          return;
+        }
+        ctx.threat = ctx.threat instanceof Map ? ctx.threat : [:];
+        ctx.threat.technique = ['id': new ArrayList(techniques)];
+        if (!subtechniques.isEmpty()) {
+          ctx.threat.technique.subtechnique = ['id': new ArrayList(subtechniques)];
+        }
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_map_mitre_technique_ids_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: threat.framework
+      tag: set_threat_framework
+      value: MITRE ATT&CK
+      if: ctx.threat?.technique?.id != null
+
+  # related.hosts
+  - foreach:
+      field: host.id
+      tag: foreach_host_id_into_related_hosts
+      if: ctx.host?.id instanceof List
+      processor:
+        append:
+          field: related.hosts
+          tag: append_host_id_into_related_hosts
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+
+  # related.user
+  - append:
+      field: related.user
+      tag: append_assignee_uuid_into_related_user
+      value: '{{{eset_protect.incident.assignee_uuid}}}'
+      allow_duplicates: false
+      if: ctx.eset_protect?.incident?.assignee_uuid != null
+  - append:
+      field: related.user
+      tag: append_author_uuid_into_related_user
+      value: '{{{eset_protect.incident.author_uuid}}}'
+      allow_duplicates: false
+      if: ctx.eset_protect?.incident?.author_uuid != null
+  - append:
+      field: related.user
+      tag: append_editor_uuid_into_related_user
+      value: '{{{eset_protect.incident.editor_uuid}}}'
+      allow_duplicates: false
+      if: ctx.eset_protect?.incident?.editor_uuid != null
+  - foreach:
+      field: eset_protect.incident.affected_assets
+      tag: foreach_affected_assets_into_related_user
+      if: ctx.eset_protect?.incident?.affected_assets instanceof List
+      description: Assets without an identity UUID add an empty value, which is removed with the other empty values at the end of the pipeline.
+      processor:
+        append:
+          field: related.user
+          tag: append_identity_uuid_into_related_user
+          value: '{{{_ingest._value.identity_uuid}}}'
+          allow_duplicates: false
+
+  # cleanup
+  - remove:
+      field: json
+      tag: remove_json
+      ignore_missing: true
+  - script:
+      tag: script_to_drop_null_values
+      lang: painless
+      description: This script processor iterates over the whole document to remove fields with null values.
+      source: |-
+        void handleMap(Map map) {
+          map.values().removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        void handleList(List list) {
+          list.removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        handleMap(ctx);
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_drop_null_values_error_message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false
