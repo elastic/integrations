@@ -367,7 +367,7 @@ processors:
         int typeCount = 1;
         if (typesRaw instanceof String && typesRaw.length() > 0) {
           typeCount = 0;
-          for (String t : typesRaw.split(',')) {
+          for (String t : typesRaw.splitOnToken(',')) {
             if (t.trim().length() > 0) {
               typeCount++;
             }
@@ -377,7 +377,7 @@ processors:
           }
         }
         List pieces = new ArrayList();
-        for (String p : raw.split(',')) {
+        for (String p : raw.splitOnToken(',')) {
           String trimmed = p.trim();
           if (trimmed.length() > 0) {
             pieces.add(trimmed);
@@ -386,9 +386,19 @@ processors:
         while (pieces.size() > typeCount) {
           int mergeAt = -1;
           for (int i = 0; i < pieces.size() - 1; i++) {
-            if (((String) pieces.get(i)).indexOf('(') < 0) {
+            String current = (String) pieces.get(i);
+            String next = (String) pieces.get(i + 1);
+            if (current.indexOf('(') < 0 && next.indexOf('(') >= 0) {
               mergeAt = i;
               break;
+            }
+          }
+          if (mergeAt < 0) {
+            for (int i = 0; i < pieces.size() - 1; i++) {
+              if (((String) pieces.get(i)).indexOf('(') < 0) {
+                mergeAt = i;
+                break;
+              }
             }
           }
           if (mergeAt < 0) {
@@ -398,9 +408,7 @@ processors:
           pieces.set(mergeAt, merged);
           pieces.remove(mergeAt + 1);
         }
-        if (pieces.size() <= 1) {
-          ctx.cisco_secure_access.intrusion.identities = pieces.isEmpty() ? raw : pieces.get(0);
-        } else {
+        if (!pieces.isEmpty()) {
           ctx.cisco_secure_access.intrusion.identities = pieces;
         }
   - split:
