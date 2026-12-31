@@ -17,6 +17,9 @@ state:
   api_key: {{api_key}}
   initial_interval: {{initial_interval}}
   batch_size: {{batch_size}}
+{{#if lookback}}
+  lookback: {{lookback}}
+{{/if}}
   page: 1
 redact:
   fields:
@@ -26,6 +29,13 @@ redact:
 # the request IDs already published for that second so they are not
 # published twice. The cursor is committed only after the last page so that
 # a restart during pagination does not skip the remaining pages.
+#
+# LiteLLM writes a spend log when the request ends, with the startTime of the
+# request, so a long or streaming request is written after newer requests
+# have moved the cursor. With lookback set, each poll starts that far before
+# the cursor and publishes every spend log of that window again; the ones
+# that are already stored are rejected as version conflicts, because the
+# pipeline sets _id from the request ID.
 program: |-
   (
     state.?want_more.orValue(false) ?
@@ -33,7 +43,15 @@ program: |-
     :
       state.with(
         {
-          "start_time": state.?cursor.last_timestamp.orValue((now - duration(state.initial_interval)).format("2006-01-02 15:04:05")),
+          "start_time": state.?cursor.last_timestamp.hasValue() ?
+            (
+              (state.?lookback.orValue("") != "") ?
+                (state.cursor.last_timestamp.parse_time("2006-01-02 15:04:05") - duration(state.lookback)).format("2006-01-02 15:04:05")
+              :
+                state.cursor.last_timestamp
+            )
+          :
+            (now - duration(state.initial_interval)).format("2006-01-02 15:04:05"),
           "end_time": now.format("2006-01-02 15:04:05"),
           "newest_timestamp": state.?cursor.last_timestamp.orValue(""),
           "newest_ids": state.?cursor.last_ids.orValue([]),

@@ -21,7 +21,7 @@ provider "aws" {
 
 resource "aws_instance" "i" {
   ami           = data.aws_ami.latest-amzn.id
-  monitoring = true
+  monitoring    = true
   instance_type = "t1.micro"
   tags = {
     Name = "elastic-package-test-${var.TEST_RUN_ID}"
@@ -30,9 +30,15 @@ resource "aws_instance" "i" {
 
 data "aws_ami" "latest-amzn" {
   most_recent = true
-  owners = [ "amazon" ] # AWS
+  owners      = ["amazon"] # AWS
+
   filter {
     name   = "name"
     values = ["amzn2-ami-minimal-hvm-*-ebs"]
+  }
+
+  filter {
+    name   = "architecture"
+    values = ["x86_64"]
   }
 }

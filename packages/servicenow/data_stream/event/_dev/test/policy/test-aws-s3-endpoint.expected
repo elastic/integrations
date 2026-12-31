@@ -1,0 +1,53 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: servicenow
+      name: test-aws-s3-endpoint-servicenow
+      streams:
+        - access_key_id: ${SECRET_0}
+          bucket_arn: arn:aws:s3:::test-bucket
+          bucket_list_interval: 1m
+          content_type: application/json
+          data_stream:
+            dataset: servicenow.event
+          endpoint: https://s3.example.com
+          expand_event_list_from_field: result
+          fields:
+            _conf:
+                data_has_display_values: "false"
+                date_format_preference: ddMM
+                table_name: incident
+                timestamp_field: sys_updated_on
+                tz_offset: America/Los_Angeles
+          fields_under_root: true
+          number_of_workers: 5
+          publisher_pipeline.disable_host: true
+          secret_access_key: ${SECRET_1}
+          ssl: null
+          tags:
+            - collect_s3_logs
+            - hide_sensitive
+            - incident
+            - forwarded
+            - servicenow-event
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-servicenow.event-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}
