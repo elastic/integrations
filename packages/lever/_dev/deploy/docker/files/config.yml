@@ -1,0 +1,29 @@
+rules:
+- path: /v1/audit_events
+  methods:
+  - GET
+  query_params:
+    limit: '2'
+    offset: off-2
+  request_headers: &id001
+    Authorization:
+    - Basic dGVzdC1zZWNyZXQ6
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": [\n    {\n      \"id\": \"5f0c1a3e-0000-4000-8000-000000000001\",\n      \"createdAt\": 1796119200000,\n      \"type\": \"user.authentication:failed\",\n      \"user\": {\n        \"id\": \"u-1\",\n        \"email\": \"jane@example.com\",\n        \"name\": \"Jane Doe\",\n        \"role\": \"super admin\"\n      },\n      \"target\": {\n        \"id\": \"u-1\",\n        \"type\": \"user\",\n        \"label\": \"Jane Doe\"\n      },\n      \"meta\": {}\n    }\n  ],\n  \"hasNext\": false\n}"
+- path: /v1/audit_events
+  methods:
+  - GET
+  query_params:
+    limit: '2'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": [\n    {\n      \"id\": \"5f0c1a3e-0000-4000-8000-000000000003\",\n      \"createdAt\": 1796119800000,\n      \"type\": \"key:added\",\n      \"user\": {\n        \"id\": \"u-1\",\n        \"email\": \"jane@example.com\",\n        \"name\": \"Jane Doe\",\n        \"role\": \"super admin\"\n      },\n      \"target\": {\n        \"id\": \"k-1\",\n        \"type\": \"key\",\n        \"label\": \"SIEM\"\n      },\n      \"meta\": {}\n    },\n    {\n      \"id\": \"5f0c1a3e-0000-4000-8000-000000000002\",\n      \"createdAt\": 1796119500000,\n      \"type\": \"user.role:changed\",\n      \"user\": {\n        \"id\": \"u-1\",\n        \"email\": \"jane@example.com\",\n        \"name\": \"Jane Doe\",\n        \"role\": \"super admin\"\n      },\n      \"target\": {\n        \"id\": \"u-2\",\n        \"type\": \"user\",\n        \"label\": \"Sam Roe\"\n      },\n      \"meta\": {\n        \"before\": \"interviewer\",\n        \"after\": \"admin\"\n      }\n    }\n  ],\n\
+      \  \"hasNext\": true,\n  \"next\": \"off-2\"\n}"
