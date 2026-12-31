@@ -1,0 +1,29 @@
+rules:
+- path: /events
+  methods:
+  - GET
+  query_params:
+    limit: '2'
+    after: event_02
+  request_headers: &id001
+    Authorization:
+    - Bearer test-secret
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"object\": \"list\",\n  \"data\": [\n    {\n      \"object\": \"event\",\n      \"id\": \"event_03\",\n      \"event\": \"session.created\",\n      \"data\": {\n        \"object\": \"session\",\n        \"id\": \"session_01\",\n        \"user_id\": \"user_01\",\n        \"organization_id\": \"org_01\",\n        \"ip_address\": \"203.0.113.10\",\n        \"user_agent\": \"Mozilla/5.0 (X11; Linux x86_64)\"\n      },\n      \"created_at\": \"2026-12-01T10:10:00.000Z\",\n      \"context\": {}\n    }\n  ],\n  \"list_metadata\": {\n    \"after\": null\n  }\n}"
+- path: /events
+  methods:
+  - GET
+  query_params:
+    limit: '2'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"object\": \"list\",\n  \"data\": [\n    {\n      \"object\": \"event\",\n      \"id\": \"event_01\",\n      \"event\": \"authentication.password_failed\",\n      \"data\": {\n        \"user_id\": \"user_01\",\n        \"email\": \"jane@example.com\",\n        \"ip_address\": \"203.0.113.10\",\n        \"user_agent\": \"Mozilla/5.0 (X11; Linux x86_64)\",\n        \"type\": \"password\",\n        \"status\": \"failed\",\n        \"error\": {\n          \"code\": \"invalid_credentials\",\n          \"message\": \"Invalid credentials.\"\n        }\n      },\n      \"created_at\": \"2026-12-01T10:00:00.000Z\",\n      \"context\": {\n        \"client_id\": \"client_01\"\n      }\n    },\n    {\n      \"object\": \"event\",\n      \"id\": \"event_02\",\n      \"event\": \"authentication.sso_succeeded\",\n      \"data\": {\n        \"user_id\": \"user_01\",\n        \"email\": \"jane@example.com\",\n        \"ip_address\": \"203.0.113.10\",\n        \"user_agent\": \"Mozilla/5.0\
+      \ (X11; Linux x86_64)\",\n        \"type\": \"sso\",\n        \"status\": \"succeeded\",\n        \"sso\": {\n          \"connection_id\": \"conn_01\",\n          \"organization_id\": \"org_01\",\n          \"session_id\": \"session_01\"\n        }\n      },\n      \"created_at\": \"2026-12-01T10:05:00.000Z\",\n      \"context\": {\n        \"client_id\": \"client_01\"\n      }\n    }\n  ],\n  \"list_metadata\": {\n    \"after\": \"event_02\"\n  }\n}"

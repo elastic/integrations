@@ -1,0 +1,87 @@
+format_version: 3.6.5
+name: workos
+title: WorkOS
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect audit logs from WorkOS with Elastic Agent.
+type: integration
+categories:
+- security
+conditions:
+  kibana:
+    version: ^9.4.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/workos-logo.svg
+  title: WorkOS logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: workos
+  title: WorkOS
+  description: Collect audit logs from WorkOS with Elastic Agent.
+  deployment_modes:
+    default:
+      enabled: true
+    agentless:
+      enabled: true
+      release: beta
+      organization: security
+      division: engineering
+      team: security-service-integrations
+  inputs:
+  - type: cel
+    title: Collect WorkOS audit logs via API
+    description: Collecting the WorkOS audit logs through the API.
+    vars:
+    - name: url
+      type: text
+      title: WorkOS URL
+      description: API base URL.
+      multi: false
+      required: true
+      show_user: true
+      default: https://api.workos.com
+    - name: api_key
+      type: password
+      title: API Key
+      description: WorkOS API key with the permission to read events.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: event_types
+      type: text
+      title: Event types
+      description: Event types to collect, separated by commas.
+      multi: false
+      required: true
+      show_user: false
+      default: authentication.password_succeeded,authentication.password_failed,authentication.mfa_succeeded,authentication.mfa_failed,authentication.sso_succeeded,authentication.sso_failed,authentication.oauth_succeeded,authentication.oauth_failed,authentication.magic_auth_succeeded,authentication.magic_auth_failed,authentication.email_verification_succeeded,authentication.email_verification_failed,authentication.passkey_succeeded,authentication.passkey_failed,authentication.radar_risk_detected,api_key.created,api_key.revoked,session.created,session.revoked,user.created,user.updated,user.deleted,organization_membership.created,organization_membership.updated,organization_membership.deleted,role.created,role.updated,role.deleted,invitation.created,invitation.revoked,connection.activated,connection.deactivated,connection.deleted,dsync.activated,dsync.deleted
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+owner:
+  github: zmour
+  type: community
