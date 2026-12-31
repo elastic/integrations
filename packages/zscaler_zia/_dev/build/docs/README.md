@@ -17,7 +17,7 @@ Elastic Managed integrations are only supported on Elastic Cloud Serverless and 
 
 For more information, refer to [Elastic Managed integrations](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations) and the [Elastic Managed integrations FAQ](https://www.elastic.co/docs/manage-data/ingest/managed-integrations/managed-integrations-faq).
 
-**NOTE:** When using an Elastic Managed deployment, only the **Sandbox Report** data stream is available. Sandbox Report uses the API-based CEL input, which is compatible with Elastic Managed mode. Other data streams (Alerts, Audit, DNS, Endpoint DLP, Firewall, Tunnel, Web) require TCP or HTTP Endpoint inputs, which are not supported in Elastic Managed deployments. To collect data from these data streams, use Elastic Agent.
+**NOTE:** When using an Elastic Managed deployment, only the **Sandbox Report** data stream is available. Sandbox Report uses the API-based CEL input, which is compatible with Elastic Managed mode. Other data streams (AI Protect, Alerts, Audit, DNS, Endpoint DLP, Firewall, Tunnel, Web) require TCP or HTTP Endpoint inputs, which are not supported in Elastic Managed deployments. To collect data from these data streams, use Elastic Agent.
 
 ### Agent-based installation
 
@@ -71,7 +71,6 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
           - Change SIEM Type to other.
           - Add an API URL.
           - Default ports:
-              - **AI Protect**: 9567
               - **Audit**: 9562
               - **DNS**: 9556
               - **Email DLP**: 9564
@@ -95,7 +94,9 @@ Elastic Agent must be installed. For more details, check the Elastic Agent [inst
 
 - Default port (HTTP Endpoint): _9567_
 
-Zscaler AI Protect agent-hook events record what an AI coding agent does on an endpoint: session start and end, user prompts, tool calls, permission requests, and the policy verdict for each. Events are JSON objects, one per event, and are sent to the HTTP Endpoint input of the Elastic Agent that is running this integration.
+Zscaler AI Protect agent-hook events record what an AI coding agent does on an endpoint: session start and end, user prompts, tool calls, permission requests, and the policy verdict for each. Events are JSON objects, one per event, and are sent to the HTTP Endpoint input of the Elastic Agent that is running this integration. AI Protect is a separate product from ZIA and is not configured as a Cloud NSS feed.
+
+The same feed carries inventory records (`delivery_class: inventory`): the local model files and agent skills that the sensor finds on the endpoint. They are stored with `event.kind: asset`. A model file is described in `file.*`, and a skill in `package.*`. The format-specific metadata of a model file is kept in `zscaler_zia.ai_protect.data.metadata.fields` as a `flattened` field. When the sensor sends a large value, such as the text of a skill, as a reference with a preview, the field keeps the preview and `zscaler_zia.ai_protect.offloaded` holds the reference.
 
 Sample Response:
 ```
