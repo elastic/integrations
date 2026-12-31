@@ -6,7 +6,8 @@
 # query clock, so that interval stops. The next poll returns cs-case-0002.
 # After its boundary reread, an offset-1 request returns cs-case-0004 because
 # cs-case-0002 moved. The scan excludes that id and receives cs-case-0003, then
-# cs-case-0004 and the updated cs-case-0001. After the scan commits
+# cs-case-0005 at an earlier fraction of that second. Excluding both ids
+# returns cs-case-0004 and the updated cs-case-0001. After the scan commits
 # 000000005Z, further polls are empty.
 # A later offset-0 request that still uses the initial cursor is the
 # regression guard and returns extra cases.
@@ -122,7 +123,42 @@ rules:
           }
           `}}
 
-  # After cs-case-0003 is read at this timestamp, the next page excludes it.
+  # cs-case-0005 is listed with cs-case-0003 and has a smaller fraction.
+  # Both ids are excluded before the scan reaches cs-case-0004.
+  - path: /cases/queries/cases/v1
+    methods: ['GET']
+    query_params:
+      limit: "1"
+      offset: "0"
+      sort: "updated_timestamp|asc"
+      filter: "{filter:.*000000003Z.*cs-case-0003.*cs-case-0005.*}"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "pagination": {
+                "limit": 1,
+                "offset": 0,
+                "total": 3
+              },
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0005c"
+            },
+            "resources": [
+              "cs-case-0004"
+            ],
+            "errors": []
+          }
+          `}}
+
+  # After cs-case-0003 is read at this timestamp, the next page excludes it
+  # and returns cs-case-0005, which is earlier in the same second.
   - path: /cases/queries/cases/v1
     methods: ['GET']
     query_params:
@@ -149,7 +185,7 @@ rules:
               "trace_id": "trace-example-0005b"
             },
             "resources": [
-              "cs-case-0004"
+              "cs-case-0005"
             ],
             "errors": []
           }
@@ -834,6 +870,47 @@ rules:
                   }
                 },
                 "updated_timestamp": "` ((now "-2h").Format "2006-01-02T15") `:00:00.000000004Z",
+                "version": 1
+              }
+            ]
+          }
+          `) }}
+  - path: /cases/entities/cases/v2
+    methods: ['POST']
+    request_body: /cs-case-0005/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |-
+          {{ minify_json (print `
+          {
+            "meta": {
+              "query_time": 0.01,
+              "powered_by": "cases-api",
+              "trace_id": "trace-example-0005d"
+            },
+            "errors": [],
+            "resources": [
+              {
+                "cid": "11111111111111111111111111111111",
+                "created_timestamp": "2026-03-01T11:00:00.000000001Z",
+                "description": "Synthetic case in the same second as cs-case-0003 with a smaller fraction.",
+                "description_format": "markdown",
+                "id": "cs-case-0005",
+                "name": "Synthetic earlier fraction case",
+                "reference_id": "CASE-1005",
+                "severity": 20,
+                "severity_info": {
+                  "level": "Low"
+                },
+                "start_timestamp": "2026-03-01T11:00:00.000000001Z",
+                "status": "new",
+                "tags": [
+                  "synthetic-page-5"
+                ],
+                "updated_timestamp": "` ((now "-3h").Format "2006-01-02T15") `:00:00.000000001Z",
                 "version": 1
               }
             ]
