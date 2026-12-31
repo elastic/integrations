@@ -273,7 +273,9 @@ processors:
       description: >-
         Normalize chat and completions messages into the OTel GenAI message shape.
         A completions prompt and choices[].text are included. Legacy functions and function_call
-        are mapped like tools. A function role becomes a tool message.
+        are mapped like tools. A function role becomes a tool message. A plain-text tool result
+        stays a string. An image link becomes a uri part. An embedded image becomes a blob part
+        without its data.
       lang: painless
       if: ctx._temp?.request?.messages instanceof List || ctx._temp?.request?.prompt != null || ctx._temp?.response?.choices instanceof List
       source: |
@@ -282,6 +284,27 @@ processors:
             try { return Json.load(v); } catch (Exception e) { return [['type': 'text', 'content': v]]; }
           }
           return v;
+        }
+        Object toolResult(def v) {
+          if (v instanceof String) {
+            try { return Json.load(v); } catch (Exception e) { return v; }
+          }
+          return v;
+        }
+        Map imagePart(def image) {
+          def url = image instanceof Map ? image.url : image;
+          Map p = ['type': 'uri', 'modality': 'image'];
+          if (!(url instanceof String) || url.isEmpty()) { return p; }
+          if (!url.startsWith('data:')) {
+            p.uri = url;
+            return p;
+          }
+          p.type = 'blob';
+          int end = url.indexOf(';');
+          int comma = url.indexOf(',');
+          if (end < 0 || (comma >= 0 && comma < end)) { end = comma; }
+          if (end > 5) { p.mime_type = url.substring(5, end); }
+          return p;
         }
         List textParts(def content) {
           List out = new ArrayList();
@@ -294,6 +317,8 @@ processors:
                 out.add(['type': 'text', 'content': c.text]);
               } else if (c.type == 'reasoning' && c.content != null) {
                 out.add(['type': 'reasoning', 'content': c.content]);
+              } else if (c.type == 'image_url') {
+                out.add(imagePart(c.image_url));
               } else if (c.type != null) {
                 out.add(['type': c.type]);
               }
@@ -325,7 +350,7 @@ processors:
           if (!(m instanceof Map) || m.role == null) { continue; }
           List parts;
           if (m.role == 'tool' || m.role == 'function') {
-            Map rp = ['type': 'tool_call_response', 'result': decode(m.content)];
+            Map rp = ['type': 'tool_call_response', 'result': toolResult(m.content)];
             if (m.tool_call_id != null) { rp.id = m.tool_call_id; }
             if (m.name != null) { rp.name = m.name; }
             parts = [rp];
