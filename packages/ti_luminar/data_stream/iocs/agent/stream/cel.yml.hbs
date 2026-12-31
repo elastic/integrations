@@ -36,9 +36,9 @@ state:
 redact:
   fields: ~
 program: |
-  // The start of this run: the last TAXII date added seen, or on the first run the initial
-  // interval. Every result below stores it in the cursor, so a first run that fails is retried
-  // from the same boundary instead of a later one.
+  // The start of this run: the last TAXII date added of the previous complete run, or on the first
+  // run the initial interval. Every result below stores it in the cursor until the run has paged to
+  // the end, so a run that fails (including a first run) is retried from the same boundary.
   state.?cursor.added_after.orValue(
     (now - duration(state.initial_interval)).format("2006-01-02T15:04:05.000000Z")
   ).as(start, state.with(
@@ -118,19 +118,36 @@ program: |
                   "collection_url": coll.collection_url,
                   "next": body.?next.orValue(""),
                   "want_more": body.?more.orValue(false) && body.?next.orValue("") != "",
-                  // Go canonicalizes header keys, so X-TAXII-Date-Added-Last becomes X-Taxii-Date-Added-Last.
-                  "cursor": resp.Header[?"X-Taxii-Date-Added-Last"].orValue([]).as(h,
+                  "last_added": resp.Header[?"X-Taxii-Date-Added-Last"].orValue([]).as(h,
                     h.size() > 0 ?
-                      {"added_after": h[0]}
+                      h[0]
+                    : state.?next.orValue("") != "" ?
+                      state.?last_added.orValue(start)
                     :
-                      {"added_after": start}
+                      start
                   ),
+                  // The cursor moves only once the run has paged to the end. TAXII added_after is exclusive, so a run
+                  // restarted from a later page's date (after a 410, an error or an agent restart) could skip objects
+                  // that share it; a restarted run begins again at the run start, and the objects it collects twice
+                  // have the same document _id.
+                  "cursor": {"added_after": body.?more.orValue(false) && body.?next.orValue("") != "" ?
+                    start
+                  :
+                    resp.Header[?"X-Taxii-Date-Added-Last"].orValue([]).as(h,
+                      h.size() > 0 ?
+                        h[0]
+                      : state.?next.orValue("") != "" ?
+                        state.?last_added.orValue(start)
+                      :
+                        start
+                    )
+                  },
                 }
               )
             )
           : resp.StatusCode == 410 && state.?next.orValue("") != "" ?
             // The pagination token expired (it lives for a few minutes);
-            // restart paging from the cursor.
+            // restart paging from the start of this run.
             {
               "events": [],
               "collection_url": coll.collection_url,

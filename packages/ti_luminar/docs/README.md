@@ -18,15 +18,20 @@ and the `externalAPI/stix.readonly` scope.
 Each data stream polls one Luminar TAXII collection using the CEL input. The collection is looked up by
 its alias, so no collection ID needs to be configured. Each run requests the objects added since the
 previous run (using the `X-TAXII-Date-Added-Last` response header as a cursor) and pages through the
-results. Every STIX object is ingested as one document.
+results. The cursor moves only after a run has collected its last page, so a run interrupted part-way
+(by an expired page token, an error or an agent restart) starts again from the same point; objects
+collected twice keep the same document ID. Every STIX object is ingested as one document.
 
 Relationships are made usable without joins: for each relationship, the agent adds a summary of its
 source and target objects (type, name and, for leaked records, the account and incident details) to
 `luminar.source_object.*` and `luminar.target_object.*`. Objects that are not in the same page are
 fetched with the TAXII `match[id]` filter, 100 at a time (the latest version of each). If that lookup fails (for example because of
-rate limiting or a server error) or returns only part of the objects, the page is not published: the
-input reports the error and collects the same page again on its next run, so relationships are never
-stored with missing endpoints. In the IOCs data stream, relationships and the software,
+rate limiting or a server error), the page is not published: the input reports the error and collects
+the same page again on its next run. If the lookup succeeds but some objects are not returned (for
+example because they were deleted or are not shared with the account), the page is retried on up to 3
+later runs. After that the relationships are published with the summaries that were found and without
+`luminar.source_object.*` or `luminar.target_object.*` for the missing endpoints, so collection is
+never blocked; later runs do not fill those fields in. In the IOCs data stream, relationships and the software,
 identity and location objects they point to are not collected, because each indicator already carries
 the associated malware, threat actors and targets in its own properties.
 
@@ -404,6 +409,8 @@ can also open the Threat Intelligence page in Elastic Security to see the Lumina
   data stream or ask Cognyte to grant access.
 - Documents that fail to parse are indexed with `event.kind: pipeline_error` and `error.message` set.
   They are not copied to the latest indices.
+- An error mentioning `unresolved relationship endpoints` means some relationship endpoints were not
+  returned; the page is retried on up to 3 later runs and then published without those summaries.
 - An error mentioning `relationship endpoint lookup` means the agent could not fetch the objects a page's
   relationships refer to. The page is collected again on the next run; persistent errors usually mean
   rate limiting or a Luminar service problem. `has more pages` in that error means the server returned
