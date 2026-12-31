@@ -5,10 +5,11 @@
 # markers so httpjson stores endTime; the pipeline drops both, so nothing is
 # indexed. The mock records that endTime.
 #
-# The agent is then stopped, the recorded endTime is frozen, and the agent is
-# started again. The mock returns one record only when beginTime equals that
-# frozen endTime. A restart that lost the cursor asks for now - initial_interval
-# instead, gets another empty page, and the record never arrives.
+# The agent is then stopped, every endTime recorded before the stop is frozen,
+# and the agent is started again. The mock returns one record only when
+# beginTime equals one of those endTimes. A restart that lost the cursor asks
+# for now - initial_interval instead, gets another empty page, and the record
+# never arrives.
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -27,12 +28,12 @@ add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_
 exec sh -c 'for i in $(seq 1 90); do test -s fr-mock/data/end_times && exit 0; sleep 2; done; echo "mock never saw a request" >&2; exit 1'
 sleep 20s
 
-# Stop before enabling the record. A poll in flight at shutdown may not be
-# ACKed, so the saved cursor can be the previous endTime. Accept either of
-# the last two endTimes recorded before the stop. A lost cursor asks for
-# now - initial_interval, which is neither of those.
+# Stop before enabling the record. Markers still queued at shutdown are not
+# ACKed, so the saved cursor can be any endTime recorded before the stop.
+# Accept all of them. A lost cursor asks for now - initial_interval, which is
+# an hour older than every recorded endTime.
 exec docker stop -t 60 ${AGENT_CONTAINER}
-exec sh -c 'tail -n 2 fr-mock/data/end_times | awk "NF" > fr-mock/data/expected_begin'
+exec sh -c 'awk "NF" fr-mock/data/end_times | sort -u > fr-mock/data/expected_begin'
 exec test -s fr-mock/data/expected_begin
 exec touch fr-mock/data/serve
 exec docker start ${AGENT_CONTAINER}
