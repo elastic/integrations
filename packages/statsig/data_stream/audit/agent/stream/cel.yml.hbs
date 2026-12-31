@@ -1,0 +1,89 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  api_key: {{escape_string api_key}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - api_key
+program: |-
+  state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
+    ((state.?until.orValue(null) != null) ? state.until : ((timestamp(since) + duration("144h") < now) ? string(timestamp(since) + duration("144h")) : string(now))).as(until,
+      request(
+        "GET",
+        state.url.trim_right("/") + "/console/v1/audit_logs" + "?" + {
+          "startTime": [string(int(timestamp(since)) * 1000)],
+          "endTime": [string(int(timestamp(until)) * 1000)],
+          "limit": [string(int(state.page_size))],
+          "page": [string((state.?next_page.orValue(null) != null) ? int(state.next_page) : 1)],
+        }.format_query()
+      ).with({"Header": {"Accept": ["application/json"], "Statsig-Api-Key": [state.api_key]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+        resp.Body.decode_json().as(body,
+          body.?data.orValue([]).map(e, e.with({"occurredAt": string((e.date + " " + e.time.split(" ")[0]).parse_time("Mon Jan 02 2006 15:04:05"))})).as(data,
+            ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
+              ((size(data) > 0) ? data.map(e, timestamp(e.occurredAt)).max().as(m, (prev == "" ||
+              m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
+                (size(body.?data.orValue([])) > 0 && size(body.?data.orValue([])) == int(state.page_size)).as(more,
+                  state.with(
+                    {
+                      "events": data.map(e, {"message": e.encode_json()}),
+                      "want_more": more,
+                      "next_page": more ? dyn(((state.?next_page.orValue(null) != null) ? int(state.next_page) : 1) + 1) : null,
+                      "until": more ? until : null,
+                      "pending_since": more ? newest : null,
+                      "cursor": more ? state.?cursor.orValue({"since": since}) : ((timestamp(until) + duration("1m") < now) ? {"since": until} : ((newest == "") ? state.?cursor.orValue({"since": since}) : {"since": newest})),
+                    }
+                  )
+                )
+              )
+            )
+          )
+        )
+      :
+        state.with(
+          {
+            "events": {
+              "error": {
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": "GET /console/v1/audit_logs: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+              },
+            },
+            "want_more": false,
+            "next_page": null,
+            "until": null,
+            "pending_since": null,
+          }
+        )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
