@@ -1,0 +1,45 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: sentinel_one_cloud_funnel
+      name: test-gcs-poll-false-sentinel_one_cloud_funnel
+      streams:
+        - auth.credentials_json.account_key: ${SECRET_0}
+          bucket_timeout: 120s
+          buckets:
+            - name: testbucket
+          data_stream:
+            dataset: sentinel_one_cloud_funnel.event
+          fields:
+            _conf:
+                reroute: null
+          fields_under_root: true
+          file_selectors: null
+          max_workers: 3
+          poll: false
+          poll_interval: 15s
+          project_id: gcs-project
+          publisher_pipeline.disable_host: true
+          tags:
+            - forwarded
+            - sentinel_one_cloud_funnel-event
+      type: gcs
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-*-*
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}

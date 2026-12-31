@@ -1,0 +1,150 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "m",
+                "value": 130
+            },
+            "group_by": [
+                "Esql_priv.credential_id"
+            ],
+            "missing_fields_strategy": "doNotSuppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects a single IAM Identity Center access token being redeemed for AWS role credentials from two or more autonomous systems. An Identity Center access token is a bearer credential: the portal credential endpoint authenticates the token itself and not the caller, so anyone who obtains the token can redeem it for the user's AWS role credentials from any network. CloudTrail records a stable credential identifier for the token alongside the source address of each redemption, so one identifier appearing from addresses belonging to more than one autonomous system indicates the token is being used away from where it was issued. The autonomous system rather than the address is compared, so an organization whose users egress through a pool of addresses belonging to one operator does not match, while a token redeemed from cloud or hosting infrastructure alongside a corporate or residential network does.",
+        "false_positives": [
+            "A user roaming between networks during a session, for example moving from a corporate or home connection to a mobile carrier, changes autonomous system legitimately and can redeem the same token from both. Compare the reported countries and user agents to determine whether roaming or token replay is more likely.",
+            "An automation that holds an Identity Center token and runs from more than one egress point, such as a multi-region pipeline, will match by design. Confirm whether the reported subject is a workload identity and, if so, exempt that subject rather than the behavior, since a human token redeemed from two operators remains worth alerting on."
+        ],
+        "from": "now-125m",
+        "interval": "10m",
+        "investigation_fields": {
+            "field_names": [
+                "Esql_priv.credential_id",
+                "Esql.source_as_organization_name_distinct_count",
+                "cloud.account.id"
+            ]
+        },
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "AWS Identity Center Token Redeemed from Multiple ASNs",
+        "note": "## Triage and analysis\n\n### Investigating AWS Identity Center Token Redeemed from Multiple ASNs\n\nDetects a single IAM Identity Center access token being redeemed for AWS role credentials from two different network operators. An Identity Center access token is a bearer credential: the portal credential endpoint authenticates the token itself and not the caller, so anyone who obtains the token can redeem it for the user's AWS role credentials from any network.\n\n### Possible investigation steps\n\n- Read the network operators first. The alert reports the autonomous system behind each redemption. A corporate or residential operator paired with a cloud or hosting provider is the strongest form of this signal, because it means the token was redeemed from infrastructure rather than from a user device.\n- Compare the countries and user agents. Distant countries or different clients strengthen the token-replay assessment.\n- Compare the user agents. A browser or AWS CLI user agent on one redemption and a generic HTTP client on the other indicates the token was extracted and replayed by tooling rather than used by the original client.\n- Resolve the reported Identity Store subject to a friendly username with `identitystore:DescribeUser`, using `Esql.identity_store_arns_values` to identify the store and `Esql.identity_center_subjects_values` as the user ID.\n- Identify the exposure. Enumerate the resolved user's permission set assignments to establish what the redeemed credentials could reach. Then pivot to the role sessions the redemptions produced and review their activity from the unfamiliar address specifically.\n- Consider how the token was obtained. Identity Center tokens are cached on disk by the AWS CLI under `~/.aws/sso/cache/`, so endpoint file-access telemetry on that path is the most direct corroboration. A token can also leak through a browser extension, a shared shell history, or an application that logs authorization headers.\n\n### False positive analysis\n\n- A user roaming between networks during a session, for example moving from a corporate or home connection to a mobile carrier, changes autonomous system legitimately and can redeem the same token from both. Compare the reported countries and user agents before concluding the token was replayed.\n- An automation that holds an Identity Center token and runs from more than one egress point, such as a multi-region pipeline, will match by design. Confirm whether the reported subject is a workload identity and, if so, exempt that subject rather than the behavior, since a human token redeemed from two operators remains worth alerting on.\n\n### Response and remediation\n\n- Containment: the role credentials the token produced are independent of the token once issued, so revoking the user's active sessions and the token both matter. Delete the user's Identity Center sessions, then review and rotate anything the redeemed credentials reached.\n",
+        "query": "FROM logs-aws.cloudtrail-*\n| WHERE data_stream.dataset == \"aws.cloudtrail\"\n    AND event.provider == \"sso.amazonaws.com\"\n    AND event.action == \"GetRoleCredentials\"\n    AND event.outcome == \"success\"\n    AND aws.cloudtrail.user_identity.credential_id IS NOT NULL\n    AND source.as.organization.name IS NOT NULL\n| STATS Esql.source_as_organization_name_distinct_count = COUNT_DISTINCT(source.as.organization.name)\n    BY Esql_priv.credential_id = aws.cloudtrail.user_identity.credential_id,\n    cloud.account.id\n| WHERE Esql.source_as_organization_name_distinct_count > 1\n| KEEP Esql.*, Esql_priv.*, cloud.account.id\n",
+        "references": [
+            "https://docs.aws.amazon.com/singlesignon/latest/PortalAPIReference/API_GetRoleCredentials.html",
+            "https://docs.aws.amazon.com/singlesignon/latest/userguide/understanding-sign-in-events.html",
+            "https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html",
+            "https://www.elastic.co/docs/reference/integrations/aws/cloudtrail",
+            "https://www.zscaler.com/blogs/cybersecurity-best-practices/aws-sso-access-tokens"
+        ],
+        "related_integrations": [
+            {
+                "integration": "cloudtrail",
+                "package": "aws",
+                "version": ">=8.0.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": false,
+                "name": "aws.cloudtrail.user_identity.credential_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "cloud.account.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.outcome",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.provider",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "source.as.organization.name",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 73,
+        "rule_id": "ce4f7aaa-0089-5704-83f8-df859f62b3fd",
+        "setup": "## Setup\n\nThis rule reads the AWS integration CloudTrail data stream `logs-aws.cloudtrail-*`.\n\n- Collect management read and write events from the Identity Center owner account, and from the member accounts the rules correlate into.\n- Keep the integration's default Keyword and Flattened event-information setting; it is what stores the request and response payloads these queries read.\n- No custom pipeline, mappings, registry, enrich policy or lookup index is required. The standard Fleet final pipeline may remove `event.original`; these queries do not use it.\n- Verified on Elasticsearch 9.6.0 with AWS integration 8.1.3.\n- This rule requires the GeoIP and autonomous-system enrichment that the AWS integration applies to source.ip, because it compares source.as.organization.name rather than the address; without that enrichment the network-operator condition is never satisfied and the rule cannot fire.\n- Both redemptions must fall inside the lookback for the aggregation to see them.\n- This rule reads Identity Center attribution fields that the AWS integration only maps from version 7.4.0 onward: aws.cloudtrail.user_identity.on_behalf_of.user_id, aws.cloudtrail.user_identity.on_behalf_of.identity_store_arn and aws.cloudtrail.user_identity.credential_id. On an earlier integration those fields are absent and the rule cannot match, so AWS integration 7.4.0 or later is required rather than recommended.\n\nQueries order stages by AWS event time, so measure CloudTrail delivery latency in your environment before shortening any lookback.",
+        "severity": "high",
+        "tags": [
+            "Domain: Cloud",
+            "Platform: AWS",
+            "Data Source: AWS",
+            "Data Source: Amazon Web Services",
+            "Data Source: AWS CloudTrail",
+            "Service: AWS IAM Identity Center",
+            "Tactic: Credential Access",
+            "Rule Type: ES|QL",
+            "Use Case: Identity and Access Audit",
+            "Use Case: Threat Detection",
+            "Resources: Investigation Guide",
+            "Profile: Beta",
+            "Tactic: Lateral Movement"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0006",
+                    "name": "Credential Access",
+                    "reference": "https://attack.mitre.org/tactics/TA0006/"
+                },
+                "technique": [
+                    {
+                        "id": "T1528",
+                        "name": "Steal Application Access Token",
+                        "reference": "https://attack.mitre.org/techniques/T1528/"
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0008",
+                    "name": "Lateral Movement",
+                    "reference": "https://attack.mitre.org/tactics/TA0008/"
+                },
+                "technique": [
+                    {
+                        "id": "T1550",
+                        "name": "Use Alternate Authentication Material",
+                        "reference": "https://attack.mitre.org/techniques/T1550/",
+                        "subtechnique": [
+                            {
+                                "id": "T1550.001",
+                                "name": "Application Access Token",
+                                "reference": "https://attack.mitre.org/techniques/T1550/001/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 3
+    },
+    "id": "ce4f7aaa-0089-5704-83f8-df859f62b3fd_3",
+    "type": "security-rule"
+}

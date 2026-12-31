@@ -1,4 +1,9 @@
-wait_for_data_timeout: 1m
+# First poll publishes 3 documents. Its cursor is 2024-12-13T19:42:26Z.
+# The next poll starts 5m earlier and publishes a late event plus an event
+# with no id. The poll after that starts from the fractional cursor and
+# publishes one more event. The id-less event is returned again and is
+# rejected as a duplicate.
+wait_for_data_timeout: 2m
 input: cel
 service: sailpoint
 vars:
@@ -9,10 +14,12 @@ vars:
   token_url: http://{{Hostname}}:{{Port}}/oauth/token
 data_stream:
   vars:
+    interval: 5s
+    lookback: 5m
     limit: 2
     token_scopes:
       - sp:scopes:all
   tags:
     - forwarded
 assert:
-  hit_count: 3
+  hit_count: 6

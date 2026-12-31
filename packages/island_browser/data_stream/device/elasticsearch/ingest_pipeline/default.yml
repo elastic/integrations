@@ -275,9 +275,13 @@ processors:
         have an adapter label (such as a name like "en0" or an adapter GUID)
         before it and a prefix length after it, separated by "/". For example
         "<ip> | <adapter>/<ip>", "<adapter>/<ip> | <adapter>/<ip>" or
-        "<adapter>/<ip>/<prefix length>". Keep the last "/"-separated part of
-        each address that looks like an IPv4 or IPv6 address, so malformed IP
-        addresses are still reported by the convert processor below.
+        "<adapter>/<ip>/<prefix length>". An IPv6 address can be enclosed in
+        square brackets, which the convert processor below rejects, so an
+        enclosing pair is removed. Other brackets are kept, because removing
+        them could turn a value such as "[<ip>]:<port>" into a different valid
+        address. Keep the last "/"-separated part of each address that looks
+        like an IPv4 or IPv6 address, so malformed IP addresses are still
+        reported by the convert processor below.
       if: ctx.island_browser?.device?.internal_ip instanceof String
       source: |-
         List addrs = new ArrayList();
@@ -285,6 +289,9 @@ processors:
           String[] parts = elem.splitOnToken('/');
           for (int i = parts.length - 1; i >= 0; i--) {
             String addr = parts[i].trim();
+            if (addr.length() > 1 && addr.startsWith('[') && addr.endsWith(']')) {
+              addr = addr.substring(1, addr.length() - 1).trim();
+            }
             if (addr.contains(':') || addr =~ /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/) {
               addrs.add(addr);
               break;
