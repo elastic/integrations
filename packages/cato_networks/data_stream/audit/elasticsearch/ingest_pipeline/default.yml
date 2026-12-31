@@ -84,6 +84,16 @@ processors:
       ignore_empty_value: true
       if: ctx.cato_networks?.audit?.change?.after?.countryRaw instanceof String
   - set:
+      field: organization.id
+      tag: set_organization_id_from_account_id
+      copy_from: cato_networks.audit.account_id
+      ignore_empty_value: true
+  - set:
+      field: organization.name
+      tag: set_organization_name_from_account
+      copy_from: cato_networks.audit.account
+      ignore_empty_value: true
+  - set:
       field: user.name
       tag: set_user_name_from_admin
       copy_from: cato_networks.audit.admin
@@ -182,6 +192,8 @@ processors:
       if: ctx.cato_networks?.audit?.creation_date == null
   - remove:
       field:
+        - cato_networks.audit.account
+        - cato_networks.audit.account_id
         - cato_networks.audit.admin
         - cato_networks.audit.admin_id
         - cato_networks.audit.change_type
