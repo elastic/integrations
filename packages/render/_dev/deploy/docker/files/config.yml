@@ -1,0 +1,30 @@
+rules:
+- path: /v1/owners/tea-example/audit-logs
+  methods:
+  - GET
+  query_params:
+    direction: forward
+    limit: '2'
+    cursor: cur-2
+  request_headers: &id001
+    Authorization:
+    - Bearer test-secret
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "[\n  {\n    \"cursor\": \"cur-3\",\n    \"auditLog\": {\n      \"id\": \"aud-3\",\n      \"timestamp\": \"2026-12-01T10:10:00Z\",\n      \"event\": \"DeleteServerEvent\",\n      \"status\": \"error\",\n      \"actor\": {\n        \"type\": \"user\",\n        \"email\": \"jane@example.com\",\n        \"id\": \"usr-1001\"\n      },\n      \"metadata\": {\n        \"service\": \"srv-123\"\n      }\n    }\n  }\n]"
+- path: /v1/owners/tea-example/audit-logs
+  methods:
+  - GET
+  query_params:
+    direction: forward
+    limit: '2'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "[\n  {\n    \"cursor\": \"cur-1\",\n    \"auditLog\": {\n      \"id\": \"aud-1\",\n      \"timestamp\": \"2026-12-01T10:00:00Z\",\n      \"event\": \"LoginEvent\",\n      \"status\": \"success\",\n      \"actor\": {\n        \"type\": \"user\",\n        \"email\": \"jane@example.com\",\n        \"id\": \"usr-1001\"\n      },\n      \"metadata\": {}\n    }\n  },\n  {\n    \"cursor\": \"cur-2\",\n    \"auditLog\": {\n      \"id\": \"aud-2\",\n      \"timestamp\": \"2026-12-01T10:05:00Z\",\n      \"event\": \"StartShellEvent\",\n      \"status\": \"success\",\n      \"actor\": {\n        \"type\": \"user\",\n        \"email\": \"jane@example.com\",\n        \"id\": \"usr-1001\"\n      },\n      \"metadata\": {\n        \"service\": \"srv-123\",\n        \"instance\": \"srv-123-abc\",\n        \"source_ip\": \"203.0.113.10\",\n        \"user_agent\": \"OpenSSH_9.6\"\n      }\n    }\n  }\n]"
