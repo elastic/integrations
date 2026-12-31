@@ -354,7 +354,7 @@ processors:
           if (!(m instanceof Map) || m.role == null) { continue; }
           List parts;
           if (m.role == 'tool' || m.role == 'function') {
-            Map rp = ['type': 'tool_call_response', 'response': decode(m.content)];
+            Map rp = ['type': 'tool_call_response', 'result': decode(m.content)];
             if (m.tool_call_id != null) { rp.id = m.tool_call_id; }
             if (m.name != null) { rp.name = m.name; }
             parts = [rp];
@@ -472,8 +472,8 @@ processors:
             if (m.get('type') == 'tool_call' && m.containsKey('arguments')) {
               parked.add(['parent': m, 'key': 'arguments', 'value': m.remove('arguments')]);
             }
-            if (m.get('type') == 'tool_call_response' && m.containsKey('response')) {
-              parked.add(['parent': m, 'key': 'response', 'value': m.remove('response')]);
+            if (m.get('type') == 'tool_call_response' && m.containsKey('result')) {
+              parked.add(['parent': m, 'key': 'result', 'value': m.remove('result')]);
             }
             for (def v : new ArrayList(m.values())) { parkPayload(v, parked); }
           } else if (o instanceof List) {
