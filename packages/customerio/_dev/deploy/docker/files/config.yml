@@ -1,0 +1,31 @@
+rules:
+- path: /v1/account/audit_logs
+  methods:
+  - GET
+  query_params:
+    sort_order: asc
+    limit: '2'
+    cursor: '2'
+  request_headers: &id001
+    Authorization:
+    - Bearer test-secret
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": [\n    {\n      \"id\": 3,\n      \"account_id\": 1,\n      \"user_id\": 100,\n      \"service_account_id\": 0,\n      \"action\": \"deleted\",\n      \"object_type\": \"User\",\n      \"object_id\": \"101\",\n      \"timestamp\": 1796119800,\n      \"version\": 1,\n      \"ip_addr\": \"203.0.113.10\",\n      \"changed_from\": null,\n      \"changed_to\": null,\n      \"data\": null,\n      \"meta\": null,\n      \"related_logs\": null\n    }\n  ],\n  \"pagination\": {\n    \"limit\": 2,\n    \"next_cursor\": 0,\n    \"sort_order\": \"asc\"\n  },\n  \"users\": [\n    {\n      \"user_id\": 100,\n      \"email\": \"jane@example.com\",\n      \"deleted\": false\n    }\n  ],\n  \"service_accounts\": []\n}"
+- path: /v1/account/audit_logs
+  methods:
+  - GET
+  query_params:
+    sort_order: asc
+    limit: '2'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": [\n    {\n      \"id\": 1,\n      \"account_id\": 1,\n      \"user_id\": 100,\n      \"service_account_id\": 0,\n      \"action\": \"created\",\n      \"object_type\": \"FailedLogin\",\n      \"object_id\": \"100\",\n      \"timestamp\": 1796119200,\n      \"version\": 1,\n      \"ip_addr\": \"203.0.113.10\",\n      \"changed_from\": null,\n      \"changed_to\": null,\n      \"data\": {\n        \"reason\": \"invalid_password\"\n      },\n      \"meta\": null,\n      \"related_logs\": null\n    },\n    {\n      \"id\": 2,\n      \"account_id\": 1,\n      \"user_id\": 100,\n      \"service_account_id\": 0,\n      \"action\": \"created\",\n      \"object_type\": \"Role\",\n      \"object_id\": \"7\",\n      \"timestamp\": 1796119500,\n      \"version\": 1,\n      \"ip_addr\": \"203.0.113.10\",\n      \"changed_from\": null,\n      \"changed_to\": null,\n      \"data\": null,\n      \"meta\": null,\n      \"related_logs\": null\n    }\n  ],\n  \"pagination\": {\n \
+      \   \"limit\": 2,\n    \"next_cursor\": 2,\n    \"sort_order\": \"asc\"\n  },\n  \"users\": [\n    {\n      \"user_id\": 100,\n      \"email\": \"jane@example.com\",\n      \"deleted\": false\n    }\n  ],\n  \"service_accounts\": []\n}"
