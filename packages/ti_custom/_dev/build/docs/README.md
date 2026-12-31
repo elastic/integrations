@@ -94,14 +94,17 @@ Some TAXII 2.1 servers issue an API key and secret instead of a username and pas
 
 ### Expiration of Indicators of Compromise (IOCs)
 
-The Custom Threat Intelligence integration supports IOC expiration. The ingested IOCs expire after certain duration. Based on the [STIX 2.1 reference](https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html), the following options are available to determine the expiration of indicators:
-- The `valid_until` field that indicates the time at which this Indicator should no longer be considered a valid indicator
-- The `revoked` field that means that the indicator is no longer considered valid by the object creator.
-- When missing `valid_until` and `revoked`, the indicator expires according to the default expiration set by `IOC Expiration Duration` configuration parameter. For more details, see [Handling Orphaned IOCs](#handling-orphaned-iocs).
+The Custom Threat Intelligence integration supports IOC expiration. The ingested IOCs expire after certain duration. Based on the [STIX 2.1 reference](https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html), expiration is chosen in this order:
+- When `revoked` is true and `threat.indicator.modified_at` is present (taken from `modified`), the indicator expires at that time. This applies when `valid_until` is also set, so a future `valid_until` cannot keep that revoked indicator active.
+- When `revoked` is true and `threat.indicator.modified_at` is missing, expiration falls back to `valid_until` when it is set, and otherwise to `IOC Expiration Duration`.
+- When the indicator is not revoked, `valid_until` is the time at which this Indicator should no longer be considered valid.
+- `IOC Expiration Duration` applies when `valid_until` is missing and revocation did not set an expiration. For more details, see [Handling Orphaned IOCs](#handling-orphaned-iocs).
 
-The field `stix.ioc_expiration_reason` indicates which among the 3 methods stated above is the reason for indicator expiration.
+The field `stix.ioc_expiration_reason` indicates which of these methods set the expiration.
 
 An [Elastic Transform](https://www.elastic.co/guide/en/elasticsearch/reference/current/transforms.html) is created to faciliate only active IOCs be available to the end users. This transform creates destination indices named `logs-ti_custom_latest.dest_indicator-*` which only contains active and unexpired IOCs. The latest destination index also has an alias named `logs-ti_custom_latest.indicator`. When querying for active indicators or setting up indicator match rules, only use the latest destination indices or the alias to avoid false positives from expired IOCs.
+
+Each version of a STIX object that the integration receives, identified by its `id` and `modified` timestamp, is indexed as a separate document in the source data stream. TAXII 2.1 servers return only the latest version of each object by default, so a version that is replaced before the next poll is not collected. The transform keeps only the version with the most recent `modified` timestamp, so a new version that revokes an indicator or changes its `valid_until` replaces the earlier version in the latest destination index, and the expiration rules above are applied to that version. Versions are ordered at millisecond precision. If two versions of the same object have `modified` timestamps within the same millisecond, the transform cannot tell them apart and may keep the earlier one.
 
 #### Handling orphaned IOCs
 

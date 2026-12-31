@@ -1,4 +1,32 @@
 # later versions go on top
+- version: "0.8.0"
+  changes:
+    - description: Move audit `account`/`account_id` to ECS `organization.name`/`organization.id` and event `url` to `url.original`. The `cato_networks.audit.account`, `cato_networks.audit.account_id` and `cato_networks.event.url` fields are no longer populated; update saved searches, visualizations and rules that query them.
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/23414
+    - description: Point the Network & Firewall dashboard risk panels and control at `cato_networks.event.risk_level` instead of `host.risk.static_level`, which the event pipeline never sets. Point Event Overview and Threat & DNS saved-search columns at `organization.id` and `event.reference` instead of vendor fields the pipeline removes.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23414
+- version: "0.7.1"
+  changes:
+    - description: Persist the event/audit cursor when a successful poll returns no events by publishing a placeholder that an agent `drop_event` processor removes before shipping.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23411
+- version: '0.7.0'
+  changes:
+    - description: Store audit `change.after` and `change.before` as `flattened` fields instead of per-field typed mappings. Keys under them keep the names Cato sends (for example `countryRaw` and `cityRaw`) instead of snake_case names (`country_raw` and `city_raw`), and the derived `*_keyword`, `from_date` and `socket_interfaces_double` fields are removed. The audit dashboard reads the new `cato_networks.audit.change.after_country_raw` field. Requires Kibana 8.19.8+ or 9.1.8+ so Fleet applies `ignore_above` on the flattened fields. Update saved searches, visualizations and rules that query the old field names.
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/23064
+- version: "0.6.1"
+  changes:
+    - description: Do not clear the event/audit cursor when the Cato API returns an empty marker.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23277
+- version: '0.6.0'
+  changes:
+    - description: Document Cato's cost-based API gateway and unpublished shared budgets, and remove the unused dashboard dataset-filter validation exclusion. Client rate-limit defaults are unchanged.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23093
 - version: '0.5.1'
   changes:
     - description: Fix `audit` date processor failures that dropped the non-array `creationDateMilliseconds` fields (`role`, `siteProfile`, `siteUsage`, `socketConnectionConfiguration`, `socketInterface`) when Cato delivered them as decimal millisecond strings, and parse decimal millisecond `change.After.from` values as dates.

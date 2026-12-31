@@ -1,0 +1,42 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: lyve_cloud
+      name: test-aws-s3-interval-lyve_cloud
+      streams:
+        - access_key_id: ${SECRET_0}
+          bucket_list_interval: 5m
+          data_stream:
+            dataset: lyve_cloud.audit
+          default_region: us-east-1
+          endpoint: https://s3.us-east-1.lyvecloud.seagate.com
+          non_aws_bucket_name: test-bucket
+          number_of_workers: 4
+          provider: lyvecloud
+          publisher_pipeline.disable_host: true
+          region: us-east-1
+          secret_access_key: ${SECRET_1}
+          tags:
+            - lyve-cloud-audit
+            - forwarded
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-lyve_cloud.audit-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}
