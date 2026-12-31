@@ -1,0 +1,35 @@
+rules:
+- path: /public/v2/events
+  methods:
+  - GET
+  query_params:
+    sort: createdAt
+    sortDir: ASC
+    expand[]: user
+    size: '2'
+    cursor: cur-2
+  request_headers: &id001
+    Authorization:
+    - Bearer test-secret
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": [\n    {\n      \"id\": \"5f0c1a3e-0000-4000-8000-000000000003\",\n      \"type\": \"EVIDENCE_DOWNLOADED\",\n      \"category\": \"EVIDENCE\",\n      \"source\": \"APP\",\n      \"description\": \"Jane Doe downloaded an evidence\",\n      \"status\": null,\n      \"createdAt\": \"2026-12-01T10:10:00.000Z\",\n      \"userId\": 1001,\n      \"connectionId\": null,\n      \"user\": {\n        \"id\": 1001,\n        \"email\": \"jane@example.com\",\n        \"firstName\": \"Jane\",\n        \"lastName\": \"Doe\"\n      },\n      \"metadata\": {\n        \"note\": \"example\"\n      }\n    }\n  ],\n  \"pagination\": {}\n}"
+- path: /public/v2/events
+  methods:
+  - GET
+  query_params:
+    sort: createdAt
+    sortDir: ASC
+    expand[]: user
+    size: '2'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": [\n    {\n      \"id\": \"5f0c1a3e-0000-4000-8000-000000000001\",\n      \"type\": \"PUBLIC_API_KEY_CREATED\",\n      \"category\": \"COMPANY\",\n      \"source\": \"APP\",\n      \"description\": \"Jane Doe created an API key\",\n      \"status\": null,\n      \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n      \"userId\": 1001,\n      \"connectionId\": null,\n      \"user\": {\n        \"id\": 1001,\n        \"email\": \"jane@example.com\",\n        \"firstName\": \"Jane\",\n        \"lastName\": \"Doe\"\n      },\n      \"metadata\": {\n        \"note\": \"example\"\n      }\n    },\n    {\n      \"id\": \"5f0c1a3e-0000-4000-8000-000000000002\",\n      \"type\": \"USER_ROLE_CREATED\",\n      \"category\": \"PERSONNEL\",\n      \"source\": \"APP\",\n      \"description\": \"Jane Doe gave the role Admin to Sam Roe\",\n      \"status\": null,\n      \"createdAt\": \"2026-12-01T10:05:00.000Z\",\n      \"userId\": 1001,\n      \"connectionId\": null,\n      \"user\"\
+      : {\n        \"id\": 1001,\n        \"email\": \"jane@example.com\",\n        \"firstName\": \"Jane\",\n        \"lastName\": \"Doe\"\n      },\n      \"metadata\": {\n        \"note\": \"example\"\n      }\n    }\n  ],\n  \"pagination\": {\n    \"cursor\": \"cur-2\"\n  }\n}"
