@@ -737,15 +737,27 @@ therefore filter on `netbox.snapshot.time`. With the default daily snapshot
 interval, a two-day freshness window allows one missed collection.
 
 The following ES|QL example enriches source IP addresses with a current NetBox
-prefix:
+prefix while retaining logs that have no matching prefix:
 
 ```esql
 FROM logs-*
 | WHERE source.ip IS NOT NULL
 | DROP netbox.prefix.range_start, netbox.prefix.range_end
 | LOOKUP JOIN netbox.prefix_lookup ON source.ip >= netbox.prefix.range_start AND source.ip <= netbox.prefix.range_end
-| WHERE netbox.snapshot.time > NOW() - 2 days
+| WHERE netbox.snapshot.time IS NULL OR netbox.snapshot.time > NOW() - 2 days
+| KEEP @timestamp, source.ip, netbox.display, netbox.prefix._depth, netbox.tenant.name, netbox.snapshot.time
 ```
+
+Use `netbox.display` when a query needs the original CIDR string because ES|QL
+does not project the `ip_range` value in `netbox.prefix.prefix`. The
+`netbox.tags` and `netbox.custom_fields` fields use `nested` and `flattened`
+mappings and cannot be projected directly as dot-path columns in ES|QL.
+
+NetBox can contain overlapping prefixes, so one source IP can produce multiple
+joined rows. Filter on fields such as `netbox.prefix._depth`,
+`netbox.prefix.status.value`, or `netbox.prefix.vrf.name` when the use case
+requires a narrower set of matches. A depth filter restricts matches to a known
+hierarchy level; it does not calculate the longest-prefix match for each IP.
 
 An example event for `prefixes` looks as following:
 

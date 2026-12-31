@@ -8,11 +8,11 @@ interval: {{interval}}
 request.tracer.filename: "../../logs/httpjson/http-request-trace-*.ndjson"
 request.tracer.maxbackups: 5
 {{/if}}
-request.url: {{url}}/api/ipam/prefixes{{#if query_parameters}}?{{query_parameters}}{{/if}}
+request.url: {{url}}/api/ipam/prefixes/{{#if query_parameters}}?{{query_parameters}}{{/if}}
 request.method: GET
 request.keep_alive.disable: {{disable_keep_alive}}
 {{#if proxy_url }}
-request.proxy_url: {{proxy_url}}
+request.proxy_url: {{escape_string proxy_url}}
 {{/if}}
 {{#if ssl}}
 request.ssl: {{ssl}}
@@ -39,8 +39,8 @@ request.transforms:
 {{#unless full_snapshot}}
   - set:
       target: "url.params.last_updated__gte"
-      value: '[[formatDate (parseDate .cursor.last_updated) "2006-01-02T15:04:05Z"]]'
-      default: '[[formatDate (now (parseDuration "-{{initial_interval}}")) "2006-01-02T15:04:05Z"]]'
+      value: '[[formatDate (parseDate .cursor.last_updated) "2006-01-02T15:04:05.999999Z"]]'
+      default: '[[formatDate (now (parseDuration "-{{initial_interval}}")) "2006-01-02T15:04:05.999999Z"]]'
 cursor:
   last_updated:
     value: '[[.last_event.last_updated]]'
@@ -65,7 +65,7 @@ tags:
   - preserve_original_event
 {{/if}}
 {{#each tags as |tag|}}
-  - {{tag}}
+  - {{escape_string tag}}
 {{/each}}
 {{#contains "forwarded" tags}}
 publisher_pipeline.disable_host: true
