@@ -188,15 +188,15 @@ In addition to the GTI detection rules described above, Elastic ships built-in *
 | Installed from | Add Elastic Rules → Google Threat Intelligence | Add Elastic Rules → Threat Intel |
 | Indicator source | GTI only (`logs-ti_google_threat_intelligence_latest.dest_*`) | All installed Threat Intelligence integrations (`logs-ti_*`, `filebeat-*`) |
 | Indicator types | File, IP, URL, Domain (Threat List and IOC Stream), Vulnerability | File hash, IP, URL, Email, Windows Registry |
-| Hash event fields matched | `file.hash.sha256`, `email.attachments.file.hash.sha256` | md5, sha1, and sha256 on `file`, `process`, and `dll` |
-| URL fields | `url.original` | Uses `url.full` in the event query and also maps `url.original` |
+| Hash event fields matched | md5, sha1, and sha256 on `file`, `process`, and `dll`, plus `email.attachments.file.hash.sha256` | md5, sha1, and sha256 on `file`, `process`, and `dll` |
+| URL fields | `url.full` and `url.original` | `url.full` and `url.original` |
 | GTI enrichment fields on alerts (`gti.threat.indicator.*`: verdict, severity, threat score, attributes; `gti.vulnerability`) | Yes | No (ECS `threat.indicator.*` fields only) |
 | Feeds GTI enrichment dashboards (`Threat Intelligence`, `Adversary Intelligence`, `IOC Stream Threat Intelligence`, `Vulnerability Intelligence`) | Yes | No |
 
 **Which to use:**
 
 - Use the **GTI detection rules** if you want alerts to populate GTI's enrichment dashboards, need Domain or Vulnerability matching, or want GTI-specific fields attached to alerts. The GTI alert transforms read alerts tagged `Google Threat Intelligence` and populate the `Threat Intelligence`, `Adversary Intelligence`, `IOC Stream Threat Intelligence`, and `Vulnerability Intelligence` dashboards. Alerts from the built-in Threat Intel rules do not have this tag, so the GTI alert transforms do not copy them into the enriched GTI data streams.
-- Use the **built-in Indicator Match rules** if you want a single rule set that covers all of your installed Threat Intelligence integrations, not just GTI, or need the broader hash coverage for `process` and `dll` fields.
+- Use the **built-in Indicator Match rules** if you want a single rule set that covers all of your installed Threat Intelligence integrations, not just GTI, or need Email and Windows Registry matching.
 - If you enable both, expect duplicate alerts for File, IP, and URL matches against GTI indicators. To avoid this, turn off the overlapping built-in rules, add a rule exception, or duplicate the built-in rule and add `and not event.module: ti_google_threat_intelligence` to its threat query so it excludes GTI indicators.
 
 The built-in Threat Intel rules exclude documents with `labels.is_ioc_transform_source: "true"`. This package sets that label on its raw source data streams alongside the deprecated `labels.is_transform_source` field so the built-in rules only match the GTI latest transform destination indices. Older source backing indices (all but each source data stream's write index at upgrade time) are not relabeled and can keep matching the built-in rules until their documents age out of the rules' 30-day window.

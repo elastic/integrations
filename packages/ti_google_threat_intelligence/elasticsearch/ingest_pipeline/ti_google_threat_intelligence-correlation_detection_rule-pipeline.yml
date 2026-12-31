@@ -174,6 +174,11 @@ processors:
       copy_from: gti.threat.indicator.attributes.md5
       ignore_empty_value: true
   - set:
+      field: threat.indicator.file.hash.sha1
+      tag: set_threat_indicator_file_hash_sha1_from_attributes_sha1
+      copy_from: gti.threat.indicator.attributes.sha1
+      ignore_empty_value: true
+  - set:
       field: threat.indicator.file.name
       tag: set_threat_indicator_file_name_from_attributes_names_4b5a129d
       copy_from: gti.threat.indicator.attributes.names
@@ -238,6 +243,12 @@ processors:
       value: '{{{threat.indicator.file.hash.md5}}}'
       allow_duplicates: false
       if: ctx.threat?.indicator?.file?.hash?.md5 != null
+  - append:
+      field: related.hash
+      tag: append_file_hash_sha1_into_related_hash
+      value: '{{{threat.indicator.file.hash.sha1}}}'
+      allow_duplicates: false
+      if: ctx.threat?.indicator?.file?.hash?.sha1 != null
   - append:
       field: related.hash
       tag: append_vhash_into_related_hash_ce4c2f8a

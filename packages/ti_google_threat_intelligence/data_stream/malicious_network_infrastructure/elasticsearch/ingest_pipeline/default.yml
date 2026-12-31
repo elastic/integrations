@@ -326,6 +326,21 @@ processors:
       value: '{{{gti.malicious_network_infrastructure.attributes.md5}}}'
       allow_duplicates: false
   - rename:
+      field: json.data.attributes.sha1
+      tag: rename_data_attributes_sha1_bb416a3c
+      target_field: gti.malicious_network_infrastructure.attributes.sha1
+      ignore_missing: true
+  - set:
+      field: threat.indicator.file.hash.sha1
+      tag: set_threat_indicator_file_hash_sha1_from_malicious_network_infrastructure_attributes_sha1_bb416a3c
+      copy_from: gti.malicious_network_infrastructure.attributes.sha1
+      ignore_empty_value: true
+  - append:
+      field: related.hash
+      tag: append_data_attributes_sha1_into_related_hash_bb416a3c
+      value: '{{{gti.malicious_network_infrastructure.attributes.sha1}}}'
+      allow_duplicates: false
+  - rename:
       field: json.data.attributes.meaningful_name
       tag: rename_data_attributes_meaningful_name_563675b7
       target_field: gti.malicious_network_infrastructure.attributes.meaningful_name
