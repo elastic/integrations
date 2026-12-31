@@ -390,11 +390,11 @@ An example event for `ai_protect` looks as following:
 
 ```json
 {
-    "@timestamp": "2026-12-03T11:15:27.258Z",
+    "@timestamp": "2026-12-30T16:11:24.498Z",
     "agent": {
-        "ephemeral_id": "230c3638-a479-48fb-a08f-ddff47e62973",
-        "id": "a2e383c2-c4ff-4556-9cdb-4645ce7f0fb9",
-        "name": "elastic-agent-28681",
+        "ephemeral_id": "dcd864de-2a3d-466f-ac54-ddd231d5fa05",
+        "id": "1cb0c7aa-9646-4261-a637-f9487a09b052",
+        "name": "elastic-agent-30979",
         "type": "filebeat",
         "version": "9.5.5"
     },
@@ -407,7 +407,7 @@ An example event for `ai_protect` looks as following:
     },
     "data_stream": {
         "dataset": "zscaler_zia.ai_protect",
-        "namespace": "95412",
+        "namespace": "43493",
         "type": "logs"
     },
     "device": {
@@ -418,7 +418,7 @@ An example event for `ai_protect` looks as following:
         "version": "8.11.0"
     },
     "elastic_agent": {
-        "id": "a2e383c2-c4ff-4556-9cdb-4645ce7f0fb9",
+        "id": "1cb0c7aa-9646-4261-a637-f9487a09b052",
         "snapshot": false,
         "version": "9.5.5"
     },
@@ -428,10 +428,10 @@ An example event for `ai_protect` looks as following:
         "category": [
             "session"
         ],
-        "created": "2026-12-03T11:15:33.050Z",
+        "created": "2026-12-30T16:11:30.290Z",
         "dataset": "zscaler_zia.ai_protect",
         "id": "01ENV50211670EAE679F02E8D2",
-        "ingested": "2026-12-04T17:10:23Z",
+        "ingested": "2026-12-31T22:06:07Z",
         "kind": "event",
         "module": "zscaler_zia",
         "provider": "claude",
@@ -492,10 +492,10 @@ An example event for `ai_protect` looks as following:
             "executable": "/Users/user15/.local/bin/claude",
             "name": "claude",
             "pid": 31267,
-            "start": "2026-12-03T11:13:57.000Z"
+            "start": "2026-12-30T16:09:54.000Z"
         },
         "pid": 8168,
-        "start": "2026-12-03T11:15:27.000Z",
+        "start": "2026-12-30T16:11:24.000Z",
         "working_directory": "/Users/user15/mobile-app"
     },
     "related": {
@@ -597,12 +597,12 @@ An example event for `ai_protect` looks as following:
                         0
                     ],
                     "start_time": [
-                        "1796296527",
-                        "1796296437",
-                        "1796296227",
-                        "1796296227",
-                        "1796296226",
-                        "1796291527"
+                        "1798647084",
+                        "1798646994",
+                        "1798646784",
+                        "1798646784",
+                        "1798646783",
+                        "1798642084"
                     ]
                 },
                 "process_lineage_truncated": false,
