@@ -937,13 +937,16 @@ processors:
             String changes = log.changes instanceof String ? log.changes.toLowerCase() : '';
             String desc = log.desc instanceof String ? log.desc.toLowerCase() : '';
             String msg = log.msg instanceof String ? log.msg.toLowerCase() : '';
-            String text = changes + ' ' + desc + ' ' + msg;
-            boolean failed = text =~ /(?:^|[^a-z0-9])(?:failure|failed|fail)(?:[^a-z0-9]|$)/;
-            boolean succeeded = text =~ /(?:^|[^a-z0-9])(?:successfully|successful|success)(?:[^a-z0-9]|$)/;
-            if (failed && !succeeded) {
-              ctx.event.outcome = 'failure';
-            } else if (succeeded && !failed) {
-              ctx.event.outcome = 'success';
+            // changes and msg quote user and profile names, so drop quoted values before matching.
+            String detail = /'[^']*'/.matcher(changes + ' ' + msg).replaceAll(' ');
+            // desc is fixed vendor text, so it takes precedence over changes and msg.
+            for (String text : [desc, detail]) {
+              boolean failed = text =~ /(?:^|[^a-z0-9])(?:unsuccessfully|unsuccessful|failure|failed|fail)(?:[^a-z0-9]|$)/;
+              boolean succeeded = text =~ /(?:^|[^a-z0-9])(?:successfully|successful|success)(?:[^a-z0-9]|$)/;
+              if (failed != succeeded) {
+                ctx.event.outcome = failed ? 'failure' : 'success';
+                break;
+              }
             }
           }
         }
