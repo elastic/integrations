@@ -59,7 +59,9 @@ Luminar's custom STIX extension properties are kept under `luminar.extensions.*`
 Windows registry keys, autonomous systems and X.509 certificate serial numbers. Values are mapped also
 when comparisons are joined with `AND`, `OR` or `FOLLOWEDBY`, so analysts can search for them. Negated
 and other comparisons (`!=`, `NOT =`, `LIKE`, `MATCHES`, `<`, `>`, `IN`, ...) are not mapped, because
-their value is not itself an indicator. A CIDR range, a malformed address or an IPv4 address with leading zeros is not put in an IP field. The
+their value is not itself an indicator. A CIDR range, a malformed address or an IPv4 address with leading zeros is not put in an IP field;
+the same holds for IPv4 and IPv6 address objects outside indicators, which are added to `related.ip` only
+when their value is a single valid address (otherwise it stays in `luminar.value`). The
 full pattern is always kept in `luminar.pattern`. `threat.indicator.type` and `threat.indicator.name` come
 from the first comparison that names the indicator, including mutexes, MAC addresses, software, user
 accounts and X.509 certificate hashes, which have no dedicated ECS field. Other properties (for example
@@ -70,7 +72,8 @@ enforce `AND`, `FOLLOWEDBY` or a time window. `luminar.indicator_match_eligible`
 any one extracted value is equivalent to the whole pattern. It is `true` only when all of these hold:
 
 - The pattern has the shape `[c OR c ...] OR [c ...] ...`, where each `c` is `object:property = 'value'`:
-  a positive equality with a quoted (or, for numbers, plain) value.
+  a positive equality with a quoted value, or a plain number for the numeric properties
+  `autonomous-system:number` and `file:size`. A quoted value may use only the STIX escapes `\'` and `\\`.
 - Every comparison names a value stored in a dedicated ECS `threat.indicator` field, and the value is
   valid: an IPv4 address in dotted-decimal form without leading zeros (`192.0.2.012` is ambiguous, because
   some parsers read it as octal), an IPv6 address without a zone index such as `%eth0` (an embedded IPv4 part is validated the same way; a leading `::` that stands for a single zero group of an all-hexadecimal address, as in `::2:3:4:5:6:7:8`, is not accepted because the Elasticsearch `ip` field rejects it), a
@@ -83,7 +86,8 @@ Everything else is `false`: `AND`, `FOLLOWEDBY` and qualifiers (`WITHIN`, `REPEA
 negations and other operators; unsupported properties, or properties without an ECS field; CIDR ranges,
 malformed addresses and malformed URLs (also as one of several `OR` alternatives); a file size alone;
 mixed indicator types; structurally malformed patterns (missing or extra brackets, an incomplete `OR`, a
-missing operator or value, tokens after the last bracket); empty patterns and patterns that are not STIX.
+missing operator or value, tokens after the last bracket, a plain number compared with a text property, an
+escape other than `\'` and `\\`, which is kept as written); empty patterns and patterns that are not STIX.
 The check is deliberately conservative and is not a full STIX parser: parentheses around observations and
 lower-case keywords are valid STIX but are not eligible. Email addresses, domains and hashes are not
 validated beyond the pattern shape.
@@ -219,7 +223,8 @@ Three sets of indicators are distinct:
    and not luminar.revoked:true
    ```
    Indicators without `valid_from`, an expiration date or `revoked` are kept, as the transform keeps them.
-   Dashboard counts also depend on the selected time range: they cover objects last updated (`@timestamp`)
+   Every dashboard panel, whatever the object type, also leaves out objects whose expiration date has
+   passed (`not luminar.ioc_expiration_date <= now`). Dashboard counts also depend on the selected time range: they cover objects last updated (`@timestamp`)
    within it, the last 90 days by default.
 3. **Indicators eligible for generic indicator match rules:** active indicators whose pattern a
    single-field match can evaluate (`luminar.indicator_match_eligible`, see

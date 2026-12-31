@@ -1,11 +1,11 @@
 config_version: 2
-interval: {{interval}}
-resource.url: {{url}}
+interval: {{escape_string interval}}
+resource.url: "{{url}}"
 {{#if http_client_timeout}}
-resource.timeout: {{http_client_timeout}}
+resource.timeout: {{escape_string http_client_timeout}}
 {{/if}}
 {{#if proxy_url}}
-resource.proxy_url: {{proxy_url}}
+resource.proxy_url: {{escape_string proxy_url}}
 {{/if}}
 {{#if ssl}}
 resource.ssl: {{ssl}}
@@ -15,18 +15,18 @@ resource.tracer:
   filename: "../../logs/cel/http-request-trace-*.ndjson"
   maxbackups: 5
 auth.oauth2:
-  client.id: {{client_id}}
-  client.secret: {{client_secret}}
-  token_url: {{url}}/externalApi/v2/realm/{{account_id}}/token
+  client.id: {{escape_string client_id}}
+  client.secret: {{escape_string client_secret}}
+  token_url: "{{url}}/externalApi/v2/realm/{{account_id}}/token"
   scopes:
     - externalAPI/stix.readonly
 fields_under_root: true
 fields:
   _conf:
-    ioc_expiration_duration: {{ioc_expiration_duration}}
+    ioc_expiration_duration: {{escape_string ioc_expiration_duration}}
 state:
   collection_alias: iocs
-  initial_interval: {{initial_interval}}
+  initial_interval: {{escape_string initial_interval}}
   page_size: {{page_size}}
   exclude_types:
     - relationship

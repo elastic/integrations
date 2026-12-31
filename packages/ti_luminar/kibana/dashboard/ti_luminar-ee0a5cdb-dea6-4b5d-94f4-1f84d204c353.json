@@ -57,7 +57,7 @@
                         "id": "",
                         "params": {
                             "fontSize": 12,
-                            "markdown": "**Luminar dashboards:** [Overview](#/view/ti_luminar-ee0a5cdb-dea6-4b5d-94f4-1f84d204c353) | [IOCs](#/view/ti_luminar-f552336a-3816-409d-956b-468ab87282fa) | [Cyber Feeds](#/view/ti_luminar-46b5b459-6dc6-480d-a857-59cdf5b0b745) | [Leaked Records](#/view/ti_luminar-6880a511-8f1d-41d1-b2a0-0b44dc254eed)\n\nPanels show the latest version of each Luminar STIX object (`logs-ti_luminar_latest.*`); indicator panels count only active indicators (valid now, not expired, not revoked). All counts, active ones included, cover only objects last updated within the selected time range (the last 90 days by default): widen it to count older active intelligence.",
+                            "markdown": "**Luminar dashboards:** [Overview](#/view/ti_luminar-ee0a5cdb-dea6-4b5d-94f4-1f84d204c353) | [IOCs](#/view/ti_luminar-f552336a-3816-409d-956b-468ab87282fa) | [Cyber Feeds](#/view/ti_luminar-46b5b459-6dc6-480d-a857-59cdf5b0b745) | [Leaked Records](#/view/ti_luminar-6880a511-8f1d-41d1-b2a0-0b44dc254eed)\n\nPanels show the latest version of each Luminar STIX object (`logs-ti_luminar_latest.*`); expired objects are left out, and indicator panels count only active indicators (valid now, not revoked). All counts, active ones included, cover only objects last updated within the selected time range (the last 90 days by default): widen it to count older active intelligence.",
                             "openLinksInNewTab": false
                         },
                         "title": "",
@@ -119,7 +119,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:\"ti_luminar.iocs\" and luminar.type:indicator and not luminar.valid_from \u003e now and not luminar.ioc_expiration_date \u003c= now and not luminar.revoked:true"
+                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:\"ti_luminar.iocs\" and not luminar.ioc_expiration_date \u003c= now and luminar.type:indicator and not luminar.valid_from \u003e now and not luminar.revoked:true"
                             },
                             "visualization": {
                                 "layerId": "b411bf0f-af9d-5c6d-92c6-84654a8eb12b",
@@ -188,7 +188,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:\"ti_luminar.cyberfeeds\" and luminar.type:indicator and not luminar.valid_from \u003e now and not luminar.ioc_expiration_date \u003c= now and not luminar.revoked:true"
+                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:\"ti_luminar.cyberfeeds\" and not luminar.ioc_expiration_date \u003c= now and luminar.type:indicator and not luminar.valid_from \u003e now and not luminar.revoked:true"
                             },
                             "visualization": {
                                 "layerId": "ebbb2781-c191-55dc-8ab0-52b819c81944",
@@ -257,7 +257,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:\"ti_luminar.cyberfeeds\" and luminar.type:report"
+                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:\"ti_luminar.cyberfeeds\" and not luminar.ioc_expiration_date \u003c= now and luminar.type:report"
                             },
                             "visualization": {
                                 "layerId": "b1ab5c18-3790-56a1-9536-41b6ecaa0201",
@@ -326,7 +326,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:ti_luminar.* and luminar.type:threat-actor"
+                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:ti_luminar.* and not luminar.ioc_expiration_date \u003c= now and luminar.type:threat-actor"
                             },
                             "visualization": {
                                 "layerId": "d4ccc500-3af9-5376-8c74-d514950e3f85",
@@ -395,7 +395,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:\"ti_luminar.leakedrecords\" and luminar.type:user-account"
+                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:\"ti_luminar.leakedrecords\" and not luminar.ioc_expiration_date \u003c= now and luminar.type:user-account"
                             },
                             "visualization": {
                                 "layerId": "7e37f70d-3a46-51c8-8ddc-6b599ea16323",
@@ -464,7 +464,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:\"ti_luminar.leakedrecords\" and luminar.type:incident"
+                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:\"ti_luminar.leakedrecords\" and not luminar.ioc_expiration_date \u003c= now and luminar.type:incident"
                             },
                             "visualization": {
                                 "layerId": "effe6cf4-bc95-5336-ab98-dbb18b5192b3",
@@ -576,7 +576,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:ti_luminar.*"
+                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:ti_luminar.* and not luminar.ioc_expiration_date \u003c= now"
                             },
                             "visualization": {
                                 "axisTitlesVisibilitySettings": {
@@ -694,7 +694,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:ti_luminar.* and luminar.type:indicator and not luminar.valid_from \u003e now and not luminar.ioc_expiration_date \u003c= now and not luminar.revoked:true"
+                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:ti_luminar.* and not luminar.ioc_expiration_date \u003c= now and luminar.type:indicator and not luminar.valid_from \u003e now and not luminar.revoked:true"
                             },
                             "visualization": {
                                 "layers": [
@@ -830,7 +830,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:ti_luminar.*"
+                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:ti_luminar.* and not luminar.ioc_expiration_date \u003c= now"
                             },
                             "visualization": {
                                 "axisTitlesVisibilitySettings": {
@@ -948,7 +948,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:ti_luminar.*"
+                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:ti_luminar.* and not luminar.ioc_expiration_date \u003c= now"
                             },
                             "visualization": {
                                 "axisTitlesVisibilitySettings": {
@@ -1065,7 +1065,7 @@
                             "internalReferences": [],
                             "query": {
                                 "language": "kuery",
-                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:ti_luminar.*"
+                                "query": "labels.is_ioc_transform_source:\"false\" and data_stream.dataset:ti_luminar.* and not luminar.ioc_expiration_date \u003c= now"
                             },
                             "visualization": {
                                 "axisTitlesVisibilitySettings": {
@@ -1122,7 +1122,7 @@
         "title": "[Luminar] Overview"
     },
     "coreMigrationVersion": "8.8.0",
-    "created_at": "2026-12-22T23:19:28.778Z",
+    "created_at": "2026-12-30T02:46:43.546Z",
     "id": "ti_luminar-ee0a5cdb-dea6-4b5d-94f4-1f84d204c353",
     "references": [
         {
