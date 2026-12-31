@@ -167,17 +167,17 @@ processors:
   - script:
       tag: set_gen_ai_tool
       description: >-
-        Gateway tools are named <target>___<tool>. gen_ai.tool.name gets the
-        tool name, and the target named in the log line is the tool source.
+        Gateway tools are named <target_name>___<tool_name>. gen_ai.tool.name gets
+        the tool name and gen_ai.tool.source.name gets the target name. The target
+        identifier in the log line stays in aws.bedrock_agentcore.gateway.target.
       lang: painless
       if: ctx.aws?.bedrock_agentcore?.gateway?.tool?.name instanceof String && ctx.aws.bedrock_agentcore.gateway.tool.name != ''
       source: |
-        def gw = ctx.aws.bedrock_agentcore.gateway;
-        String full = gw.tool.name;
+        String full = ctx.aws.bedrock_agentcore.gateway.tool.name;
         int i = full.indexOf('___');
         Map tool = ['name': i >= 0 && i + 3 < full.length() ? full.substring(i + 3) : full, 'type': 'function'];
-        if (gw.target instanceof String && gw.target != '') {
-          tool.source = ['name': gw.target, 'type': 'gateway_target'];
+        if (i > 0) {
+          tool.source = ['name': full.substring(0, i), 'type': 'gateway_target'];
         }
         ctx.gen_ai.tool = tool;
 

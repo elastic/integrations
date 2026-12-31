@@ -579,7 +579,7 @@ An example event for `gateway_application` looks as following:
             "name": "check_warranty_status",
             "type": "function",
             "source": {
-                "name": "SYAKFOFFNO",
+                "name": "LambdaUsingSDK",
                 "type": "gateway_target"
             }
         }
