@@ -930,17 +930,21 @@ processors:
           ctx.event.action = isLogin ? 'login' : 'logout';
         }
         if (ctx.event.outcome == null) {
-          String changes = log.changes instanceof String ? log.changes.toLowerCase() : '';
-          String desc = log.desc instanceof String ? log.desc.toLowerCase() : '';
-          String msg = log.msg instanceof String ? log.msg.toLowerCase() : '';
           String vendorAction = log.action instanceof String ? log.action.toLowerCase() : '';
-          String text = changes + ' ' + desc + ' ' + msg + ' ' + vendorAction;
-          boolean failed = text.contains('fail');
-          boolean succeeded = text.contains('success');
-          if (failed && !succeeded) {
+          if (vendorAction == 'fail') {
             ctx.event.outcome = 'failure';
-          } else if (succeeded && !failed) {
-            ctx.event.outcome = 'success';
+          } else {
+            String changes = log.changes instanceof String ? log.changes.toLowerCase() : '';
+            String desc = log.desc instanceof String ? log.desc.toLowerCase() : '';
+            String msg = log.msg instanceof String ? log.msg.toLowerCase() : '';
+            String text = changes + ' ' + desc + ' ' + msg;
+            boolean failed = text =~ /(?:^|[^a-z0-9])(?:failure|failed|fail)(?:[^a-z0-9]|$)/;
+            boolean succeeded = text =~ /(?:^|[^a-z0-9])(?:successfully|successful|success)(?:[^a-z0-9]|$)/;
+            if (failed && !succeeded) {
+              ctx.event.outcome = 'failure';
+            } else if (succeeded && !failed) {
+              ctx.event.outcome = 'success';
+            }
           }
         }
       on_failure:
