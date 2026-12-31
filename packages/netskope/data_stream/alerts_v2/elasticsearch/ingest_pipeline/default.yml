@@ -459,11 +459,6 @@ processors:
             field: netskope.alert_v2.dst_latitude
             tag: rename_dst_latitude_to_dst_latitude_keyword_8dd9f5d5
             target_field: netskope.alert_v2.dst_latitude_keyword
-  - set:
-      field: destination.geo.location.lat
-      tag: set_destination_geo_location_from_dst_latitude_7f2a349b
-      copy_from: netskope.alert_v2.dst_latitude
-      ignore_empty_value: true
   - convert:
       field: netskope.alert_v2.dst_longitude
       tag: convert_dst_longitude_to_double_cac9ff39
@@ -474,6 +469,17 @@ processors:
             field: netskope.alert_v2.dst_longitude
             tag: rename_dst_longitude_to_dst_longitude_keyword_64909917
             target_field: netskope.alert_v2.dst_longitude_keyword
+  - remove:
+      field: destination.geo.location
+      tag: remove_existing_destination_geo_location_before_dst_coordinates
+      ignore_missing: true
+      if: ctx.netskope?.alert_v2?.dst_latitude != null || ctx.netskope?.alert_v2?.dst_longitude != null
+      description: Drop an existing geo point, including an immutable map written by geoip on Elasticsearch 9.x, before setting Netskope coordinates.
+  - set:
+      field: destination.geo.location.lat
+      tag: set_destination_geo_location_from_dst_latitude_7f2a349b
+      copy_from: netskope.alert_v2.dst_latitude
+      ignore_empty_value: true
   - set:
       field: destination.geo.location.lon
       tag: set_destination_geo_location_from_dst_longitude_37c61a98
@@ -995,11 +1001,6 @@ processors:
             field: netskope.alert_v2.src_latitude
             tag: rename_src_latitude_to_dst_latitude_keyword_3ef5c14d
             target_field: netskope.alert_v2.src_latitude_keyword
-  - set:
-      field: source.geo.location.lat
-      tag: set_source_geo_location_from_src_latitude_57c2763b
-      copy_from: netskope.alert_v2.src_latitude
-      ignore_empty_value: true
   - convert:
       field: netskope.alert_v2.src_longitude
       tag: convert_src_longitude_to_double_304bb871
@@ -1010,6 +1011,17 @@ processors:
             field: netskope.alert_v2.src_longitude
             tag: rename_src_longitude_to_src_longitude_keyword_4fb09dc3
             target_field: netskope.alert_v2.src_longitude_keyword
+  - remove:
+      field: source.geo.location
+      tag: remove_existing_source_geo_location_before_src_coordinates
+      ignore_missing: true
+      if: ctx.netskope?.alert_v2?.src_latitude != null || ctx.netskope?.alert_v2?.src_longitude != null
+      description: Drop an existing geo point, including an immutable map written by geoip on Elasticsearch 9.x, before setting Netskope coordinates.
+  - set:
+      field: source.geo.location.lat
+      tag: set_source_geo_location_from_src_latitude_57c2763b
+      copy_from: netskope.alert_v2.src_latitude
+      ignore_empty_value: true
   - set:
       field: source.geo.location.lon
       tag: set_source_geo_location_from_src_longitude_d3eeae5e

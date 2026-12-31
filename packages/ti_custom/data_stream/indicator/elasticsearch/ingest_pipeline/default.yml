@@ -64,9 +64,11 @@ processors:
 
   - fingerprint:
       tag: fingerprint_to_id_9263ba16
+      description: 'Sets `_id` per STIX object version, so a re-sent copy of an already indexed version is rejected as a duplicate. STIX identifies a version by `id` and `modified`, so `stix.modified` must stay in the hash, or every new version would be rejected as a duplicate of an earlier one.'
       fields:
         - stix.id
         - stix.created
+        - stix.modified
         - stix.pattern
       target_field: "_id"
       ignore_missing: true
@@ -148,21 +150,26 @@ processors:
       ignore_missing: true
 
   ## IOC expiration
+  # Revoked wins over valid_until only when threat.indicator.modified_at is
+  # present. Without it, expiration falls through to valid_until, then the
+  # configured duration.
+  - set:
+      field: stix.ioc_expiration_date
+      copy_from: threat.indicator.modified_at
+      if: >-
+        ctx.stix.revoked != null &&
+        ctx.stix.revoked == true &&
+        ctx.threat?.indicator?.modified_at != null
+      tag: set_ioc_expiration_revoked_38c27d2f
   - date:
       field: stix.valid_until
       target_field: stix.ioc_expiration_date
       formats:
         - ISO8601
-      if: ctx.stix.valid_until != null
-      tag: date_ioc_expiration_valid_until_762d1e10
-  - set:
-      field: stix.ioc_expiration_date
-      copy_from: threat.indicator.modified_at
       if: >-
         ctx.stix.ioc_expiration_date == null &&
-        ctx.stix.revoked != null &&
-        ctx.stix.revoked == true
-      tag: set_ioc_expiration_revoked_38c27d2f
+        ctx.stix.valid_until != null
+      tag: date_ioc_expiration_valid_until_762d1e10
 
   - script:
       lang: painless
@@ -221,10 +228,10 @@ processors:
         revoked: "Expiration set from revoked field"
         default: "Expiration set by Elastic from the integration's parameter `IOC Expiration Duration`"
       source: >
-        if (ctx.stix.valid_until != null) {
-          ctx.stix.ioc_expiration_reason = params.valid_until;
-        } else if (ctx.stix.revoked != null && ctx.stix.revoked == true) {
+        if (ctx.stix.revoked != null && ctx.stix.revoked == true && ctx.threat?.indicator?.modified_at != null) {
           ctx.stix.ioc_expiration_reason = params.revoked;
+        } else if (ctx.stix.valid_until != null) {
+          ctx.stix.ioc_expiration_reason = params.valid_until;
         } else {
           ctx.stix.ioc_expiration_reason = params.default;
         }

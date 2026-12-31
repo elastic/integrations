@@ -1,0 +1,106 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Detects file creation and rename activity involving Linux system-wide and per-user session environment configuration. These files can define variables inherited by future PAM, systemd user-manager, shell, and desktop sessions. Adversaries may abuse this configuration to alter executable search paths, interpreter behavior, or startup processing for persistence.",
+        "false_positives": [
+            "Legitimate operating-system packages, desktop administration, user environment customization, and configuration-management activity."
+        ],
+        "from": "now-9m",
+        "index": [
+            "auditbeat-*",
+            "logs-auditd_manager.auditd-*",
+            "endgame-*",
+            "logs-crowdstrike.fdr*",
+            "logs-endpoint.events.file*",
+            "logs-sentinel_one_cloud_funnel.*"
+        ],
+        "language": "eql",
+        "license": "Elastic License v2",
+        "name": "Linux Session Environment Configuration File Activity",
+        "note": "## Triage and analysis\n\n> **Disclaimer**:\n> This investigation guide was created using generative AI technology and has been reviewed to improve its accuracy and relevance. While every effort has been made to ensure its quality, we recommend validating the content and adapting it to suit your specific environment and operational needs.\n\n### Investigating Linux Session Environment Configuration File Activity\n\nLinux session environments can be assembled from several system-wide and per-user sources. PAM's `pam_env` module can\nread `/etc/security/pam_env.conf` and `/etc/environment`, while systemd environment generators process `environment.d`\ndrop-ins for user-manager sessions. Depending on the active login stack and configuration, values may be inherited by\nshells, graphical sessions, and user services. The kernel and every shell do not read these files directly, so the\naffected loader and the start of a new session determine whether a change becomes active.\n\n### Possible investigation steps\n\n- Review the affected path, operation, responsible process, parent process, user, timestamp, and process command line.\n- Determine which component reads the file on the affected host, such as `pam_env`, a systemd environment generator, a\n  display manager, or another session wrapper.\n- Retrieve the file and inspect new or changed variable names, values, path precedence, referenced files, interpreter\n  options, and executable search locations.\n- Review whether the change is system-wide or limited to one user, and identify sessions and user services started\n  after the modification.\n- Correlate the activity with subsequent non-interactive shells, graphical logins, user-manager starts, unusual child\n  processes, execution from writable directories, and outbound network connections.\n- Establish provenance through package ownership, configuration-management records, user activity, and comparison with\n  equivalent systems.\n\n### False positive analysis\n\n- Operating-system packages, administrators, and users may legitimately define locale, proxy, desktop, development, or\n  application variables. Validate the writer, variable purpose, value, and expected change context before creating a\n  narrowly scoped exception.\n\n### Response and remediation\n\n- Preserve the changed configuration and related telemetry before remediation.\n- Remove unauthorized assignments, restore trusted configuration, and verify ownership and permissions.\n- Terminate malicious processes and invalidate affected sessions where necessary. Start a new trusted session to\n  confirm the corrected environment is active.\n- Scope matching variable names, values, writers, users, referenced paths, and resulting process behavior across the\n  environment.\n",
+        "query": "file where host.os.type == \"linux\" and event.type in (\"creation\", \"change\") and\n  file.path like (\n    \"/etc/environment\",\n    \"/etc/environment.d/*.conf\",\n    \"/etc/security/pam_env.conf\",\n    \"/run/environment.d/*.conf\",\n    \"/usr/lib/environment.d/*.conf\",\n    \"/usr/local/lib/environment.d/*.conf\",\n    \"/home/*/.config/environment.d/*.conf\",\n    \"/home/*/.pam_environment\",\n    \"/root/.config/environment.d/*.conf\",\n    \"/root/.pam_environment\"\n  )\n",
+        "references": [
+            "https://www.freedesktop.org/software/systemd/man/latest/environment.d.html",
+            "https://man7.org/linux/man-pages/man8/pam_env.8.html",
+            "https://man7.org/linux/man-pages/man5/pam_env.conf.5.html",
+            "https://www.gnu.org/software/bash/manual/html_node/Bash-Startup-Files.html"
+        ],
+        "related_integrations": [
+            {
+                "package": "endpoint",
+                "version": ">=9.0.0"
+            },
+            {
+                "package": "crowdstrike",
+                "version": ">=3.0.0"
+            },
+            {
+                "package": "sentinel_one_cloud_funnel",
+                "version": ">=1.9.0"
+            },
+            {
+                "package": "auditd_manager",
+                "version": ">=1.18.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "file.path",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "host.os.type",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 21,
+        "rule_id": "6153c595-b579-4ea8-a155-4ab92d7be5f2",
+        "setup": "## Setup\n\nThis rule requires Linux file event data from Elastic Defend, CrowdStrike Falcon FileVantage/FIM through FDR,\nSentinelOne Cloud Funnel, or the Auditbeat file_integrity module. Elastic Defend currently reports creation, rename,\nand deletion, but not in-place Linux modifications. For CrowdStrike, collect FileIntegrityMonitorRuleMatched events for\nthe paths covered by this rule. Validate SentinelOne Linux file-event emission in your deployment. When using Auditbeat,\nconfigure file_integrity to watch the paths covered by this rule.\n\n### Elastic Defend Integration Setup\nElastic Defend is integrated into the Elastic Agent using Fleet. Upon configuration, the integration allows the Elastic\nAgent to monitor events on your host and send data to the Elastic Security app.\n\n#### Prerequisite Requirements:\n- Fleet is required.\n- To configure Fleet Server refer to the\n  [documentation](https://www.elastic.co/guide/en/fleet/current/fleet-server.html).\n\n#### The following steps should be executed in order to add the Elastic Defend integration on a Linux System:\n- Go to the Kibana home page and click \"Add integrations\".\n- Search for \"Elastic Defend\" and select the integration.\n- Click \"Add Elastic Defend\".\n- Configure the integration name and optionally add a description.\n- Select \"Traditional Endpoints\" or \"Cloud Workloads\".\n- Select the \"Complete EDR (Endpoint Detection and Response)\" configuration preset to collect all events and\n  preventions.\n- Save the integration and enroll an Elastic Agent in the resulting policy.\n\nFor more information, refer to the\n[Elastic Defend documentation](https://www.elastic.co/guide/en/security/current/install-endpoint.html).\n",
+        "severity": "low",
+        "tags": [
+            "Domain: Endpoint",
+            "OS: Linux",
+            "Use Case: Threat Detection",
+            "Tactic: Persistence",
+            "Data Source: Elastic Defend",
+            "Data Source: Elastic Endgame",
+            "Data Source: Auditd Manager",
+            "Data Source: Crowdstrike",
+            "Data Source: SentinelOne",
+            "Resources: Investigation Guide",
+            "Rule Type: Event Correlation (EQL)",
+            "Platform: Linux"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0003",
+                    "name": "Persistence",
+                    "reference": "https://attack.mitre.org/tactics/TA0003/"
+                },
+                "technique": [
+                    {
+                        "id": "T1546",
+                        "name": "Event Triggered Execution",
+                        "reference": "https://attack.mitre.org/techniques/T1546/"
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "eql",
+        "version": 1
+    },
+    "id": "6153c595-b579-4ea8-a155-4ab92d7be5f2_1",
+    "type": "security-rule"
+}

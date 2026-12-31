@@ -1,0 +1,132 @@
+# Page 2 of the CPE endpoint fails with 404 in the first run. The CEL program
+# publishes one collection error document and ends the run; the input keeps
+# the cursor of page 1. The next run starts within one hour of the stored
+# cursor, so it resumes from the stored @odata.nextLink (page 2) instead of
+# page 1, and then reads the non-CPE endpoint.
+# Expected documents: 2 page-1 rows, 1 collection error, 1 page-2 row and
+# 1 non-CPE row. A run that started again at page 1 would get an empty page 1
+# from the mock and never index the page-2 row.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} mde-software-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 5 -confirm 20s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+# One collection error document, from the failed page-2 request.
+exec jq '[.hits.hits[]._source | select(.error.code != null)] | length' got_docs.json
+stdout '^1$'
+exec jq -r '[.hits.hits[]._source | select(.error.code != null)][0] | .error.code, (.event.kind // "none")' got_docs.json
+stdout '^404$'
+stdout '^none$'
+
+# Four inventory records, including the page-2 row from the resumed run.
+exec jq '[.hits.hits[]._source | select(.event.kind == "asset")] | length' got_docs.json
+stdout '^4$'
+exec jq -r '[.hits.hits[]._source | select(.event.kind == "asset") | .package.name] | sort | .[]' got_docs.json
+stdout '^example_page_one_a$'
+stdout '^example_page_one_b$'
+stdout '^example_page_two$'
+stdout '^example_non_cpe$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down mde-software-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://mde-software-mock:8090
+  login_url: http://mde-software-mock:8090
+  client_id: test-cel-client-id
+  client_secret: test-cel-client-secret
+  tenant_id: tenant-resume
+data_stream:
+  vars:
+    interval: 5s
+    page_size: 2
+    enable_request_tracer: false
+-- mde-software-mock/docker-compose.yml --
+version: '3.0'
+services:
+  mde-software-mock:
+    image: docker.elastic.co/observability/stream:v0.23.0
+    hostname: mde-software-mock
+    ports:
+      - 8090
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+-- mde-software-mock/config.yml --
+rules:
+  - path: /tenant-resume/oauth2/v2.0/token
+    methods: [POST]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"token_type":"Bearer","expires_in":3599,"ext_expires_in":3599,"access_token":"test-software-resume-token"}
+  # Page 2 of the CPE endpoint: responses are served in turn, so the first
+  # request (run 1) fails and the second request (run 2) succeeds.
+  - path: /api/machines/SoftwareInventoryByMachine
+    methods: [GET]
+    query_params:
+      pagesize: "2"
+      $skiptoken: "resume-page-2"
+    request_headers:
+      Authorization:
+        - "Bearer test-software-resume-token"
+    responses:
+      - status_code: 404
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"error":{"code":"NotFound","message":"The requested page is not available.","target":"00000000-0000-0000-0000-000000000000"}}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"value":[{"deviceId":"6f5e4d3c2b1a09f8e7d6c5b4a39281716a9b8c7d","deviceName":"ws-example-13.example.com","osPlatform":"Windows11","softwareVendor":"example_vendor","softwareName":"example_page_two","softwareVersion":"1.0","numberOfWeaknesses":0}]}
+  # Page 1 of the CPE endpoint: 2 rows and a nextLink in run 1, empty afterwards.
+  - path: /api/machines/SoftwareInventoryByMachine
+    methods: [GET]
+    query_params:
+      pageSize: "2"
+    request_headers:
+      Authorization:
+        - "Bearer test-software-resume-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ if eq .req_num 1 }}{"value":[{"deviceId":"6f5e4d3c2b1a09f8e7d6c5b4a39281716a9b8c7d","deviceName":"ws-example-13.example.com","osPlatform":"Windows11","softwareVendor":"example_vendor","softwareName":"example_page_one_a","softwareVersion":"1.0","numberOfWeaknesses":0},{"deviceId":"6f5e4d3c2b1a09f8e7d6c5b4a39281716a9b8c7d","deviceName":"ws-example-13.example.com","osPlatform":"Windows11","softwareVendor":"example_vendor","softwareName":"example_page_one_b","softwareVersion":"1.0","numberOfWeaknesses":0}],"@odata.nextLink":"http://{{ .request.host }}/api/machines/SoftwareInventoryByMachine?pagesize=2&$skiptoken=resume-page-2"}{{ else }}{"value":[]}{{ end }}
+  # Page 1 of the non-CPE endpoint: 1 row once, empty afterwards.
+  - path: /api/machines/SoftwareInventoryNoProductCodeByMachine
+    methods: [GET]
+    query_params:
+      pageSize: "2"
+    request_headers:
+      Authorization:
+        - "Bearer test-software-resume-token"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {{ if eq .req_num 1 }}{"value":[{"deviceId":"6f5e4d3c2b1a09f8e7d6c5b4a39281716a9b8c7d","deviceName":"ws-example-13.example.com","osPlatform":"Windows11","softwareVendor":"example_vendor","softwareName":"example_non_cpe","softwareVersion":"2.0","softwareLastSeenTimestamp":"2026-11-24 22:10:05"}]}{{ else }}{"value":[]}{{ end }}

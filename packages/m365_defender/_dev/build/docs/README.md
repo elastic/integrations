@@ -97,8 +97,13 @@ When the Elastic Agent must reach Azure Event Hubs through an HTTP/HTTPS proxy, 
 
 **Requirements:**
 
-- Elastic Agent 8.19.10, 9.1.10, 9.2.4, or later.
-- Set `HTTPS_PROXY` and, if needed, `NO_PROXY` in the Elastic Agent process environment (for example, a systemd drop-in file or container environment variable). These variables apply to the entire agent process, not just this integration. Use `NO_PROXY` to exclude traffic that should bypass the proxy.
+- Elastic Agent 8.19.24, 9.4.9, 9.5.6, or later.
+- A proxy, chosen in one of these ways:
+  - Set **Proxy URL** to the proxy address, for example `http://proxy.example.com:3128`. This applies to this integration only and takes precedence over the environment variables. Setting a proxy automatically sets the processor version to v2.
+  - Leave **Proxy URL** empty and set `HTTPS_PROXY` and, if needed, `NO_PROXY` in the Elastic Agent process environment (for example, a systemd drop-in file or container environment variable). These variables apply to the entire agent process, not just this integration. Use `NO_PROXY` to exclude traffic that should bypass the proxy.
+- To make this integration ignore the proxy settings, including `HTTPS_PROXY`, turn on **Disable proxy**. Turning it on also sets the processor version to v2.
+
+With the AMQP transport, the Event Hubs connection on port 5671 does not use the proxy. Blob Storage checkpoint requests and Microsoft Entra ID token requests do use it, so set the transport to AMQP-over-WebSockets for full proxy support.
 
 **Proxy allowlist:** the proxy must allow HTTPS (port 443) connections to:
 
@@ -110,7 +115,7 @@ When the Elastic Agent must reach Azure Event Hubs through an HTTP/HTTPS proxy, 
 
 **Sovereign clouds:** users on Azure Government, Azure China, or Azure Germany must set the **Authority Host** to the correct login endpoint. Processor v2 derives the storage endpoint suffix from this setting. The **Resource Manager Endpoint** setting is used only by processor v1 and is ignored by v2.
 
-**Note on processor version:** selecting AMQP-over-WebSockets moves the processor from v1 to v2 if the agent was previously running v1. Existing checkpoints are migrated automatically. However, switching back to v1 afterwards resumes from stale v1 checkpoints and may cause duplicate events.
+**Note on processor version:** selecting AMQP-over-WebSockets, setting **Proxy URL**, or turning on **Disable proxy** moves the processor from v1 to v2 if the agent was previously running v1. Existing checkpoints are migrated automatically. However, switching back to v1 afterwards resumes from stale v1 checkpoints and may cause duplicate events.
 
 #### 2. Collecting Data using Microsoft Graph Security REST API (for Incidents & Alerts)
 
@@ -208,6 +213,16 @@ The values used in `event.severity` are consistent with Elastic Detection Rules.
 | Medium                 | 47               |
 | High                   | 73               |
 | Critical               | 99               |
+
+## Incident priority score
+
+Microsoft Graph generates a machine-learning `priorityScore` (0-100, where > 85 is top priority, 15-85 is medium, and < 15 is low) for each incident. The incident data stream stores it in `m365_defender.incident.priority_score` and copies it to the ECS field `event.risk_score`. The score is omitted when Microsoft returns `null`, which happens when the feature is not enabled for the tenant or the score is still pending calculation.
+
+The score is not used to prioritize Elastic Security alerts. The prebuilt *Microsoft Defender XDR Incident External Alerts* detection rule derives alert risk from `event.severity`, not from `event.risk_score`. To prioritize alerts by the Microsoft priority score, customize or duplicate that rule to map its risk score from `event.risk_score`. When you do, keep these caveats in mind:
+
+- Incidents without a score (the feature is off for the tenant, or the score is still pending) have no `event.risk_score`. For those, the rule falls back to its fixed base risk score rather than to `event.severity`.
+- If you duplicate the rule instead of editing the original, turn off the original. Otherwise both rules match the same incidents and each raises its own alert.
+- When the rule suppresses a later update to an incident, the alert keeps the risk score it had when it was first created. It is not recalculated from a changed `event.risk_score`.
 
 ## Troubleshooting
 

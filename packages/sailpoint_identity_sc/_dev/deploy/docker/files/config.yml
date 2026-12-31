@@ -21,7 +21,8 @@ rules:
             "expires_in": 3600,
             "token_type": "Bearer"
           }
-  # Search Events Endpoint for the 2nd pagination
+  # End of the first poll. The last event's created time has no fraction so the
+  # saved cursor is 2024-12-13T19:42:26Z.
   - path: /v2026/search
     methods:
       - POST
@@ -30,7 +31,45 @@ rules:
         - Bearer xxxxxxxxxxxxx
       Content-Type:
         - application/json
-    request_body: /^\{"indices":\["events"\],"query":\{"query":"\*"\},"queryResultFilter":\{\},"queryType":"SAILPOINT","searchAfter":\["2024-12-13T19:42:26\.121Z"\],"sort":\["created"\]\}/
+    request_body: /"searchAfter":\["2024-12-13T19:42:26Z","cb2fc359e6b31aad1fdc2d290e5279a71cf747eda0221d8f46e1f775bba21c99"\]/
+    query_params:
+      limit: "2"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          []
+  # Page after the fractional cursor. Nothing newer than 2024-12-13T19:42:26.500Z
+  # on that poll, and nothing newer than 2024-12-13T19:42:27Z on the next one.
+  - path: /v2026/search
+    methods:
+      - POST
+    request_headers:
+      Authorization:
+        - Bearer xxxxxxxxxxxxx
+      Content-Type:
+        - application/json
+    request_body: /"searchAfter":\["2024-12-13T19:42:26\.500Z","late-event-001"\]/
+    query_params:
+      limit: "2"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          []
+  - path: /v2026/search
+    methods:
+      - POST
+    request_headers:
+      Authorization:
+        - Bearer xxxxxxxxxxxxx
+      Content-Type:
+        - application/json
+    request_body: /"searchAfter":\["2024-12-13T19:42:27Z","late-event-002"\]/
     query_params:
       limit: "2"
     responses:
@@ -49,7 +88,7 @@ rules:
         - Bearer xxxxxxxxxxxxx
       Content-Type:
         - application/json
-    request_body: /^\{"indices":\["events"\],"query":\{"query":"\*"\},"queryResultFilter":\{\},"queryType":"SAILPOINT","searchAfter":\["2024-12-13T19:41:24\.124Z"\],"sort":\["created"\]\}/
+    request_body: /"searchAfter":\["2024-12-13T19:41:24\.124Z","f514ad697321c49b61b65ec9b5099a192eb598d2c520d4e09f958f7abdfc16dd"\]/
     query_params:
       limit: "2"
     responses:
@@ -68,7 +107,7 @@ rules:
               "_type": "event"
             },
             {
-              "created": "2024-12-13T19:42:26.121Z",
+              "created": "2024-12-13T19:42:26Z",
               "id": "cb2fc359e6b31aad1fdc2d290e5279a71cf747eda0221d8f46e1f775bba21c99",
               "action": "AUTHENTICATION-103",
               "type": "AUTH",
@@ -76,6 +115,64 @@ rules:
               "_type": "event"
             }
           ]
+  # Second poll. Lookback rewinds the whole-second cursor by 5m. The fractional
+  # event is newer than the cursor, but its text sorts first. The event with
+  # no id is returned again on the following poll. This rule is ahead of the
+  # initial whole-second pattern, which would otherwise match the same request.
+  - path: /v2026/search
+    methods:
+      - POST
+    request_headers:
+      Authorization:
+        - Bearer xxxxxxxxxxxxx
+      Content-Type:
+        - application/json
+    request_body: /"value":"2024-12-13T19:37:26Z"/
+    query_params:
+      limit: "2"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          [
+            {
+              "created": "2024-12-13T19:42:26.400Z",
+              "action": "AUTHENTICATION-104",
+              "type": "AUTH",
+              "actor": { "name": "late.user" },
+              "_type": "event"
+            },
+            {
+              "created": "2024-12-13T19:42:26.500Z",
+              "id": "late-event-001",
+              "action": "AUTHENTICATION-105",
+              "type": "AUTH",
+              "actor": { "name": "late.user" },
+              "_type": "event"
+            }
+          ]
+  # Later poll after the cursor reaches 2024-12-13T19:42:27Z. Kept ahead of the
+  # initial whole-second pattern so that request stays an empty page.
+  - path: /v2026/search
+    methods:
+      - POST
+    request_headers:
+      Authorization:
+        - Bearer xxxxxxxxxxxxx
+      Content-Type:
+        - application/json
+    request_body: /"value":"2024-12-13T19:37:27Z"/
+    query_params:
+      limit: "2"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          []
   # Search Events Endpoint initial
   - path: /v2026/search
     methods:
@@ -85,7 +182,7 @@ rules:
         - Bearer xxxxxxxxxxxxx
       Content-Type:
         - application/json
-    request_body: /^\{"indices":\["events"\],"query":\{"query":"\*"\},"queryResultFilter":\{\},"queryType":"SAILPOINT","searchAfter":\["[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"\],"sort":\["created"\]\}/
+    request_body: /"value":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"/
     query_params:
       limit: "2"
     responses:
@@ -158,3 +255,58 @@ rules:
               "_version": "v2"
             }
           ]
+  # Third poll. Runs only after the cursor advances to 2024-12-13T19:42:26.500Z.
+  # Lookback formats that instant minus 5m as 2024-12-13T19:37:26.5Z.
+  - path: /v2026/search
+    methods:
+      - POST
+    request_headers:
+      Authorization:
+        - Bearer xxxxxxxxxxxxx
+      Content-Type:
+        - application/json
+    request_body: /"value":"2024-12-13T19:37:26\.5Z"/
+    query_params:
+      limit: "2"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          [
+            {
+              "created": "2024-12-13T19:42:26.400Z",
+              "action": "AUTHENTICATION-104",
+              "type": "AUTH",
+              "actor": { "name": "late.user" },
+              "_type": "event"
+            },
+            {
+              "created": "2024-12-13T19:42:27Z",
+              "id": "late-event-002",
+              "action": "AUTHENTICATION-106",
+              "type": "AUTH",
+              "actor": { "name": "late.user" },
+              "_type": "event"
+            }
+          ]
+  # Any other events search, including a later lookback, returns an empty page.
+  - path: /v2026/search
+    methods:
+      - POST
+    request_headers:
+      Authorization:
+        - Bearer xxxxxxxxxxxxx
+      Content-Type:
+        - application/json
+    request_body: /"indices":\["events"\].*"searchAfter":\[/
+    query_params:
+      limit: "2"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: |
+          []
