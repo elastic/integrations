@@ -1,0 +1,95 @@
+format_version: 3.6.5
+name: clickhouse_cloud
+title: ClickHouse Cloud
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect audit logs from ClickHouse Cloud with Elastic Agent.
+type: integration
+categories:
+- security
+- datastore
+conditions:
+  kibana:
+    version: ^9.4.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/clickhouse_cloud-logo.svg
+  title: ClickHouse Cloud logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: clickhouse_cloud
+  title: ClickHouse Cloud
+  description: Collect audit logs from ClickHouse Cloud with Elastic Agent.
+  deployment_modes:
+    default:
+      enabled: true
+    agentless:
+      enabled: true
+      release: beta
+      organization: security
+      division: engineering
+      team: security-service-integrations
+  inputs:
+  - type: cel
+    title: Collect ClickHouse Cloud audit logs via API
+    description: Collecting the ClickHouse Cloud audit logs through the API.
+    vars:
+    - name: url
+      type: text
+      title: ClickHouse Cloud URL
+      description: API base URL.
+      multi: false
+      required: true
+      show_user: true
+      default: https://api.clickhouse.cloud
+    - name: api_key_secret
+      type: password
+      title: API Key Secret
+      description: Secret of a ClickHouse Cloud API key that can view the activities of the organization.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: organization_id
+      type: text
+      title: Organization ID
+      description: Identifier of the ClickHouse Cloud organization.
+      multi: false
+      required: true
+      show_user: true
+    - name: api_key_id
+      type: text
+      title: API Key ID
+      description: Identifier of the API key.
+      multi: false
+      required: true
+      show_user: true
+      secret: false
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+owner:
+  github: zmour
+  type: community
