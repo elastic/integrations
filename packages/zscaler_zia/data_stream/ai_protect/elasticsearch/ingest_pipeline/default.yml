@@ -35,6 +35,11 @@ processors:
     if: ctx.input?.type == 'http_endpoint'
     ignore_missing: true
 - remove:
+    field: _conf
+    tag: remove_conf
+    ignore_missing: true
+    description: Set by the shared input template when strict_fields is on; this data stream does not use it.
+- remove:
     field: zscaler_zia.ai_protect.data
     tag: remove_empty_data
     description: An empty `data` (empty string or array) would break the conditions below, which expect an object.
@@ -71,6 +76,28 @@ processors:
         }
       }
     if: ctx.zscaler_zia?.ai_protect?.data instanceof Map
+- script:
+    tag: unwrap_offloaded_values
+    lang: painless
+    description: 'A large value arrives as an object ({"__offloaded__": true, "preview": ..., "ref": ...}) where other events carry a plain string, which the mapping rejects. Keeps the preview as the field''s value and lists the reference, size and encoding under zscaler_zia.ai_protect.offloaded. A script because the affected field is not known in advance.'
+    source: |-
+      // The sensor replaces a large value with {"__offloaded__": true, "preview": ..., "ref": ..., "bytes": ...}.
+      // The same field is a plain string on other events, so keep the preview in place and move the rest aside.
+      Map z = (Map) ctx.zscaler_zia.ai_protect;
+      Map data = (Map) z.data;
+      List moved = new ArrayList();
+      for (def k : new ArrayList(data.keySet())) {
+        def v = data.get(k);
+        if (!(v instanceof Map) || ((Map) v).get('__offloaded__') != true) continue;
+        Map m = (Map) v;
+        Map o = new HashMap();
+        o.put('field', k);
+        for (def a : ['ref', 'bytes', 'encoding', 'class']) { if (m.get(a) != null) o.put(a, m.get(a)); }
+        moved.add(o);
+        if (m.get('preview') instanceof String) data.put(k, m.get('preview')); else data.remove(k);
+      }
+      if (!moved.isEmpty()) z.offloaded = moved;
+    if: ctx.zscaler_zia?.ai_protect?.data instanceof Map
 - set:
     field: event.kind
     value: event
@@ -90,6 +117,10 @@ processors:
     tag: date_timestamp
     if: ctx.zscaler_zia?.ai_protect?.timestamp instanceof String && ctx.zscaler_zia.ai_protect.timestamp != ''
     on_failure:
+    - remove:
+        field: zscaler_zia.ai_protect.timestamp
+        ignore_missing: true
+        description: The field is mapped as a date; an unparseable value would get the event rejected.
     - append:
         field: error.message
         value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} failed: {{{_ingest.on_failure_message}}}'
@@ -98,8 +129,15 @@ processors:
     formats:
     - UNIX_MS
     tag: date_event_epoch_ms
-    if: ctx['@timestamp'] == null && (ctx.zscaler_zia?.ai_protect?.event_epoch_ms instanceof Number || (ctx.zscaler_zia?.ai_protect?.event_epoch_ms instanceof String && ctx.zscaler_zia.ai_protect.event_epoch_ms != ''))
-    description: Fallback when `timestamp` is missing or unparseable.
+    if: (ctx.zscaler_zia?.ai_protect?.timestamp == null || ctx.zscaler_zia.ai_protect.timestamp == '') && (ctx.zscaler_zia?.ai_protect?.event_epoch_ms instanceof Number || (ctx.zscaler_zia?.ai_protect?.event_epoch_ms instanceof String && ctx.zscaler_zia.ai_protect.event_epoch_ms != ''))
+    description: Fallback when `timestamp` is missing or unparseable. Does not depend on @timestamp, which a shipper sets to the time of receipt.
+    on_failure:
+    - remove:
+        field: zscaler_zia.ai_protect.event_epoch_ms
+        ignore_missing: true
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} failed: {{{_ingest.on_failure_message}}}'
 - set:
     field: '@timestamp'
     value: '{{{_ingest.timestamp}}}'
@@ -170,7 +208,7 @@ processors:
 - script:
     tag: set_event_categorization
     lang: painless
-    description: 'Sets event.category and event.type from the hook, the tool and the verdict (shell tools: process; Read/Write/Edit: file; WebFetch/WebSearch: network; MCP tools: api; session hooks: session), and event.outcome once a tool call has finished.'
+    description: 'Sets event.category and event.type from the hook, the tool and the verdict (shell tools: process; Read/Write/Edit: file; WebFetch/WebSearch: network; MCP tools: api; session hooks: session), and event.outcome once a tool call has finished. Inventory records get event.kind asset, with category file for local models and package for skills.'
     source: |-
       // ECS categorisation (event.category / event.type / event.outcome) from the hook.
       Map z = (Map) ctx.zscaler_zia.ai_protect;
@@ -183,8 +221,16 @@ processors:
       boolean denied = verdict == 'block' || verdict == 'deny' || verdict == 'blocked' || verdict == 'denied';
       List cat = new ArrayList();
       List type = new ArrayList();
+      boolean inventory = z.delivery_class == 'inventory';
+      String sub = z.subcategory instanceof String ? (String) z.subcategory : et;
 
-      if (et == 'SessionStart') { cat.add('session'); type.add('start'); }
+      if (inventory) {
+        // A record of something present on the endpoint, not something that happened.
+        if (z.category == 'local_models') cat.add('file');
+        else if (sub == 'skills' || sub == 'plugins' || sub == 'extensions') cat.add('package');
+        type.add('info');
+      }
+      else if (et == 'SessionStart') { cat.add('session'); type.add('start'); }
       else if (et == 'SessionEnd') { cat.add('session'); type.add('end'); }
       else if (et == 'InstructionsLoaded') { cat.add('configuration'); type.add('access'); }
       else if (hc == 'session') { cat.add('session'); type.add('info'); }
@@ -209,7 +255,7 @@ processors:
         }
       }
       if (type.isEmpty()) type.add('info');
-      ctx.event.kind = 'event';
+      ctx.event.kind = inventory ? 'asset' : 'event';
       if (!cat.isEmpty()) ctx.event.category = cat;
       ctx.event.type = type;
 
@@ -253,6 +299,18 @@ processors:
     ignore_empty_value: true
     tag: set_device.id
 - set:
+    field: host.id
+    copy_from: zscaler_zia.ai_protect.host_id
+    ignore_empty_value: true
+    tag: set_host.id_envelope
+    if: ctx.host?.id == null
+- set:
+    field: device.id
+    copy_from: zscaler_zia.ai_protect.host_id
+    ignore_empty_value: true
+    tag: set_device.id_envelope
+    if: ctx.device?.id == null
+- set:
     field: device.serial_number
     copy_from: zscaler_zia.ai_protect.data.machine_serial
     ignore_empty_value: true
@@ -267,6 +325,7 @@ processors:
       List paths = new ArrayList();
       if (d.cwd instanceof String) paths.add(d.cwd);
       if (d.raw instanceof Map && d.raw.transcript_path instanceof String) paths.add(d.raw.transcript_path);
+      for (def k : ['primary', 'skill_dir', 'source_path']) { if (d.get(k) instanceof String) paths.add(d.get(k)); }
       if (d.process_lineage instanceof List) {
         for (def e : (List) d.process_lineage) { if (e instanceof Map && e.exe_path instanceof String) paths.add(e.exe_path); }
       }
@@ -290,6 +349,12 @@ processors:
     ignore_empty_value: true
     tag: set_user.id
     if: ctx.zscaler_zia?.ai_protect?.data?.user_id instanceof Number || ctx.zscaler_zia?.ai_protect?.data?.user_id instanceof String
+- set:
+    field: user.id
+    copy_from: zscaler_zia.ai_protect.user_id
+    ignore_empty_value: true
+    tag: set_user.id_envelope
+    if: ctx.user?.id == null && (ctx.zscaler_zia?.ai_protect?.user_id instanceof Number || ctx.zscaler_zia?.ai_protect?.user_id instanceof String)
 - convert:
     field: user.id
     type: string
@@ -342,6 +407,12 @@ processors:
     copy_from: zscaler_zia.ai_protect.data.provider.name
     ignore_empty_value: true
     tag: set_cloud.service.name
+- set:
+    field: url.original
+    copy_from: zscaler_zia.ai_protect.data.provider.url
+    ignore_empty_value: true
+    tag: set_url.original
+    description: Kept even when the URL cannot be split into its parts below.
 - uri_parts:
     field: zscaler_zia.ai_protect.data.provider.url
     tag: uri_parts_provider_url
@@ -459,12 +530,20 @@ processors:
         ctx.process = p;
       }
     if: ctx.zscaler_zia?.ai_protect?.data?.process_lineage instanceof List
+- set:
+    field: process.working_directory
+    copy_from: zscaler_zia.ai_protect.data.cwd
+    ignore_empty_value: true
+    tag: set_process.working_directory
+    description: The working directory of events that carry no process lineage, such as InstructionsLoaded.
+    if: ctx.process?.working_directory == null
 - script:
     tag: set_file
     lang: painless
-    description: Builds file.path, name, directory and extension from the file a tool acts on (tool_input.file_path or notebook_path) or the instructions file that was loaded. Handles both / and \ separators.
+    description: Builds file.path, name, directory and extension from the file a tool acts on (tool_input.file_path or notebook_path) or the instructions file that was loaded; for inventory records, the model file (with file.size) or the skill's SKILL.md. Handles both / and \ separators.
     source: |-
-      // file.* for tools that act on a single file, and for InstructionsLoaded (raw.file_path).
+      // file.* for tools that act on a single file, for InstructionsLoaded (raw.file_path), and for inventory
+      // records: a local model file (primary) or a skill's SKILL.md (source_path).
       Map d = (Map) ctx.zscaler_zia.ai_protect.data;
       String fp = null;
       if (d.tool_input instanceof Map) {
@@ -472,6 +551,9 @@ processors:
         else if (d.tool_input.notebook_path instanceof String) fp = d.tool_input.notebook_path;
       }
       if (fp == null && d.raw instanceof Map && d.raw.file_path instanceof String) fp = d.raw.file_path;
+      boolean model = false;
+      if (fp == null && d.primary instanceof String && d.primary != '') { fp = d.primary; model = true; }
+      if (fp == null && d.source_path instanceof String && d.source_path != '') fp = d.source_path;
       if (fp != null) {
         int i = (int) Math.max(fp.lastIndexOf('/'), fp.lastIndexOf('\\'));
         String name = i >= 0 ? fp.substring(i + 1) : fp;
@@ -481,9 +563,39 @@ processors:
         if (i > 0) f.directory = fp.substring(0, i);
         int dot = name.lastIndexOf('.');
         if (dot > 0 && dot < name.length() - 1) f.extension = name.substring(dot + 1).toLowerCase();
+        if (model && d.size_bytes instanceof Number) f.size = d.size_bytes;
         ctx.file = f;
       }
-    if: ctx.zscaler_zia?.ai_protect?.data?.tool_input instanceof Map || ctx.zscaler_zia?.ai_protect?.data?.raw instanceof Map
+    if: ctx.zscaler_zia?.ai_protect?.data instanceof Map
+- script:
+    tag: set_inventory
+    lang: painless
+    description: 'For inventory records: builds package.* for an agent skill (name, description, path, size, checksum, version, repository) and copies custom_ops_detected, custom_op_domains and producer_name out of the flattened metadata.fields into typed fields. A script because the sources are nested and depend on the record type.'
+    source: |-
+      // Inventory records (delivery_class "inventory"): local model files and agent skills found on the endpoint.
+      Map z = (Map) ctx.zscaler_zia.ai_protect;
+      Map d = (Map) z.data;
+      if (d.metadata instanceof Map && d.metadata.fields instanceof Map) {
+        // metadata.fields is format-specific and stored as `flattened`; copy what dashboards and rules need to typed fields.
+        Map f = (Map) d.metadata.fields;
+        if (f.get('_custom_ops_detected') instanceof Boolean) d.metadata.custom_ops_detected = f.get('_custom_ops_detected');
+        if (f.get('_custom_op_domains') != null) d.metadata.custom_op_domains = f.get('_custom_op_domains');
+        if (f.get('producer_name') instanceof String) d.metadata.producer_name = f.get('producer_name');
+      }
+      String sub = z.subcategory instanceof String ? (String) z.subcategory : (z.event_type instanceof String ? (String) z.event_type : '');
+      if (sub == 'skills' && d.name instanceof String) {
+        Map p = new HashMap();
+        p.name = d.name;
+        if (d.description instanceof String) p.description = d.description;
+        if (d.skill_dir instanceof String) p.path = d.skill_dir;
+        if (d.total_bytes instanceof Number) p.size = d.total_bytes;
+        if (d.content_hash instanceof String) p.checksum = d.content_hash;
+        if (d.installation instanceof Map && d.installation.plugin_version instanceof String) p.version = d.installation.plugin_version;
+        else if (d.coords instanceof Map && d.coords.version instanceof String) p.version = d.coords.version;
+        if (d.installation instanceof Map && d.installation.repository instanceof String) p.reference = d.installation.repository;
+        ctx.package = p;
+      }
+    if: ctx.zscaler_zia?.ai_protect?.delivery_class == 'inventory' && ctx.zscaler_zia?.ai_protect?.data instanceof Map
 - set:
     field: zscaler_zia.ai_protect.data.tool_command
     copy_from: zscaler_zia.ai_protect.data.tool_input.command
@@ -547,6 +659,9 @@ processors:
       StringBuilder sb = new StringBuilder();
       if (has(z.source)) sb.append(z.source).append(' ');
       sb.append(has(z.event_type) ? z.event_type : 'event');
+      if (z.delivery_class == 'inventory') {
+        if (has(d.display_name)) sb.append(' ').append(d.display_name); else if (has(d.name)) sb.append(' ').append(d.name);
+      }
       if (has(d.tool_name)) sb.append(' ').append(d.tool_name);
       if (has(d.verdict)) sb.append(' verdict=').append(d.verdict);
       if (has(d.prompt_protection_decision)) sb.append(' prompt_protection=').append(d.prompt_protection_decision);
@@ -594,7 +709,8 @@ processors:
     field: event.original
     ignore_missing: true
     tag: remove_event_original
-    if: ctx.tags == null || !ctx.tags.contains('preserve_original_event')
+    if: ctx.error?.message == null && (ctx.tags == null || !ctx.tags.contains('preserve_original_event'))
+    description: Kept when an error was recorded, so the event can be diagnosed and reprocessed.
 - script:
     tag: drop_empty_all
     lang: painless

@@ -1,275 +1,540 @@
 - name: zscaler_zia.ai_protect
   type: group
   fields:
-    - name: category
+  - name: category
+    type: keyword
+    description: Record category set by the sensor, for example `hook`.
+  - name: data
+    type: group
+    fields:
+    - name: access_method
       type: keyword
-      description: Record category set by the sensor, for example `hook`.
-    - name: data
+      description: How the agent is used, for example `cli` or `desktop`.
+    - name: agent_id
+      type: keyword
+      description: ID of the agent or subagent that raised the hook.
+    - name: agent_nickname
+      type: keyword
+      description: Name of the agent or subagent.
+    - name: client
+      type: keyword
+      description: Agent the skill is installed for, for example `codex` or `claude`.
+    - name: command_trace
+      type: flattened
+      description: 'Sensor''s parse of the shell command: tool chain and file operations.'
+    - name: command_trace_error
+      type: keyword
+      description: Error from parsing the shell command.
+    - name: content_hash
+      type: keyword
+      description: Hash of the skill's content.
+    - name: coords
       type: group
       fields:
-        - name: access_method
-          type: keyword
-          description: How the agent is used, for example `cli` or `desktop`.
-        - name: agent_id
-          type: keyword
-        - name: agent_nickname
-          type: keyword
-        - name: command_trace
-          type: flattened
-          description: 'Sensor''s parse of the shell command: tool chain and file operations.'
-        - name: command_trace_error
-          type: keyword
-        - name: cwd
-          type: keyword
-        - name: device_id
-          type: keyword
-        - name: email
-          type: keyword
-        - name: hook_category
-          type: keyword
-          description: 'Group the hook belongs to: session, prompt, tool or permission.'
-        - name: host_surface
-          type: group
-          fields:
-            - name: app
-              type: keyword
-            - name: bundled
-              type: keyword
-            - name: embedded
-              type: boolean
-            - name: tool_exe_path
-              type: keyword
-          description: Application the agent runs inside.
-        - name: hostname
-          type: keyword
-        - name: identity
-          type: group
-          fields:
-            - name: account_id
-              type: keyword
-            - name: email
-              type: keyword
-            - name: name
-              type: keyword
-            - name: org_id
-              type: keyword
-          description: Account the agent is signed in with at the provider.
-        - name: last_assistant_message
-          type: match_only_text
-        - name: machine_serial
-          type: keyword
-        - name: model
-          type: keyword
-        - name: model_name
-          type: keyword
-        - name: os_username
-          type: keyword
-        - name: peer_identity_attestation
-          type: keyword
-          description: Result of verifying the calling agent process.
-        - name: permission_mode
-          type: keyword
-          description: Agent permission mode, for example `acceptEdits`.
-        - name: plan
-          type: keyword
-        - name: process_lineage
-          type: group
-          fields:
-            - name: argv
-              type: keyword
-            - name: depth
-              type: long
-            - name: exe
-              type: keyword
-            - name: exe_path
-              type: keyword
-            - name: pid
-              type: long
-            - name: ppid
-              type: long
-            - name: start_time
-              type: date
-              date_format: epoch_second
-          description: Process ancestry of the hook process, depth 0 first.
-        - name: process_lineage_truncated
-          type: boolean
-        - name: prompt
-          type: match_only_text
-          description: Text of the user prompt.
-        - name: prompt_protection
-          type: group
-          fields:
-            - name: categories
-              type: keyword
-            - name: confidence
-              type: keyword
-            - name: connection_ms
-              type: long
-            - name: decision
-              type: keyword
-            - name: error_code
-              type: keyword
-            - name: error_detail
-              type: keyword
-            - name: error_stage
-              type: keyword
-            - name: latency_ms
-              type: long
-            - name: policy_fail_mode
-              type: keyword
-            - name: policy_reason
-              type: keyword
-            - name: policy_verdict
-              type: keyword
-            - name: provider_id
-              type: keyword
-            - name: provider_ms
-              type: long
-            - name: provider_type
-              type: keyword
-            - name: reason
-              type: keyword
-            - name: source_check_id
-              type: keyword
-            - name: source_policy_id
-              type: keyword
-            - name: source_policy_name
-              type: keyword
-            - name: status_code
-              type: long
-          description: Prompt-protection evaluations performed for this event.
-        - name: prompt_protection_decision
-          type: keyword
-        - name: prompt_protection_enforced
-          type: boolean
-        - name: prompt_protection_evaluation_id
-          type: keyword
-        - name: prompt_protection_failed_closed
-          type: boolean
-        - name: prompt_protection_status
-          type: keyword
-        - name: prompt_protection_timings
-          type: group
-          fields:
-            - name: backend_headers_ms
-              type: long
-            - name: backend_roundtrip_ms
-              type: long
-            - name: backend_total_ms
-              type: long
-            - name: config_load_ms
-              type: long
-            - name: device_binding_ms
-              type: long
-            - name: endpoint_queue_ms
-              type: long
-            - name: endpoint_total_ms
-              type: long
-            - name: provider_wait_ms
-              type: long
-            - name: response_body_ms
-              type: long
-            - name: response_parse_ms
-              type: long
-          description: Timing breakdown of the prompt-protection call, in milliseconds.
-        - name: provider
-          type: group
-          fields:
-            - name: account_id
-              type: keyword
-            - name: cloud
-              type: keyword
-            - name: name
-              type: keyword
-            - name: principal
-              type: keyword
-            - name: project_id
-              type: keyword
-            - name: region
-              type: keyword
-            - name: resource
-              type: keyword
-            - name: tenant_id
-              type: keyword
-            - name: url
-              type: keyword
-          description: Model provider the agent is configured to use.
-        - name: provider_base_url
-          type: keyword
-        - name: raw
-          type: flattened
-          description: Hook-specific payload as sent by the agent.
-        - name: session_id
-          type: keyword
-          description: Agent session ID.
-        - name: tool_command
-          type: wildcard
-          description: Shell command the agent asked to run. Copied from the tool input by the ingest pipeline.
-        - name: tool_input
-          type: flattened
-          description: Arguments of the tool call.
-        - name: tool_name
-          type: keyword
-        - name: user_id
-          type: keyword
-        - name: verdict
-          type: keyword
-          description: Policy verdict for the event, for example `allow` or `block`.
-        - name: verdict_agent_message
-          type: match_only_text
-        - name: verdict_policy_id
-          type: keyword
-        - name: verdict_reason
-          type: keyword
-        - name: verdict_rule_id
-          type: keyword
-      description: Hook payload.
-    - name: delivery_class
+      - name: distribution_name
+        type: keyword
+        description: Name of the distribution the skill belongs to.
+      - name: source_type
+        type: keyword
+        description: Kind of source, for example `git`.
+      - name: subpath
+        type: keyword
+        description: Path of the skill inside the distribution.
+      - name: version
+        type: keyword
+        description: Version or revision of the distribution.
+      description: Coordinates that identify the skill's distribution and version.
+    - name: cwd
       type: keyword
-      description: How the event was delivered, for example `realtime`.
-    - name: envelope_id
+      description: Working directory of the agent.
+    - name: description
+      type: match_only_text
+      description: Description from the skill's front matter.
+    - name: device_id
       type: keyword
-      description: Unique ID of the event envelope.
-    - name: event_epoch_ms
-      type: date
-      date_format: epoch_millis
-    - name: event_type
+      description: Zscaler device ID of the endpoint.
+    - name: display_name
       type: keyword
-      description: Agent hook that produced the event, for example `PreToolUse`.
-    - name: ingested_at
-      type: date
-    - name: iocs
+      description: File name of a local model.
+    - name: email
+      type: keyword
+      description: Email address of the Zscaler user.
+    - name: format
+      type: keyword
+      description: Model file format, for example `onnx` or `gguf`.
+    - name: has_urls
+      type: boolean
+      description: Whether the skill's files contain URLs.
+    - name: hook_category
+      type: keyword
+      description: 'Group the hook belongs to: session, prompt, tool or permission.'
+    - name: host_surface
       type: group
       fields:
-        - name: contacted
-          type: boolean
-        - name: field
-          type: keyword
-        - name: kind
-          type: keyword
-        - name: registrable
-          type: keyword
-        - name: scope
-          type: keyword
-        - name: url
-          type: keyword
-        - name: value
-          type: keyword
-      description: Observables the sensor extracted from the prompt or tool input.
-    - name: pattern_catalog_version
+      - name: app
+        type: keyword
+        description: Application that hosts the agent.
+      - name: bundled
+        type: keyword
+        description: Agent bundled with the host application.
+      - name: embedded
+        type: boolean
+        description: Whether the agent runs embedded in another application.
+      - name: tool_exe_path
+        type: keyword
+        description: Path of the agent executable.
+      description: Application the agent runs inside.
+    - name: hostname
       type: keyword
-      description: Version of the detection pattern catalog on the sensor.
-    - name: schema_version
+      description: Host name of the endpoint.
+    - name: identity
+      type: group
+      fields:
+      - name: account_id
+        type: keyword
+        description: Account ID at the model provider.
+      - name: email
+        type: keyword
+        description: Email address of the account at the model provider.
+      - name: name
+        type: keyword
+        description: Value of `identity` when the sensor sends it as plain text.
+      - name: org_id
+        type: keyword
+        description: Organization ID at the model provider.
+      description: Account the agent is signed in with at the provider.
+    - name: installation
+      type: group
+      fields:
+      - name: evidence
+        type: keyword
+        description: What the installation details were read from, for example `installer_manifest`.
+      - name: marketplace
+        type: keyword
+        description: Marketplace the plugin was installed from.
+      - name: plugin_id
+        type: keyword
+        description: ID of the plugin that provides the skill.
+      - name: plugin_version
+        type: keyword
+        description: Version of the plugin.
+      - name: publisher
+        type: keyword
+        description: Publisher of the plugin.
+      - name: repository
+        type: keyword
+        description: Source repository of the plugin.
+      - name: subpath
+        type: keyword
+        description: Path of the skill inside the plugin.
+      description: 'How the skill was installed: plugin, marketplace, publisher and repository. Missing for a skill placed by hand.'
+    - name: last_assistant_message
+      type: match_only_text
+      description: Last message the agent produced before the hook.
+    - name: machine_serial
       type: keyword
-      description: Version of the event schema.
-    - name: severity
+      description: Serial number of the endpoint.
+    - name: markdown_count
+      type: long
+      description: Number of Markdown files in the skill.
+    - name: match_reason
       type: keyword
-      description: Severity assigned by the sensor.
+      description: Why the sweep treated the file as a model, for example `format`.
+    - name: max_depth
+      type: long
+      description: Depth of the skill's folder tree.
+    - name: metadata
+      type: group
+      fields:
+      - name: custom_op_domains
+        type: keyword
+        description: Operator domains of the custom operators. Copied from `metadata.fields` by the ingest pipeline.
+      - name: custom_ops_detected
+        type: boolean
+        description: True when the model declares custom operators, which run native code from an external library. Copied from `metadata.fields` by the ingest pipeline.
+      - name: fields
+        type: flattened
+        description: Metadata as found in the file. The keys depend on the model format, so the whole object is stored as `flattened`; values are searchable as keywords.
+      - name: format
+        type: keyword
+        description: Format the metadata was read as.
+      - name: producer_name
+        type: keyword
+        description: Tool that produced the model file. Copied from `metadata.fields` by the ingest pipeline.
+      description: Metadata read from the model file.
+    - name: model
+      type: keyword
+      description: Model reported by the agent.
+    - name: model_name
+      type: keyword
+      description: Model name reported by the agent.
+    - name: name
+      type: keyword
+      description: 'Name of the inventory item: model name or skill name.'
+    - name: os_username
+      type: keyword
+      description: Operating system account the agent runs as.
+    - name: other_file_count
+      type: long
+      description: Number of files in the skill that are neither Markdown nor scripts.
+    - name: peer_identity_attestation
+      type: keyword
+      description: Result of verifying the calling agent process.
+    - name: permission_mode
+      type: keyword
+      description: Agent permission mode, for example `acceptEdits`.
+    - name: plan
+      type: keyword
+      description: Subscription plan of the provider account.
+    - name: primary
+      type: keyword
+      description: Path of the model file.
+    - name: process_lineage
+      type: group
+      fields:
+      - name: argv
+        type: keyword
+        description: Command-line arguments of the process.
+      - name: depth
+        type: long
+        description: 'Position in the ancestry: 0 is the hook process, 1 its parent.'
+      - name: exe
+        type: keyword
+        description: Executable name.
+      - name: exe_path
+        type: keyword
+        description: Executable path.
+      - name: pid
+        type: long
+        description: Process ID.
+      - name: ppid
+        type: long
+        description: Parent process ID.
+      - name: start_time
+        type: date
+        date_format: epoch_second
+        description: Start time of the process.
+      description: Process ancestry of the hook process, depth 0 first.
+    - name: process_lineage_truncated
+      type: boolean
+      description: Whether the process ancestry was cut short.
+    - name: prompt
+      type: match_only_text
+      description: Text of the user prompt.
+    - name: prompt_protection
+      type: group
+      fields:
+      - name: categories
+        type: keyword
+        description: Categories the evaluation matched.
+      - name: confidence
+        type: keyword
+        description: Confidence of the evaluation.
+      - name: connection_ms
+        type: long
+        description: Time to connect to the evaluation service, in milliseconds.
+      - name: decision
+        type: keyword
+        description: Decision of this evaluation, for example `allow`, `block` or `error`.
+      - name: error_code
+        type: keyword
+        description: Error code when the evaluation failed.
+      - name: error_detail
+        type: keyword
+        description: Error detail when the evaluation failed.
+      - name: error_stage
+        type: keyword
+        description: Stage at which the evaluation failed.
+      - name: latency_ms
+        type: long
+        description: Total time of the evaluation, in milliseconds.
+      - name: policy_fail_mode
+        type: keyword
+        description: 'What the policy does when the evaluation fails: `open` or `closed`.'
+      - name: policy_reason
+        type: keyword
+        description: Reason given by the policy.
+      - name: policy_verdict
+        type: keyword
+        description: Verdict of the policy for this evaluation.
+      - name: provider_id
+        type: keyword
+        description: ID of the evaluation provider.
+      - name: provider_ms
+        type: long
+        description: Time spent in the evaluation provider, in milliseconds.
+      - name: provider_type
+        type: keyword
+        description: Type of the evaluation provider.
+      - name: reason
+        type: keyword
+        description: Reason for the decision.
+      - name: source_check_id
+        type: keyword
+        description: ID of the policy check that produced the decision.
+      - name: source_policy_id
+        type: keyword
+        description: ID of the policy that produced the decision.
+      - name: source_policy_name
+        type: keyword
+        description: Name of the policy that produced the decision.
+      - name: status_code
+        type: long
+        description: HTTP status code returned by the evaluation service.
+      description: Prompt-protection evaluations performed for this event.
+    - name: prompt_protection_decision
+      type: keyword
+      description: Overall prompt-protection decision for the event.
+    - name: prompt_protection_enforced
+      type: boolean
+      description: Whether the decision was enforced.
+    - name: prompt_protection_evaluation_id
+      type: keyword
+      description: ID of the prompt-protection evaluation.
+    - name: prompt_protection_failed_closed
+      type: boolean
+      description: Whether a failed evaluation blocked the action.
+    - name: prompt_protection_status
+      type: keyword
+      description: Status of the prompt-protection call.
+    - name: prompt_protection_timings
+      type: group
+      fields:
+      - name: backend_headers_ms
+        type: long
+        description: Time until the response headers arrived, in milliseconds.
+      - name: backend_roundtrip_ms
+        type: long
+        description: Round-trip time to the backend, in milliseconds.
+      - name: backend_total_ms
+        type: long
+        description: Total time spent in the backend call, in milliseconds.
+      - name: config_load_ms
+        type: long
+        description: Time to load the configuration, in milliseconds.
+      - name: device_binding_ms
+        type: long
+        description: Time to verify the device binding, in milliseconds.
+      - name: endpoint_queue_ms
+        type: long
+        description: Time the request waited on the endpoint, in milliseconds.
+      - name: endpoint_total_ms
+        type: long
+        description: Total time spent on the endpoint, in milliseconds.
+      - name: provider_wait_ms
+        type: long
+        description: Time spent waiting for the evaluation provider, in milliseconds.
+      - name: response_body_ms
+        type: long
+        description: Time to read the response body, in milliseconds.
+      - name: response_parse_ms
+        type: long
+        description: Time to parse the response, in milliseconds.
+      description: Timing breakdown of the prompt-protection call, in milliseconds.
+    - name: provider
+      type: group
+      fields:
+      - name: account_id
+        type: keyword
+        description: Cloud account ID used for the model provider.
+      - name: cloud
+        type: keyword
+        description: Cloud the model provider runs on, for example `aws`.
+      - name: name
+        type: keyword
+        description: Model provider, for example `bedrock`.
+      - name: principal
+        type: keyword
+        description: Principal used to call the model provider.
+      - name: project_id
+        type: keyword
+        description: Cloud project ID used for the model provider.
+      - name: region
+        type: keyword
+        description: Cloud region of the model provider.
+      - name: resource
+        type: keyword
+        description: Provider resource the agent calls.
+      - name: tenant_id
+        type: keyword
+        description: Cloud tenant ID used for the model provider.
+      - name: url
+        type: keyword
+        description: Endpoint URL of the model provider.
+      description: Model provider the agent is configured to use.
+    - name: provider_base_url
+      type: keyword
+      description: Base URL override configured in the agent.
+    - name: raw
+      type: flattened
+      description: Hook-specific payload as sent by the agent.
+    - name: scan_complete
+      type: boolean
+      description: Whether the sensor finished scanning the model file.
+    - name: script_count
+      type: long
+      description: Number of script files in the skill.
+    - name: session_id
+      type: keyword
+      description: Agent session ID.
+    - name: size_bytes
+      type: long
+      description: Size of the model file in bytes.
+    - name: size_human
+      type: keyword
+      description: Size of the model file as text, for example `13.5 MB`.
+    - name: skill_dir
+      type: keyword
+      description: Folder of the skill.
+    - name: skill_md_content
+      type: match_only_text
+      description: Text of the skill's SKILL.md. For a large file this is the preview only, and `zscaler_zia.ai_protect.offloaded` holds the reference to the full text.
     - name: source
       type: keyword
-      description: AI agent the hook is attached to, for example `claude`.
-    - name: tenant
+      description: Where the skill comes from, for example `plugin:<plugin>@<marketplace>`.
+    - name: source_path
       type: keyword
-      description: Zscaler tenant name.
-    - name: timestamp
-      type: date
+      description: Path of the skill's SKILL.md file.
+    - name: tool_command
+      type: wildcard
+      description: Shell command the agent asked to run. Copied from the tool input by the ingest pipeline.
+    - name: tool_input
+      type: flattened
+      description: Arguments of the tool call.
+    - name: tool_name
+      type: keyword
+      description: Tool the agent called.
+    - name: total_bytes
+      type: long
+      description: Total size of the skill's files in bytes.
+    - name: total_files
+      type: long
+      description: Number of files in the skill.
+    - name: user_id
+      type: keyword
+      description: Zscaler user ID.
+    - name: vendor_config
+      type: group
+      fields:
+      - name: enabled
+        type: boolean
+        description: Whether the model sweep is enabled.
+      - name: min_size_mb
+        type: double
+        description: Smallest file size the sweep considers, in megabytes.
+      description: Sweep settings in force on the endpoint.
+    - name: verdict
+      type: keyword
+      description: Policy verdict for the event, for example `allow` or `block`.
+    - name: verdict_agent_message
+      type: match_only_text
+      description: Message shown to the agent when the action is blocked.
+    - name: verdict_policy_id
+      type: keyword
+      description: ID of the policy behind the verdict.
+    - name: verdict_reason
+      type: keyword
+      description: Reason for the verdict.
+    - name: verdict_rule_id
+      type: keyword
+      description: ID of the rule behind the verdict.
+    - name: with_scripts_count
+      type: long
+      description: Number of skills in the same distribution that contain scripts.
+    description: Hook payload.
+  - name: delivery_class
+    type: keyword
+    description: How the event was delivered, for example `realtime`.
+  - name: envelope_id
+    type: keyword
+    description: Unique ID of the event envelope.
+  - name: event_epoch_ms
+    type: date
+    date_format: epoch_millis
+    description: Time of the event in milliseconds since the epoch.
+  - name: event_type
+    type: keyword
+    description: Agent hook that produced the event, for example `PreToolUse`.
+  - name: host_id
+    type: keyword
+    description: Device ID from the envelope of an inventory record.
+  - name: ingested_at
+    type: date
+    description: Time the Zscaler service received the event.
+  - name: iocs
+    type: group
+    fields:
+    - name: contacted
+      type: boolean
+      description: Whether the agent contacted the observable, as opposed to only mentioning it.
+    - name: field
+      type: keyword
+      description: Field of the event the observable was found in.
+    - name: kind
+      type: keyword
+      description: Kind of observable, for example `domain` or `ip`.
+    - name: registrable
+      type: keyword
+      description: Registrable domain of the observable.
+    - name: scope
+      type: keyword
+      description: Whether the observable is `public` or internal.
+    - name: url
+      type: keyword
+      description: Full URL the observable was taken from.
+    - name: value
+      type: keyword
+      description: The observable itself.
+    description: Observables the sensor extracted from the prompt or tool input.
+  - name: offloaded
+    type: group
+    fields:
+    - name: bytes
+      type: long
+      description: Size of the full value in bytes.
+    - name: class
+      type: keyword
+      description: Storage class of the offloaded value.
+    - name: encoding
+      type: keyword
+      description: Encoding of the stored value, for example `gzip`.
+    - name: field
+      type: keyword
+      description: Name of the field under `data` whose value was offloaded.
+    - name: ref
+      type: keyword
+      description: Reference to the full value, for example a `sha256:` digest.
+    description: Values the sensor sent as a reference because they were large. The field itself keeps the preview. Built by the ingest pipeline.
+  - name: pattern_catalog_version
+    type: keyword
+    description: Version of the detection pattern catalog on the sensor.
+  - name: raw
+    type: group
+    fields:
+    - name: size
+      type: long
+      description: Size of the record as sent, in bytes.
+  - name: schema_version
+    type: keyword
+    description: Version of the event schema.
+  - name: severity
+    type: keyword
+    description: Severity assigned by the sensor.
+  - name: source
+    type: keyword
+    description: AI agent the hook is attached to, for example `claude`.
+  - name: state_hash
+    type: keyword
+    description: Hash of the inventory item's state. It stays the same from sweep to sweep while the item is unchanged.
+  - name: subcategory
+    type: keyword
+    description: Kind of inventory record, for example `sweep_models` or `skills`.
+  - name: tenant
+    type: keyword
+    description: Zscaler tenant name.
+  - name: timestamp
+    type: date
+    description: Time of the event as reported by the sensor.
+  - name: user_id
+    type: keyword
+    description: User ID from the envelope of an inventory record.
