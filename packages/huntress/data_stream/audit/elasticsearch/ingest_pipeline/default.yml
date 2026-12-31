@@ -1,0 +1,277 @@
+---
+description: Pipeline for processing Huntress Audit events.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: huntress.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_f43ce685
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_f43ce685_efb94db8
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: huntress
+      ds: audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: huntress.audit.updated_at
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.huntress?.audit?.updated_at != null
+    tag: date_huntress_audit_updated_at_3ddeb0a5
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_huntress_audit_updated_at_3ddeb0a5_de3934f7
+- set:
+    field: event.kind
+    value: alert
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: intrusion_detection
+    allow_duplicates: false
+    tag: append_event_category_13c7f22b
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    tag: append_event_type_3d0907c7
+- set:
+    field: event.id
+    copy_from: huntress.audit.id
+    ignore_empty_value: true
+    if: ctx.huntress?.audit?.id != null
+    tag: set_event_id_1cda410f
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: message
+    copy_from: huntress.audit.subject
+    ignore_empty_value: true
+    if: ctx.huntress?.audit?.subject != null
+    tag: set_message_71637022
+- set:
+    field: event.reason
+    copy_from: huntress.audit.summary
+    ignore_empty_value: true
+    if: ctx.huntress?.audit?.summary != null
+    tag: set_event_reason_802cb9cd
+- convert:
+    field: event.reason
+    type: string
+    ignore_missing: true
+    tag: convert_event_reason_22cbdd3c
+    on_failure:
+    - remove:
+        field: event.reason
+        ignore_missing: true
+        tag: remove_bad_event_reason_4d7bcca4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reason_22cbdd3c_bf4150f1
+- set:
+    field: host.os.platform
+    copy_from: huntress.audit.platform
+    ignore_empty_value: true
+    if: ctx.huntress?.audit?.platform != null
+    tag: set_host_os_platform_a8652277
+- convert:
+    field: host.os.platform
+    type: string
+    ignore_missing: true
+    tag: convert_host_os_platform_a383c3a9
+    on_failure:
+    - remove:
+        field: host.os.platform
+        ignore_missing: true
+        tag: remove_bad_host_os_platform_bb8c296d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_host_os_platform_a383c3a9_d6119f63
+- set:
+    field: organization.id
+    copy_from: huntress.audit.organization_id
+    ignore_empty_value: true
+    if: ctx.huntress?.audit?.organization_id != null
+    tag: set_organization_id_c9dadf06
+- convert:
+    field: organization.id
+    type: string
+    ignore_missing: true
+    tag: convert_organization_id_d72b90d9
+    on_failure:
+    - remove:
+        field: organization.id
+        ignore_missing: true
+        tag: remove_bad_organization_id_6c85ffd5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_organization_id_d72b90d9_bca9becd
+- set:
+    field: event.severity
+    value: 21
+    if: ctx.huntress?.audit?.severity == 'low'
+    tag: set_event_severity_74f0b102
+- set:
+    field: event.severity
+    value: 73
+    if: ctx.huntress?.audit?.severity == 'high'
+    tag: set_event_severity_0b0e2386
+- set:
+    field: event.severity
+    value: 99
+    if: ctx.huntress?.audit?.severity == 'critical'
+    tag: set_event_severity_824ab94a
+- append:
+    field: event.type
+    value: deletion
+    if: ctx.event?.action != null && (ctx.event?.action.contains('delet') || ctx.event?.action.contains('Delet') || ctx.event?.action.contains('remov') || ctx.event?.action.contains('Remov') || ctx.event?.action.contains('revok') || ctx.event?.action.contains('Revok'))
+    tag: append_event_type_336156a1
+- append:
+    field: event.type
+    value: creation
+    if: ctx.event?.action != null && (ctx.event?.action.contains('creat') || ctx.event?.action.contains('Creat') || ctx.event?.action.contains('add') || ctx.event?.action.contains('Add') || ctx.event?.action.contains('invit') || ctx.event?.action.contains('Invit') || ctx.event?.action.contains('push') || ctx.event?.action.contains('Push'))
+    tag: append_event_type_69b12679
+- append:
+    field: event.type
+    value: change
+    if: ctx.event?.type == null
+    tag: append_event_type_ded287f7
+- fingerprint:
+    fields:
+    - event.original
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_event_original_a58e95b8
+- append:
+    field: related.hosts
+    value: '{{{host.name}}}'
+    allow_duplicates: false
+    if: ctx.host?.name != null
+    tag: append_related_hosts_dc6e77d3
+- remove:
+    field:
+    - huntress.audit.id
+    - huntress.audit.organization_id
+    - huntress.audit.platform
+    - huntress.audit.subject
+    - huntress.audit.summary
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_audit
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_audit
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125
