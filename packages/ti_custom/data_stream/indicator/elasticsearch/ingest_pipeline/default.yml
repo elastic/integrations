@@ -150,8 +150,9 @@ processors:
       ignore_missing: true
 
   ## IOC expiration
-  # Revoked wins over valid_until. A revoked STIX object is no longer valid,
-  # so a future valid_until must not keep it in the latest index.
+  # Revoked wins over valid_until only when threat.indicator.modified_at is
+  # present. Without it, expiration falls through to valid_until, then the
+  # configured duration.
   - set:
       field: stix.ioc_expiration_date
       copy_from: threat.indicator.modified_at

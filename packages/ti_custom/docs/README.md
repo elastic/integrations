@@ -95,9 +95,10 @@ Some TAXII 2.1 servers issue an API key and secret instead of a username and pas
 ### Expiration of Indicators of Compromise (IOCs)
 
 The Custom Threat Intelligence integration supports IOC expiration. The ingested IOCs expire after certain duration. Based on the [STIX 2.1 reference](https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html), expiration is chosen in this order:
-- When `revoked` is true, the indicator expires at `modified` (`threat.indicator.modified_at`). This applies when `valid_until` is also set, so a future `valid_until` cannot keep a revoked indicator active.
-- `valid_until` applies when the indicator is not revoked. It is the time at which this Indicator should no longer be considered valid.
-- `IOC Expiration Duration` applies when neither `revoked` nor `valid_until` sets an expiration. For more details, see [Handling Orphaned IOCs](#handling-orphaned-iocs).
+- When `revoked` is true and `threat.indicator.modified_at` is present (taken from `modified`), the indicator expires at that time. This applies when `valid_until` is also set, so a future `valid_until` cannot keep that revoked indicator active.
+- When `revoked` is true and `threat.indicator.modified_at` is missing, expiration falls back to `valid_until` when it is set, and otherwise to `IOC Expiration Duration`.
+- When the indicator is not revoked, `valid_until` is the time at which this Indicator should no longer be considered valid.
+- `IOC Expiration Duration` applies when `valid_until` is missing and revocation did not set an expiration. For more details, see [Handling Orphaned IOCs](#handling-orphaned-iocs).
 
 The field `stix.ioc_expiration_reason` indicates which of these methods set the expiration.
 
@@ -268,7 +269,7 @@ An example event for `indicator` looks as following:
 | stix.external_references | The external_references property specifies a list of external references which refers to non-STIX information. This property is used to provide one or more URLs, descriptions, or IDs to records in other systems. | flattened |
 | stix.id | The ID of the indicator. | keyword |
 | stix.indicator_types |  | keyword |
-| stix.ioc_expiration_date | The expiration date of the indicator. When the indicator is revoked this is threat.indicator.modified_at, including when valid_until is set. Otherwise it comes from valid_until, or from ioc_expiration_duration when valid_until is missing. | date |
+| stix.ioc_expiration_date | The expiration date of the indicator. When the indicator is revoked and threat.indicator.modified_at is present, this is that time, including when valid_until is set. When modified_at is missing, it comes from valid_until, or from ioc_expiration_duration when valid_until is missing. | date |
 | stix.ioc_expiration_duration | The configured expiration duration for the indicator. | keyword |
 | stix.ioc_expiration_reason | Reason why the indicator is expired. Defined by the integration in the ingest pipeline. | keyword |
 | stix.kill_chain_phases | Describes the various phases of the kill chain that the attacker undertakes. | flattened |
