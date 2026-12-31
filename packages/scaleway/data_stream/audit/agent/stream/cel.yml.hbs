@@ -1,0 +1,94 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  secret_key: {{escape_string secret_key}}
+  organization_id: {{escape_string organization_id}}
+  region: {{escape_string region}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - secret_key
+program: |-
+  state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
+    ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
+      request(
+        "GET",
+        state.url.trim_right("/") + "/audit-trail/v1alpha1/regions/" + state.region + "/events" + "?" + {
+          "organization_id": [state.organization_id],
+          "recorded_after": [since],
+          "recorded_before": [until],
+          "order_by": ["recorded_at_asc"],
+          "page_size": [string(int(state.page_size))],
+          ?"page_token": (state.?next_page.orValue(null) != null) ? optional.of([string(state.next_page)]) : optional.none(),
+        }.format_query()
+      ).with({"Header": {"Accept": ["application/json"], "X-Auth-Token": [state.secret_key]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+        resp.Body.decode_json().as(body,
+          body.?events.orValue([]).as(data,
+            ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
+              ((size(data) > 0) ? data.map(e, timestamp(e.recorded_at)).max().as(m, (prev == "" ||
+              m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
+                (size(body.?events.orValue([])) > 0 && has(body.next_page_token) &&
+                body.next_page_token != null && body.next_page_token != "").as(more,
+                  state.with(
+                    {
+                      "events": data.map(e, {"message": e.encode_json()}),
+                      "want_more": more,
+                      "next_page": more ? dyn(body.next_page_token) : null,
+                      "until": more ? until : null,
+                      "pending_since": more ? newest : null,
+                      "cursor": more ? state.?cursor.orValue({"since": since}) : ((newest == "") ? state.?cursor.orValue({"since": since}) : {"since": newest}),
+                    }
+                  )
+                )
+              )
+            )
+          )
+        )
+      :
+        state.with(
+          {
+            "events": {
+              "error": {
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": "GET /audit-trail/v1alpha1/regions/{region}/events: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+              },
+            },
+            "want_more": false,
+            "next_page": null,
+            "until": null,
+            "pending_since": null,
+          }
+        )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
