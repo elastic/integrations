@@ -574,12 +574,12 @@ Collect logs for events happening in GitLab like user creation or project deleti
 | host.os.platform | Operating system platform (such centos, ubuntu, windows). | keyword |
 | host.os.version | Operating system version as a raw string. | keyword |
 | host.type | Type of host. For Cloud providers this can be the machine type like `t2.medium`. If vm, this could be the container, for example, or other information meaningful in your environment. | keyword |
-| input.type | Input type | keyword |
+| input.type | Type of Filebeat input. | keyword |
 | log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
 | log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
 | log.file.inode | Inode number of the log file. | keyword |
 | log.flags | Flags for the log file. | keyword |
-| log.offset | Log offset | long |
+| log.offset | Offset of the entry in the log file. | long |
 
 
 An example event for `application` looks as following:
@@ -784,12 +784,12 @@ Collect logs for changes to group or project settings and memberships. Check out
 | host.os.platform | Operating system platform (such centos, ubuntu, windows). | keyword |
 | host.os.version | Operating system version as a raw string. | keyword |
 | host.type | Type of host. For Cloud providers this can be the machine type like `t2.medium`. If vm, this could be the container, for example, or other information meaningful in your environment. | keyword |
-| input.type | Input type | keyword |
+| input.type | Type of Filebeat input. | keyword |
 | log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
 | log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
 | log.file.inode | Inode number of the log file. | keyword |
 | log.flags | Flags for the log file. | keyword |
-| log.offset | Log offset | long |
+| log.offset | Offset of the entry in the log file. | long |
 
 
 An example event for `audit` looks as following:
@@ -1037,12 +1037,12 @@ Collect logs for abusive protect paths requests or requests over the Rate Limit.
 | host.os.platform | Operating system platform (such centos, ubuntu, windows). | keyword |
 | host.os.version | Operating system version as a raw string. | keyword |
 | host.type | Type of host. For Cloud providers this can be the machine type like `t2.medium`. If vm, this could be the container, for example, or other information meaningful in your environment. | keyword |
-| input.type | Input type | keyword |
+| input.type | Type of Filebeat input. | keyword |
 | log.file.device_id | ID of the device containing the filesystem where the file resides. | keyword |
 | log.file.fingerprint | The sha256 fingerprint identity of the file when fingerprinting is enabled. | keyword |
 | log.file.inode | Inode number of the log file. | keyword |
 | log.flags | Flags for the log file. | keyword |
-| log.offset | Log offset | long |
+| log.offset | Offset of the entry in the log file. | long |
 
 
 An example event for `auth` looks as following:

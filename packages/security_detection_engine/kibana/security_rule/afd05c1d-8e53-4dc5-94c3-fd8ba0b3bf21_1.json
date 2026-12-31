@@ -1,0 +1,238 @@
+{
+    "attributes": {
+        "alert_suppression": {
+            "duration": {
+                "unit": "h",
+                "value": 1
+            },
+            "group_by": [
+                "agent.id",
+                "network.community_id",
+                "Esql.relay_start"
+            ],
+            "missing_fields_strategy": "doNotSuppress"
+        },
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies an IPv4 TCP connection initially observed between two Ethernet addresses and then observed on two legs through a third MAC address. This path change can follow ARP cache poisoning of a host and its gateway. The alert identifies the potential relay so an analyst can verify how traffic was redirected.",
+        "false_positives": [
+            "Insertion of an authorized inline appliance or a route change during an active connection can produce the same path."
+        ],
+        "from": "now-9m",
+        "interval": "5m",
+        "language": "esql",
+        "license": "Elastic License v2",
+        "name": "Potential On-Path Relay in a TCP Flow",
+        "note": "## Triage and analysis\n\n### Investigating Potential On-Path Relay in a TCP Flow\n\nThis rule detects a TCP connection whose Ethernet path changes from a direct MAC pair to two legs through a third MAC\naddress. This can indicate that ARP cache poisoning redirected an existing connection through an on-path relay.\n\nThe rule requires the sensor to observe the direct path before both relay legs. It does not detect connections opened\nafter poisoning is already in place, or interception that terminates and proxies the connection under a different\nCommunity ID instead of forwarding it.\n\n### Possible investigation steps\n\n- Look up `Esql.relay_mac` in the switch forwarding table for the capture segment. Identify the asset and switch port.\n  Compare this device with the original Ethernet peers and the expected next hop for each IP.\n- Pivot on `network.community_id` and `agent.id` around `Esql.relay_start`. Compare the MAC pairs in the flow\n  records. The original path must be at least five seconds old, and the two new legs must begin within two seconds of\n  each other while that path is active or within thirty seconds of its last packet.\n- Examine ARP captures, neighbor tables, or switch inspection logs for a new IP-to-MAC binding involving the relay.\n\n### False positive analysis\n\n- Check for a routing change, an authorized inline appliance, or a sensor receiving mirrored traffic from multiple\n  segments. Verify the path change and relay MAC with the network owner before creating an exception.\n\n### Response and remediation\n\n- If interception is confirmed, preserve the flow and ARP evidence, contain the relay at its switch port, restore the\n  correct bindings, and review credentials or sessions exposed on the affected path.\n",
+        "query": "FROM logs-network_traffic.flow-*\n| WHERE network.type == \"ipv4\" AND network.transport == \"tcp\"\n    AND agent.id IS NOT NULL AND network.community_id IS NOT NULL AND event.start IS NOT NULL AND event.end IS NOT NULL\n    AND source.ip != destination.ip AND source.mac != destination.mac\n// Orient each Ethernet leg by IP so reverse-direction reports describe the same path.\n| EVAL Esql.peer_a = LEAST(source.ip, destination.ip), Esql.peer_b = GREATEST(source.ip, destination.ip),\n       Esql.vlan = MV_CONCAT(TO_STRING(network_traffic.flow.vlan), \"/\")\n| EVAL mac_a = CASE(source.ip == Esql.peer_a, source.mac, destination.mac),\n       mac_b = CASE(source.ip == Esql.peer_a, destination.mac, source.mac),\n       Esql.leg_start = event.start\n| EVAL Esql.leg_key = CONCAT(mac_a, \"|\", mac_b)\n// Collapse periodic reports for each flow instance without merging a restored direct path into the earlier instance.\n| STATS Esql.leg_end = MAX(event.end)\n  BY agent.id, Esql.vlan, network.community_id, Esql.peer_a, Esql.peer_b, mac_a, mac_b,\n     Esql.leg_key, Esql.leg_start\n// Attach the three-leg topology to every retained instance so each direct instance can be evaluated independently.\n| INLINE STATS Esql.legs = COUNT_DISTINCT(Esql.leg_key), macs_a = VALUES(mac_a), macs_b = VALUES(mac_b)\n  BY agent.id, Esql.vlan, network.community_id, Esql.peer_a, Esql.peer_b\n| WHERE Esql.legs == 3 AND MV_COUNT(macs_a) == 2 AND MV_COUNT(macs_b) == 2\n| EVAL relay_macs = MV_INTERSECTION(macs_a, macs_b)\n| WHERE MV_COUNT(relay_macs) == 1\n| EVAL Esql.relay_mac = MV_FIRST(relay_macs)\n| EVAL is_direct = mac_a != Esql.relay_mac AND mac_b != Esql.relay_mac\n// Preserve the start and side of every relay-leg instance for candidate pairing.\n| EVAL relay_candidate = CASE(\n    NOT is_direct,\n    CONCAT(TO_STRING(Esql.leg_start), \"|\", CASE(mac_a == Esql.relay_mac, \"a\", \"b\")),\n    null\n  )\n| INLINE STATS relay_candidates = VALUES(relay_candidate) WHERE relay_candidate IS NOT NULL\n  BY agent.id, Esql.vlan, network.community_id, Esql.peer_a, Esql.peer_b\n| WHERE is_direct AND MV_COUNT(relay_candidates) >= 2\n| EVAL candidate_1 = relay_candidates, candidate_2 = relay_candidates,\n       Esql.original_mac_a = mac_a, Esql.original_mac_b = mac_b,\n       Esql.direct_start = Esql.leg_start, Esql.direct_end = Esql.leg_end\n| MV_EXPAND candidate_1\n| MV_EXPAND candidate_2\n| EVAL relay_start_1 = TO_DATETIME(MV_FIRST(SPLIT(candidate_1, \"|\"))),\n       relay_start_2 = TO_DATETIME(MV_FIRST(SPLIT(candidate_2, \"|\"))),\n       relay_side_1 = MV_LAST(SPLIT(candidate_1, \"|\")),\n       relay_side_2 = MV_LAST(SPLIT(candidate_2, \"|\"))\n| WHERE relay_side_1 != relay_side_2\n| EVAL Esql.relay_start = LEAST(relay_start_1, relay_start_2),\n       last_leg_start = GREATEST(relay_start_1, relay_start_2)\n| WHERE Esql.relay_mac != Esql.original_mac_a AND Esql.relay_mac != Esql.original_mac_b\n    AND Esql.relay_start >= Esql.direct_start + 5 seconds\n    AND Esql.relay_start <= Esql.direct_end + 30 seconds AND last_leg_start <= Esql.relay_start + 2 seconds\n| SORT Esql.relay_start DESC, Esql.direct_start DESC\n| LIMIT 1 BY agent.id, Esql.vlan, network.community_id, Esql.peer_a, Esql.peer_b\n| KEEP agent.id, Esql.vlan, network.community_id, Esql.peer_a, Esql.peer_b, Esql.original_mac_a,\n       Esql.original_mac_b, Esql.relay_mac, Esql.direct_start, Esql.direct_end, Esql.relay_start\n",
+        "references": [
+            "https://csirt.divd.nl/downloads/DIVD-2026-00014/DIVD-2026-00014-forensics-report.pdf",
+            "https://www.elastic.co/docs/reference/integrations/network_traffic",
+            "https://www.elastic.co/docs/reference/beats/packetbeat/configuration-flows"
+        ],
+        "related_integrations": [
+            {
+                "package": "network_traffic",
+                "version": ">=1.33.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "agent.id",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "candidate_1",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "candidate_2",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "destination.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "destination.mac",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.end",
+                "type": "date"
+            },
+            {
+                "ecs": true,
+                "name": "event.start",
+                "type": "date"
+            },
+            {
+                "ecs": false,
+                "name": "is_direct",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "last_leg_start",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "mac_a",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "mac_b",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "macs_a",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "macs_b",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "network.community_id",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "network.transport",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "network.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": false,
+                "name": "network_traffic.flow.vlan",
+                "type": "integer"
+            },
+            {
+                "ecs": false,
+                "name": "relay_candidate",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "relay_candidates",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "relay_macs",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "relay_side_1",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "relay_side_2",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "relay_start_1",
+                "type": "unknown"
+            },
+            {
+                "ecs": false,
+                "name": "relay_start_2",
+                "type": "unknown"
+            },
+            {
+                "ecs": true,
+                "name": "source.ip",
+                "type": "ip"
+            },
+            {
+                "ecs": true,
+                "name": "source.mac",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "afd05c1d-8e53-4dc5-94c3-fd8ba0b3bf21",
+        "setup": "## Setup\n\n- In Elastic Network Packet Capture, enable **Flows** and set **Interface** to the Ethernet NIC receiving the traffic.\n  Use a TAP or switch mirror carrying both directions of the monitored segment. Enable promiscuous mode on the\n  receiving NIC for mirrored unicast traffic. Linux cooked captures (commonly from `any`) and loopback captures\n  can omit the Ethernet addresses. Packetbeat populates both MAC fields from the Ethernet header automatically.\n- The default **Period** (`10s`) and **Flow timeout** (`30s`) are suitable. Periodic reports let the rule evaluate\n  active connections. Keep **Map root Packetbeat fields to ECS** enabled so tagged flows carry\n  `network_traffic.flow.vlan`. On a tagged trunk, preserve the tags and enable **Configure BPF to account for VLAN\n  tags** when using Packetbeat's generated capture filter. Use one capture segment per agent for untagged traffic.\n- Within the nine-minute lookback, the same agent must report the original MAC pair and both new pairs for the same\n  Community ID and VLAN. The relay timing uses packet-derived `event.start` and `event.end`, so the reporting\n  period can exceed two seconds.\n\nUse this KQL filter in Discover to verify that the capture produces eligible flow records.\n\n```kql\ndata_stream.dataset:\"network_traffic.flow\" and network.type:ipv4 and network.transport:tcp and\nsource.mac:* and destination.mac:* and network.community_id:* and event.start:* and event.end:*\n```\n",
+        "severity": "medium",
+        "tags": [
+            "Domain: Network",
+            "Tactic: Credential Access",
+            "Tactic: Collection",
+            "Use Case: Threat Detection",
+            "Use Case: Network Security Monitoring",
+            "Data Source: Network Packet Capture",
+            "Resources: Investigation Guide",
+            "Rule Type: ES|QL"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0006",
+                    "name": "Credential Access",
+                    "reference": "https://attack.mitre.org/tactics/TA0006/"
+                },
+                "technique": [
+                    {
+                        "id": "T1557",
+                        "name": "Adversary-in-the-Middle",
+                        "reference": "https://attack.mitre.org/techniques/T1557/",
+                        "subtechnique": [
+                            {
+                                "id": "T1557.002",
+                                "name": "ARP Cache Poisoning",
+                                "reference": "https://attack.mitre.org/techniques/T1557/002/"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0009",
+                    "name": "Collection",
+                    "reference": "https://attack.mitre.org/tactics/TA0009/"
+                },
+                "technique": [
+                    {
+                        "id": "T1557",
+                        "name": "Adversary-in-the-Middle",
+                        "reference": "https://attack.mitre.org/techniques/T1557/",
+                        "subtechnique": [
+                            {
+                                "id": "T1557.002",
+                                "name": "ARP Cache Poisoning",
+                                "reference": "https://attack.mitre.org/techniques/T1557/002/"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "esql",
+        "version": 1
+    },
+    "id": "afd05c1d-8e53-4dc5-94c3-fd8ba0b3bf21_1",
+    "type": "security-rule"
+}

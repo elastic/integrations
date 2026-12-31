@@ -4,6 +4,10 @@
 - name: gen_ai.usage.cache_read.input_tokens
   type: long
   description: Number of input tokens read from the prompt cache.
+- name: gen_ai.usage.input_tokens
+  external: ecs
+- name: gen_ai.usage.output_tokens
+  external: ecs
 - name: lite_llm
   type: group
   fields:
@@ -22,6 +26,9 @@
         - name: completion_start_time
           type: date
           description: Timestamp when completion generation or the first streamed token began.
+        - name: litellm_call_id
+          type: keyword
+          description: LiteLLM call ID of the request.
         - name: messages
           type: keyword
           description: Serialized request messages sent to the model; LiteLLM may also emit list or object forms.
@@ -55,6 +62,9 @@
                     - name: video_tokens
                       type: long
                       description: Number of video tokens in the completion.
+                - name: cost
+                  type: double
+                  description: Cost of the request in USD.
                 - name: prompt_tokens_details
                   type: group
                   fields:
@@ -76,12 +86,18 @@
             - name: applied_guardrails
               type: keyword
               description: Names of guardrails applied to the request.
+            - name: attempted_fallbacks
+              type: long
+              description: Number of fallbacks attempted (0 when the requested model group served the request).
             - name: attempted_retries
               type: long
               description: Number of retries attempted for the request.
             - name: batch_models
               type: keyword
               description: Models used for batch cost calculation.
+            - name: billed_retry_attempt
+              type: boolean
+              description: Whether the request was a billed retry attempt.
             - name: cold_storage_object_key
               type: keyword
               description: S3 or GCS object key used to retrieve archived request data.
@@ -121,6 +137,18 @@
             - name: error_information
               type: group
               fields:
+                - name: error_budget_entity_id
+                  type: keyword
+                  description: ID of the entity whose budget was exceeded, such as the hashed key.
+                - name: error_budget_entity_type
+                  type: keyword
+                  description: Type of the entity whose budget was exceeded, such as key, user or team.
+                - name: error_budget_limit
+                  type: double
+                  description: Budget limit that was exceeded, in USD.
+                - name: error_budget_spend
+                  type: double
+                  description: Spend of the entity when the budget was exceeded, in USD.
                 - name: error_message
                   type: text
                   description: Human-readable message for the failed request.
@@ -133,30 +161,107 @@
                 - name: llm_provider
                   type: keyword
                   description: LLM provider associated with the error.
+                - name: normalized_error
+                  type: keyword
+                  description: Error category normalized by LiteLLM, such as 429_BUDGET_EXCEEDED, 403_MODEL_ACCESS_DENIED or 400_CONTENT_POLICY_VIOLATION.
             - name: eval_information
               type: flattened
               description: 'Inferred: Evaluation metadata associated with the request.'
             - name: guardrail_information
               type: group
               fields:
+                - name: alert_recipients
+                  type: keyword
+                  description: Email addresses notified by the guardrail.
+                - name: classification
+                  type: flattened
+                  ignore_above: 1024
+                  description: Guardrail classification result. LiteLLM sends a string or an object; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key.
+                - name: confidence_score
+                  type: double
+                  description: Confidence score from 0.0 to 1.0 reported by LLM-judge guardrails.
+                - name: detection_method
+                  type: keyword
+                  description: How the guardrail performed detection, such as regex, keyword, llm-judge, or presidio.
+                - name: duration
+                  type: double
+                  description: Guardrail execution duration in seconds.
+                - name: end_time
+                  type: double
+                  description: Time the guardrail finished, in Unix epoch seconds.
+                - name: guardrail_action
+                  type: keyword
+                  description: Top-level action string reported by the guardrail provider, such as GUARDRAIL_INTERVENED or NONE.
+                - name: guardrail_cost
+                  type: double
+                  description: Cost of the guardrail invocation in US dollars.
+                - name: guardrail_cost_by_unit
+                  type: object
+                  object_type: double
+                  description: Guardrail cost in US dollars split by provider usage counter.
+                - name: guardrail_cost_in_spend
+                  type: boolean
+                  description: Whether the guardrail cost is included in the request spend.
+                - name: guardrail_id
+                  type: keyword
+                  description: Identifier of the guardrail configuration.
                 - name: guardrail_mode
                   type: keyword
-                  description: Guardrail execution hook or mode; the observed value is a scalar, while LiteLLM also permits list or object forms.
+                  description: Guardrail execution hook, such as pre_call or post_call, or a list of hooks.
+                - name: guardrail_mode_config
+                  type: flattened
+                  ignore_above: 1024
+                  description: Tag-based guardrail mode configuration (`tags` and `default`), stored here when LiteLLM logs the guardrail mode as an object.
+                - name: guardrail_request
+                  type: flattened
+                  ignore_above: 1024
+                  description: Payload sent to the guardrail. LiteLLM sends a string or an object; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key.
+                - name: guardrail_provider
+                  type: keyword
+                  description: Guardrail provider, such as bedrock, presidio, or headroom.
                 - name: guardrail_response
-                  type: group
-                  fields:
-                    - name: detected_entities
-                      type: keyword
-                      description: 'Inferred: Entity categories detected by the PII guardrail.'
-                    - name: flagged
-                      type: boolean
-                      description: 'Inferred: Whether the guardrail response flagged the request content.'
+                  type: flattened
+                  ignore_above: 1024
+                  description: Response returned by the guardrail provider; its structure depends on the provider. LiteLLM sends an object, a list of objects, or a string; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key.
                 - name: guardrail_status
                   type: keyword
                   description: Guardrail execution status; current LiteLLM definitions use success, guardrail_intervened, guardrail_failed_to_respond, or not_run, while this sample also contains blocked.
+                - name: guardrail_usage
+                  type: object
+                  object_type: long
+                  description: Billable usage counters reported by the guardrail provider, keyed by counter name.
+                - name: masked_entity_count
+                  type: object
+                  object_type: long
+                  description: Number of masked entities, keyed by entity type.
+                - name: match_details
+                  type: flattened
+                  ignore_above: 1024
+                  description: Details of the content the guardrail matched. LiteLLM sends a string or a list of objects; a string, such as the `REDACTED_BY_LITELM` redaction marker, is stored under the `value` key.
+                - name: patterns_checked
+                  type: long
+                  description: Number of patterns the guardrail evaluated.
+                - name: policy_template
+                  type: keyword
+                  description: Name of the policy template the guardrail belongs to.
+                - name: risk_score
+                  type: double
+                  description: Risk score from 0 to 10 computed by the guardrail provider; higher is riskier.
+                - name: start_time
+                  type: double
+                  description: Time the guardrail started, in Unix epoch seconds.
+                - name: violation_categories
+                  type: keyword
+                  description: Names of the policy items that intervened on the request, such as topic names, content filter types, or PII entity types.
+            - name: litellm_call_id
+              type: keyword
+              description: LiteLLM call ID of the request.
             - name: litellm_overhead_time_ms
               type: double
               description: LiteLLM processing overhead in milliseconds.
+            - name: litellm_roi_estimator
+              type: boolean
+              description: Whether the request came from the LiteLLM ROI estimator.
             - name: max_retries
               type: long
               description: Maximum number of retries configured for the request.
@@ -457,12 +562,15 @@
                     - name: uses_embed_content
                       type: boolean
                       description: 'Whether the model uses embed-content style requests.'
+            - name: original_model_group
+              type: keyword
+              description: Model group originally requested, before fallbacks.
             - name: proxy_server_request
               type: keyword
               description: 'Inferred: Serialized proxy request information retained with the spend log.'
             - name: requester_ip_address
               type: ip
-              description: Requester IP address copied into LiteLLM metadata.
+              description: Requester IP address copied into LiteLLM metadata. Every address of the X-Forwarded-For chain when the request passed through more than one proxy.
             - name: spend_logs_metadata
               type: flattened
               description: Custom key-value metadata supplied for spend logging.
@@ -499,6 +607,9 @@
                     - name: video_tokens
                       type: long
                       description: Number of video tokens in the completion.
+                - name: cost
+                  type: double
+                  description: Cost of the request in USD.
                 - name: prompt_tokens
                   type: long
                   description: Number of prompt tokens used by the call, as reported by the LLM provider.
@@ -523,6 +634,9 @@
                 - name: total_tokens
                   type: long
                   description: Total number of tokens used by the call, as reported by the LLM provider.
+            - name: used_client_oauth_token
+              type: boolean
+              description: Whether the request used the client OAuth token.
             - name: user_api_key
               type: keyword
               description: API-key identifier retained in spend metadata.
@@ -541,6 +655,9 @@
             - name: user_api_key_team_id
               type: keyword
               description: Team identifier associated with the API key.
+            - name: user_api_key_user_email
+              type: keyword
+              description: Email address of the user that owns the API key.
             - name: vector_store_request_metadata
               type: flattened
               description: 'Inferred: Vector-store request metadata associated with the LLM call (vector store ID, provider, query, response, timing); not yet observed populated in sample data.'

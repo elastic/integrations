@@ -1,0 +1,45 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: panw_cortex_xdr
+      name: test-gcs-poll-false-panw_cortex_xdr
+      streams:
+        - auth.credentials_json.account_key: ${SECRET_0}
+          buckets:
+            - name: testbucket
+          data_stream:
+            dataset: panw_cortex_xdr.event
+          file_selectors: null
+          max_workers: 3
+          poll: false
+          poll_interval: 15s
+          project_id: gcs-project
+          publisher_pipeline.disable_host: true
+          retry:
+            backoff_multiplier: 2
+            initial_backoff_duration: 1s
+            max_attempts: 3
+            max_backoff_duration: 30s
+          tags:
+            - forwarded
+            - panw_cortex_xdr-event
+      type: gcs
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-panw_cortex_xdr.event-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}

@@ -285,12 +285,15 @@ processors:
       field: destination.domain
       copy_from: tls.client.server_name
       if: ctx?.tls?.client?.server_name != null
-  - dissect:
-      tag: dissect_json_event_tls_version_52c351e4
+  - grok:
+      tag: grok_json_event_tls_version_52c351e4
       field: json.event.tls.version
-      pattern: "%{tls.version_protocol} %{tls.version}"
       ignore_missing: true
+      ignore_failure: true
       if: ctx?.json?.event?.tls?.version != "UNDETERMINED"
+      patterns:
+        - "^%{DATA:tls.version_protocol} %{GREEDYDATA:tls.version}$"
+        - "^%{DATA:tls.version_protocol}v%{GREEDYDATA:tls.version}$"
   - lowercase:
       tag: lowercase_tls_version_protocol_b840a1f9
       field: tls.version_protocol

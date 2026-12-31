@@ -23,6 +23,13 @@ state:
   {{/each}}
   api_key: {{api_key}}
   initial_interval: {{initial_interval}}
+  # AuditFeedAccountRecords exposes only `id` and `records` (see the Cato schema,
+  # AuditFeedAccountRecords vs EventsFeedAccountRecords). Do not add `errorString`
+  # to the accounts selection below: it only exists on EventsFeedAccountRecords, so
+  # selecting it fails the whole auditFeed query and the null-auditFeed branch would
+  # then report an error on every poll. When auditFeed is null, GraphQL errors are
+  # surfaced through the events.error branch; a non-null auditFeed with partial
+  # GraphQL errors is treated as success and still advances the cursor.
   query: >-
     query AuditFeed($timeFrame: TimeFrame! $accountIDs: [ID!] $marker: String) {
       auditFeed(timeFrame: $timeFrame accountIDs: $accountIDs marker: $marker) {
@@ -74,10 +81,10 @@ program: |
           }
         ).do_request().as(resp, (resp.StatusCode == 200) ?
           resp.Body.decode_json().as(body,
-            // StatusCode 200 with null auditFeed indicates rate limit or invalid API key
+            // HTTP 429 is retried by the client's default resource.retry before CEL sees a failed status. HTTP 200 with a null auditFeed (not retried by the client) returns an error object so the input retries at the next interval without advancing the cursor.
             (body.?data.auditFeed.orValue(null) != null) ?
-              {
-                "events": (body.data.auditFeed.?accounts.orValue(null) != null) ?
+              (
+                (body.data.auditFeed.?accounts.orValue(null) != null) ?
                   body.data.auditFeed.accounts.map(account, account.?records.orValue(null) != null,
                     account.records.map(record,
                       {
@@ -86,29 +93,38 @@ program: |
                     )
                   ).flatten()
                 :
-                  [],
-                // hasMore=true: freeze window boundaries and advance marker for next page
-                // hasMore=false: advance last_timestamp to response "to", clear paging state via clobber
-                "cursor": body.data.auditFeed.?hasMore.orValue(false) ?
-                  {
-                    ?"marker": body.data.auditFeed.?marker,
-                    "last_timestamp": window_from,
-                    "window_to": window_to,
-                  }
-                :
-                  {
-                    // auditFeed.to may echo back the non-RFC3339 request layout, so guard the
-                    // parse and fall back to window_to instead of aborting the final page.
-                    "last_timestamp": body.data.auditFeed.?to.optMap(v,
-                      timestamp(v).as(t, !is_error(t) ?
-                        t.format("2006-01-02/15:04:05")
-                      :
-                        window_to
-                      )
-                    ).orValue(window_to),
-                  },
-                "want_more": body.data.auditFeed.?hasMore.orValue(false),
-              }
+                  []
+              ).as(events,
+                {
+                  // Empty pages still publish a placeholder so the cursor update is
+                  // persisted; drop_event below removes it before shipping.
+                  "events": (size(events) > 0) ? dyn(events) : dyn([{"retry": true}]),
+                  // hasMore=true: freeze window boundaries and advance marker for next page
+                  // hasMore=false: advance last_timestamp to response "to", clear paging state via clobber
+                  "cursor": body.data.auditFeed.?hasMore.orValue(false) ?
+                    {
+                      // Keep the previous marker when the response marker is empty or null.
+                      ?"marker": body.data.auditFeed.?marker.optFlatMap(m, optional.ofNonZeroValue(m)).or(state.?cursor.marker),
+                      "last_timestamp": window_from,
+                      "window_to": window_to,
+                    }
+                  :
+                    {
+                      // auditFeed.to may echo back the non-RFC3339 request layout, so guard the
+                      // parse and fall back to window_to instead of aborting the final page.
+                      "last_timestamp": body.data.auditFeed.?to.optMap(v,
+                        timestamp(v).as(t, !is_error(t) ?
+                          t.format("2006-01-02/15:04:05")
+                        :
+                          window_to
+                        )
+                      ).orValue(window_to),
+                    },
+                  // End the page cycle when hasMore is true but there is no usable next marker,
+                  // so an empty/null marker fallback cannot re-send the same request in a loop.
+                  "want_more": body.data.auditFeed.?hasMore.orValue(false) && body.data.auditFeed.?marker.optFlatMap(m, optional.ofNonZeroValue(m)).hasValue(),
+                }
+              )
             :
               {
                 "events": {
@@ -149,7 +165,11 @@ tags:
 {{#contains "forwarded" tags}}
 publisher_pipeline.disable_host: true
 {{/contains}}
-{{#if processors}}
 processors:
+- drop_event:
+    when:
+      equals:
+        retry: true
+{{#if processors}}
 {{processors}}
 {{/if}}
