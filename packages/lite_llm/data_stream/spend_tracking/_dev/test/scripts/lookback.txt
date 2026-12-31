@@ -1,0 +1,96 @@
+# Test the spend_tracking look-back.
+#
+# LiteLLM writes a spend log when the request ends, with the startTime of the
+# request. The first poll collects L2 and L1. Afterwards, L3, a request that
+# started at 09:57:00 and ended at 10:00:06, is written with a startTime one
+# minute after L1 and three minutes before the cursor. With lookback 5m, the
+# next polls start at 09:55:05 and collect L3. They also send L1 again, and L3
+# on every poll after its first, which the data stream rejects because they
+# are already stored. L2 is in the cursor's second and is filtered out by the
+# input. Every spend log must be indexed once.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} spend-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout docs.json
+exec jq -r '[.hits.hits[]._source.event.id] | sort | join(",")' docs.json
+stdout '^L1,L2,L3$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down spend-mock
+
+-- test_config.yaml --
+input: cel
+data_stream:
+  vars:
+    url: http://svc-spend-mock:8090
+    api_key: xxxx
+    interval: 10s
+    initial_interval: 24h
+    batch_size: 10
+    lookback: 5m
+
+-- spend-mock/docker-compose.yml --
+version: '2.3'
+services:
+  spend-mock:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    hostname: spend-mock
+    ports:
+      - 8090
+    environment:
+      PORT: '8090'
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+
+-- spend-mock/config.yml --
+rules:
+  # Later polls start 5 minutes before the cursor (10:00:05). L3 started at 09:57:00 but
+  # ended, and was written, after the first poll.
+  - path: /spend/logs/v2
+    methods: ['GET']
+    query_params:
+      page: '1'
+      page_size: '10'
+      sort_order: 'desc'
+      start_date: '2026-07-18 09:55:05'
+      end_date: '{end_date:.*}'
+    request_headers:
+      Authorization: 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"request_id":"L2","startTime":"2026-07-18T10:00:05.100+00:00","endTime":"2026-07-18T10:00:05.300+00:00","model":"openai/gpt-4o","user":"default_user_id","status":"success","spend":0.0001},{"request_id":"L3","startTime":"2026-07-18T09:57:00.100+00:00","endTime":"2026-07-18T10:00:06.000+00:00","model":"openai/gpt-4o","user":"default_user_id","status":"success","spend":0.0001},{"request_id":"L1","startTime":"2026-07-18T09:56:00.100+00:00","endTime":"2026-07-18T09:56:00.300+00:00","model":"openai/gpt-4o","user":"default_user_id","status":"success","spend":0.0001}],"total":3,"page":1,"page_size":10,"total_pages":1}
+  # First poll, from the initial interval.
+  - path: /spend/logs/v2
+    methods: ['GET']
+    query_params:
+      page: '1'
+      page_size: '10'
+      sort_order: 'desc'
+      start_date: '{start_date:.*}'
+      end_date: '{end_date:.*}'
+    request_headers:
+      Authorization: 'Bearer xxxx'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json'
+        body: |-
+          {"data":[{"request_id":"L2","startTime":"2026-07-18T10:00:05.100+00:00","endTime":"2026-07-18T10:00:05.300+00:00","model":"openai/gpt-4o","user":"default_user_id","status":"success","spend":0.0001},{"request_id":"L1","startTime":"2026-07-18T09:56:00.100+00:00","endTime":"2026-07-18T09:56:00.300+00:00","model":"openai/gpt-4o","user":"default_user_id","status":"success","spend":0.0001}],"total":2,"page":1,"page_size":10,"total_pages":1}

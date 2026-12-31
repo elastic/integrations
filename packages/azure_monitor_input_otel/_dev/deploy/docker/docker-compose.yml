@@ -1,0 +1,50 @@
+services:
+  # azure_auth and azure_monitor don't expose custom endpoints for sign-in,
+  # resource discovery or metrics. The test agent uses Apache as an HTTPS proxy
+  # so the Azure hostnames resolve to local stream mocks on this private network.
+  azure_monitor_input_otel:
+    image: httpd:2.4-alpine
+    depends_on:
+      - login.microsoftonline.com
+      - management.azure.com
+      - eastus.metrics.monitor.azure.com
+    # Docker still resolves local service names, but cannot fall back to public DNS.
+    dns: 127.0.0.1
+    volumes:
+      - ./proxy.conf:/usr/local/apache2/conf/proxy.conf:ro
+      - ${TLS_DIR}/ca.crt:/ca.crt:ro
+      - ${SERVICE_LOGS_DIR}:/shared
+    command: sh -c "cp /ca.crt /shared/azure.crt && exec httpd-foreground -c 'Include conf/proxy.conf'"
+  # elastic-package generates a certificate for each service with a hostname.
+  login.microsoftonline.com:
+    image: &stream docker.elastic.co/observability/stream:v0.25.0
+    hostname: login.microsoftonline.com
+    volumes: &stream-volumes
+      - ./files:/files:ro
+      - ${TLS_DIR}:/tls:ro
+    command:
+      - http-server
+      - --addr=:443
+      - --config=/files/login.yml
+      - --tls-cert=/tls/login.microsoftonline.com.crt
+      - --tls-key=/tls/login.microsoftonline.com.key
+  management.azure.com:
+    image: *stream
+    hostname: management.azure.com
+    volumes: *stream-volumes
+    command:
+      - http-server
+      - --addr=:443
+      - --config=/files/management.yml
+      - --tls-cert=/tls/management.azure.com.crt
+      - --tls-key=/tls/management.azure.com.key
+  eastus.metrics.monitor.azure.com:
+    image: *stream
+    hostname: eastus.metrics.monitor.azure.com
+    volumes: *stream-volumes
+    command:
+      - http-server
+      - --addr=:443
+      - --config=/files/metrics.yml
+      - --tls-cert=/tls/eastus.metrics.monitor.azure.com.crt
+      - --tls-key=/tls/eastus.metrics.monitor.azure.com.key

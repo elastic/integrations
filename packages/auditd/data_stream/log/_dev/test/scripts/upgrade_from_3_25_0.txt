@@ -1,0 +1,107 @@
+# Test that a policy that never passed through 3.26.x upgrades to ${CURRENT_VERSION}
+# and keeps the user's paths and tags.
+#
+# Such a policy has no stored input name, so the input-level migrate_from, which
+# names auditd-logfile, does not match it. The migrate_from: logfile on the
+# stream does, as the stored input's name defaults to its type. This guards
+# against a manifest change that would break this path while fixing the one in
+# upgrade_via_3_26_1.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:curl] skip 'Skipping test requiring absent curl command'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:sh] skip 'Skipping test requiring absent sh command'
+[breaking_change] skip 'Cannot upgrade across breaking change.'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+exec sh scripts/cleanup.sh
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+install_package_from_registry -profile ${CONFIG_PROFILES}/${PROFILE} ${PACKAGE_NAME} 3.25.0
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} -version 3.25.0 test_config.yaml DATA_STREAM_NAME
+
+exec sh scripts/show.sh
+stdout '"type":"logfile"'
+
+exec sh scripts/customize.sh
+exec sh scripts/show.sh
+stdout '"paths":\["/var/log/audit/custom.log\*"\]'
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+upgrade_package_latest -profile ${CONFIG_PROFILES}/${PROFILE}
+stdout 'upgraded package '${PACKAGE_NAME}' from version 3.25.0'
+
+exec sh scripts/show.sh
+stdout '"type":"filestream"'
+! stdout 'auditd-logfile'
+stdout '"paths":\["/var/log/audit/custom.log\*"\]'
+stdout '"tags":\["my-tag"\]'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+
+-- test_config.yaml --
+input: logfile
+data_stream:
+  vars:
+    paths:
+      - /var/log/audit/audit.log*
+    preserve_original_event: false
+-- scripts/show.sh --
+#!/bin/sh
+# Print the type, name, paths and tags of each input of the auditd package policy.
+set -e
+CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+curl -fsS -u elastic:changeme --cacert "$CA" -H 'elastic-api-version: 2023-10-31' \
+  "https://localhost:5601/api/fleet/package_policies?perPage=100" |
+  jq -c '.items[] | select(.package.name == "auditd") | [.inputs[] | {type, name, paths: .streams[0].vars.paths.value, tags: .streams[0].vars.tags.value}]'
+-- scripts/customize.sh --
+#!/bin/sh
+# Give the auditd package policy custom paths and tags, as a user would.
+set -e
+CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+KBN="https://localhost:5601"
+curl -fsS -u elastic:changeme --cacert "$CA" -H 'elastic-api-version: 2023-10-31' \
+  "$KBN/api/fleet/package_policies?perPage=100" |
+  jq '.items[] | select(.package.name == "auditd")' > policy.json
+id=$(jq -r .id policy.json)
+jq '{
+  name, namespace, description: (.description // ""), policy_ids,
+  package: {name: .package.name, version: .package.version},
+  inputs: (.inputs | map(
+    {type, policy_template, enabled,
+     streams: (.streams | map({enabled, data_stream,
+       vars: (.vars | with_entries(
+         if .key == "paths" then .value.value = ["/var/log/audit/custom.log*"]
+         elif .key == "tags" then .value.value = ["my-tag"]
+         else . end))}))}
+    + (if .name != null then {name} else {} end)))
+}' policy.json > body.json
+curl -fsS -u elastic:changeme --cacert "$CA" -X PUT \
+  -H 'kbn-xsrf: true' -H 'Content-Type: application/json' -H 'elastic-api-version: 2023-10-31' \
+  -d @body.json "$KBN/api/fleet/package_policies/$id" > /dev/null
+-- scripts/cleanup.sh --
+#!/bin/sh
+# Remove the auditd package policies that an earlier failed run of these tests
+# left behind, which upgrade_package_latest would otherwise upgrade as well. Only
+# policies with the names that add_package_policy generates are removed. If other
+# auditd policies exist, stop: upgrade_package_latest upgrades every policy of the
+# package, so these tests need a stack without them.
+set -e
+CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+KBN="https://localhost:5601"
+policies=$(curl -fsS -u elastic:changeme --cacert "$CA" -H 'elastic-api-version: 2023-10-31' \
+  "$KBN/api/fleet/package_policies?perPage=100" |
+  jq -c '[.items[] | select(.package.name == "auditd") | {id, name}]')
+ids=$(echo "$policies" | jq -c '[.[] | select(.name | test("^auditd-log-[0-9]+$")) | .id]')
+if [ "$ids" != "[]" ]; then
+  curl -fsS -u elastic:changeme --cacert "$CA" -X POST \
+    -H 'kbn-xsrf: true' -H 'Content-Type: application/json' -H 'elastic-api-version: 2023-10-31' \
+    -d "{\"packagePolicyIds\":$ids,\"force\":true}" "$KBN/api/fleet/package_policies/delete" > /dev/null
+fi
+others=$(echo "$policies" | jq -r '[.[] | select(.name | test("^auditd-log-[0-9]+$") | not) | .name] | join(", ")')
+if [ -n "$others" ]; then
+  echo "auditd package policies not created by these tests exist: $others" >&2
+  echo "upgrade_package_latest upgrades every auditd policy; run these tests on a stack without them" >&2
+  exit 1
+fi

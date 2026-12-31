@@ -1,0 +1,291 @@
+# Verify that the incident data stream resumes at the same incident after the
+# detail request of one incident fails.
+#
+# One page lists three incidents. The detail request of the second one returns
+# HTTP 400 once. The next interval must fetch the second and the third incident,
+# without listing the page or fetching the first incident again. The mock answers
+# every repeated request with an extra incident, so a repeat changes the result.
+#
+# The error is a 400 because the HTTP client of the CEL input retries 429 and 5xx
+# responses itself, so a single one of those does not reach the CEL program.
+#
+# This is not a system test because the error document would fail it.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} eset-oauth
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} eset-incident
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# Three incidents and the error document, and nothing more.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 4 -confirm 15s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '[.hits.hits[]._source.eset_protect.incident.uuid // empty] | sort | join(",")' got_docs.json
+stdout '^a1b2c3d4-0001-4000-8000-000000000001,a1b2c3d4-0002-4000-8000-000000000002,a1b2c3d4-0003-4000-8000-000000000003$'
+
+exec jq -r '[.hits.hits[]._source.error.code // empty] | join(",")' got_docs.json
+stdout '^400$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down eset-incident
+docker_down eset-oauth
+
+-- test_config.yaml --
+input: cel
+vars:
+  region: xx
+  username: xxxx
+  password: xxxx
+  enable_request_tracer: false
+data_stream:
+  vars:
+    # The mock incidents are dated yesterday, so the window must cover all of yesterday.
+    initial_interval: 48h
+    interval: 5s
+    batch_size: 10
+    preserve_original_event: false
+    ssl: |
+      certificate_authorities:
+        - |
+          -----BEGIN CERTIFICATE-----
+          MIIEWTCCA0GgAwIBAgIUTMPsE5iOUhNARD1M6s6aOwQmFYcwDQYJKoZIhvcNAQEL
+          BQAwWTELMAkGA1UEBhMCWFgxFTATBgNVBAcMDERlZmF1bHQgQ2l0eTEcMBoGA1UE
+          CgwTRGVmYXVsdCBDb21wYW55IEx0ZDEVMBMGA1UEAwwMZXNldC5zeXN0ZW1zMB4X
+          DTI2MDUyOTA4MTEzMFoXDTM2MDUyNjA4MTEzMFowWTELMAkGA1UEBhMCWFgxFTAT
+          BgNVBAcMDERlZmF1bHQgQ2l0eTEcMBoGA1UECgwTRGVmYXVsdCBDb21wYW55IEx0
+          ZDEVMBMGA1UEAwwMZXNldC5zeXN0ZW1zMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A
+          MIIBCgKCAQEApVX49wYT8ShVnuw5FN1nL5rdgNfOV/KFVjVcxF6E6bL3soHDcnnV
+          8ZJoc9pWXo/XoGNbt2gcigMSIMqDPWAb6BXozM5oAZOILfxJ3pe6ztawPVP5I+zY
+          iXSYvxFOpxqHFcNEljhhCy5YSh6zxIGqGSeUId9tJRFf7Q0514x/xey+rlTyDvrb
+          RcNTnSh0YnofV7PEiC++guZ88XFiaXtJfNTpbUBCzzvkh11ZtUMPoW3cpOKpp9p1
+          FEa7HZkMzBrnoVvSRA/JOAMiDaj2SXollFus1dqCQrmk0U0wBmLeqnzoYD/f/sLA
+          OOdSG+9duZyhAmlBM7jV28SmjqV9SfCBTQIDAQABo4IBFzCCARMwHQYDVR0OBBYE
+          FGz3+Sc3ZWRV1pEFzMmD8s+KqDWlMB8GA1UdIwQYMBaAFGz3+Sc3ZWRV1pEFzMmD
+          8s+KqDWlMIG/BgNVHREEgbcwgbSCI3h4LmluY2lkZW50LW1hbmFnZW1lbnQuZXNl
+          dC5zeXN0ZW1zgiF4eC5kZXZpY2UtbWFuYWdlbWVudC5lc2V0LnN5c3RlbXOCGnh4
+          LmF1dG9tYXRpb24uZXNldC5zeXN0ZW1zgih4eC52dWxuZXJhYmlsaXR5LW1hbmFn
+          ZW1lbnQuZXNldC5zeXN0ZW1zgiR4eC5idXNpbmVzcy1hY2NvdW50LmlhbS5lc2V0
+          LnN5c3RlbXMwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEAYbVi
+          3u52Tdaj0doMU9KojmhXaEMtf66YAYurj7kLL4XbwfBo1w4BAjOzztEEzwqbm3av
+          AWWjlxvzbTG1rRhx3NZ9aSeGVNQpazJeqsBvPMtQOoXhWQa7eK4O+7PMsoJzhIi5
+          E2weA9OoiRXiw3a3RT4cJa/U65Wvt0/JDD8ngbzujbl6NilCml2phqYrdxIsdL/6
+          hRGWj/NqRzWCAtG2iGTgFvCSQK5QtYUXYPUyIVQOHfMsWoNxpiHaZI8NeV9OQ8Jl
+          J+Lf5/GDe+nIdzNMrNdv5WnlryT0N/Lp0bMYmU6dmtsHyyiLX0HzaYuRWncxmPl9
+          E4alJOs6Hd22xYTApw==
+          -----END CERTIFICATE-----
+
+-- tls.crt --
+-----BEGIN CERTIFICATE-----
+MIIEWTCCA0GgAwIBAgIUTMPsE5iOUhNARD1M6s6aOwQmFYcwDQYJKoZIhvcNAQEL
+BQAwWTELMAkGA1UEBhMCWFgxFTATBgNVBAcMDERlZmF1bHQgQ2l0eTEcMBoGA1UE
+CgwTRGVmYXVsdCBDb21wYW55IEx0ZDEVMBMGA1UEAwwMZXNldC5zeXN0ZW1zMB4X
+DTI2MDUyOTA4MTEzMFoXDTM2MDUyNjA4MTEzMFowWTELMAkGA1UEBhMCWFgxFTAT
+BgNVBAcMDERlZmF1bHQgQ2l0eTEcMBoGA1UECgwTRGVmYXVsdCBDb21wYW55IEx0
+ZDEVMBMGA1UEAwwMZXNldC5zeXN0ZW1zMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A
+MIIBCgKCAQEApVX49wYT8ShVnuw5FN1nL5rdgNfOV/KFVjVcxF6E6bL3soHDcnnV
+8ZJoc9pWXo/XoGNbt2gcigMSIMqDPWAb6BXozM5oAZOILfxJ3pe6ztawPVP5I+zY
+iXSYvxFOpxqHFcNEljhhCy5YSh6zxIGqGSeUId9tJRFf7Q0514x/xey+rlTyDvrb
+RcNTnSh0YnofV7PEiC++guZ88XFiaXtJfNTpbUBCzzvkh11ZtUMPoW3cpOKpp9p1
+FEa7HZkMzBrnoVvSRA/JOAMiDaj2SXollFus1dqCQrmk0U0wBmLeqnzoYD/f/sLA
+OOdSG+9duZyhAmlBM7jV28SmjqV9SfCBTQIDAQABo4IBFzCCARMwHQYDVR0OBBYE
+FGz3+Sc3ZWRV1pEFzMmD8s+KqDWlMB8GA1UdIwQYMBaAFGz3+Sc3ZWRV1pEFzMmD
+8s+KqDWlMIG/BgNVHREEgbcwgbSCI3h4LmluY2lkZW50LW1hbmFnZW1lbnQuZXNl
+dC5zeXN0ZW1zgiF4eC5kZXZpY2UtbWFuYWdlbWVudC5lc2V0LnN5c3RlbXOCGnh4
+LmF1dG9tYXRpb24uZXNldC5zeXN0ZW1zgih4eC52dWxuZXJhYmlsaXR5LW1hbmFn
+ZW1lbnQuZXNldC5zeXN0ZW1zgiR4eC5idXNpbmVzcy1hY2NvdW50LmlhbS5lc2V0
+LnN5c3RlbXMwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEAYbVi
+3u52Tdaj0doMU9KojmhXaEMtf66YAYurj7kLL4XbwfBo1w4BAjOzztEEzwqbm3av
+AWWjlxvzbTG1rRhx3NZ9aSeGVNQpazJeqsBvPMtQOoXhWQa7eK4O+7PMsoJzhIi5
+E2weA9OoiRXiw3a3RT4cJa/U65Wvt0/JDD8ngbzujbl6NilCml2phqYrdxIsdL/6
+hRGWj/NqRzWCAtG2iGTgFvCSQK5QtYUXYPUyIVQOHfMsWoNxpiHaZI8NeV9OQ8Jl
+J+Lf5/GDe+nIdzNMrNdv5WnlryT0N/Lp0bMYmU6dmtsHyyiLX0HzaYuRWncxmPl9
+E4alJOs6Hd22xYTApw==
+-----END CERTIFICATE-----
+
+-- tls.key --
+-----BEGIN PRIVATE KEY-----
+MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQClVfj3BhPxKFWe
+7DkU3Wcvmt2A185X8oVWNVzEXoTpsveygcNyedXxkmhz2lZej9egY1u3aByKAxIg
+yoM9YBvoFejMzmgBk4gt/Enel7rO1rA9U/kj7NiJdJi/EU6nGocVw0SWOGELLlhK
+HrPEgaoZJ5Qh320lEV/tDTnXjH/F7L6uVPIO+ttFw1OdKHRieh9Xs8SIL76C5nzx
+cWJpe0l81OltQELPO+SHXVm1Qw+hbdyk4qmn2nUURrsdmQzMGuehW9JED8k4AyIN
+qPZJeiWUW6zV2oJCuaTRTTAGYt6qfOhgP9/+wsA451Ib7125nKECaUEzuNXbxKaO
+pX1J8IFNAgMBAAECggEAAnNMPc9mwA+8RewAipK5D63bzSfycT/Xm9stm7FxudiP
+rqMZGo5VgX+NS1sRWNRvIMiBy8csvE6AWC3elRKVrbJjB8oIi5SirSYy+BJ6nJjD
+XIO5yqXQR1ulhrHPq+iLCpahL3+SNjnpHN9PBCeoNdHUcoFFTlcI4dJs2+92o1Nk
+hGxHAqo7pnsHolC/60HordmAW9ttqElpiyw4vvOdi4khuYcAxeql1pBMA56v+HM8
+9Ole80jAt88Q5HlqyJkQM8jYJWTNFEq33VBBGHenbx+zsp+3i3eBeYYfyxxtMXvA
+aIU8eHZR2jUpFxeQqDG/97fakPp+R7C7BvBX96EQsQKBgQDS/RMAQ51Yw6JtA25l
+W4iP1TZuKGUFQriLKy/50VLL5xrMkTJDyTJ3k1Rq15OmEzhJLyRj8tctnbrs0M7F
+V8yfjK2B5tg8bfUXmxUEL4I8YchV6qAbjOKqEgu2QPXcj5DBVxlMhU/KUmMIiLyn
+DP6B5wVYk4dkihBkJTH93IYE2QKBgQDIm57Q1nMrtofEHUapQ1heDLU193n9dQg4
+aeKm/LEYyM/XQ1aU6E0e72nMfiSK9y9GaDBTm9dypR9FDSnHkaeM/YBXGfFlcORH
+AZv7ZkiWavgD8SeJy4SNTrAQC9hN2dYsZLpA5m96SBW5BcFDN6wgdafH1HE1tIm3
+LdB0jKPHlQKBgQCIvkLRWgEhpXGg66diA6gHaG1licKnXS3T7MKkS5k40+iXisck
+DcMqoo8EzAFCkpRZQjd4m8wAIYkjsNVCK3xQL9HILkAZMj619OnzE4N59PntTSpF
+kNLa3OVAUuvF7jooRHX+FSy4eRr8TfrO3eoZcQwS81K9w4mKDl1PJdyqSQKBgCQ/
+imjt9w2VA9858wSuuI71+OBxgUd9GCkpaN0Hl/CEiJm6/zAU8ap/VDyxJmU92Pr9
+5I2XAU0j7QyLHluDRCVDwSb79xR/W6BA+DBrAP69AWek8aICdkcaStH7cfBPRlXr
+NYR4nvgXgmVWVt+Qdbe/yrte9b3gi2ngC2Sj7QwpAoGBAJY/h84hP42hW6aM+YNR
+TUf2tjZwwHh+QemNsuiSX+LOwUsnFylga9rtISSCs/0ODspzRIeVkXmWqgBFV+M+
+sHxBI6KUzY2+eT/KxZDpFG171foCz2AlAdaKa/HeW7rNO4bQKsj7OLxzQZk50SZ3
+jMnJH6750M8sdmd3GOkJC+9I
+-----END PRIVATE KEY-----
+
+-- eset-oauth/docker-compose.yml --
+version: '2.3'
+services:
+  eset-oauth:
+    image: docker.elastic.co/observability/stream:v0.18.0
+    hostname: xx.business-account.iam.eset.systems
+    ports:
+      - 443
+    environment:
+      PORT: "443"
+    volumes:
+      - ./config.yml:/config.yml
+      - ../tls.crt:/tls.crt
+      - ../tls.key:/tls.key
+    command:
+      - http-server
+      - --addr=:443
+      - --config=/config.yml
+      - --tls-cert=/tls.crt
+      - --tls-key=/tls.key
+
+-- eset-oauth/config.yml --
+rules:
+  - path: /oauth/token
+    methods: ["POST"]
+    request_headers:
+      Content-Type:
+        - "application/x-www-form-urlencoded"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |
+          {"access_token":"access_token","expires_in":3600,"token_type":"Bearer","refresh_token":"refresh_token"}
+
+-- eset-incident/docker-compose.yml --
+version: '2.3'
+services:
+  eset-incident:
+    image: docker.elastic.co/observability/stream:v0.22.0
+    hostname: xx.incident-management.eset.systems
+    ports:
+      - 443
+    environment:
+      PORT: "443"
+    volumes:
+      - ./config.yml:/config.yml
+      - ../tls.crt:/tls.crt
+      - ../tls.key:/tls.key
+    command:
+      - http-server
+      - --addr=:443
+      - --config=/config.yml
+      - --tls-cert=/tls.crt
+      - --tls-key=/tls.key
+
+-- eset-incident/config.yml --
+rules:
+  # After the page is finished: only its newest incident is listed again.
+  - path: /v3/incidents
+    methods: ["GET"]
+    query_params:
+      filter: 'incident.update_time >= timestamp("{date:[0-9-]+}T10:30:00.000002Z")'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"a1b2c3d4-0003-4000-8000-000000000003","displayName":"Incident after the failed one","severity":"INCIDENT_SEVERITY_LEVEL_LOW","status":"INCIDENT_STATUS_OPEN","createTime":"{{ (now "-24h").Format "2006-01-02" }}T08:00:00Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T10:30:00.000003Z"}],"nextPageToken":""}
+  # First list. A second request means that the page was listed again after the error.
+  - path: /v3/incidents
+    methods: ["GET"]
+    query_params:
+      filter: 'incident.update_time >= timestamp("{start:[^"]+}")'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"a1b2c3d4-0001-4000-8000-000000000001","displayName":"Incident before the failed one","severity":"INCIDENT_SEVERITY_LEVEL_LOW","status":"INCIDENT_STATUS_OPEN","createTime":"{{ (now "-24h").Format "2006-01-02" }}T08:00:00Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T10:00:00.000001Z"},{"uuid":"a1b2c3d4-0002-4000-8000-000000000002","displayName":"Incident with the failed detail request","severity":"INCIDENT_SEVERITY_LEVEL_LOW","status":"INCIDENT_STATUS_OPEN","createTime":"{{ (now "-24h").Format "2006-01-02" }}T08:00:00Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T10:15:00.000002Z"},{"uuid":"a1b2c3d4-0003-4000-8000-000000000003","displayName":"Incident after the failed one","severity":"INCIDENT_SEVERITY_LEVEL_LOW","status":"INCIDENT_STATUS_OPEN","createTime":"{{ (now "-24h").Format "2006-01-02" }}T08:00:00Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T10:30:00.000003Z"}],"nextPageToken":""}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incidents":[{"uuid":"a1b2c3d4-0009-4000-8000-000000000009","displayName":"Regression guard: requested something again","severity":"INCIDENT_SEVERITY_LEVEL_LOW","status":"INCIDENT_STATUS_OPEN","createTime":"{{ (now "-24h").Format "2006-01-02" }}T08:00:00Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000001Z"}],"nextPageToken":""}
+  # A second request means that it was fetched again after the error.
+  - path: /v3/incidents/a1b2c3d4-0001-4000-8000-000000000001
+    methods: ["GET"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"a1b2c3d4-0001-4000-8000-000000000001","displayName":"Incident before the failed one","severity":"INCIDENT_SEVERITY_LEVEL_LOW","status":"INCIDENT_STATUS_OPEN","createTime":"{{ (now "-24h").Format "2006-01-02" }}T08:00:00Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T10:00:00.000001Z"}}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"a1b2c3d4-0009-4000-8000-000000000009","displayName":"Regression guard: requested something again","severity":"INCIDENT_SEVERITY_LEVEL_LOW","status":"INCIDENT_STATUS_OPEN","createTime":"{{ (now "-24h").Format "2006-01-02" }}T08:00:00Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000001Z"}}
+  # Fails once, then succeeds.
+  - path: /v3/incidents/a1b2c3d4-0002-4000-8000-000000000002
+    methods: ["GET"]
+    responses:
+      - status_code: 400
+        body: ""
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"a1b2c3d4-0002-4000-8000-000000000002","displayName":"Incident with the failed detail request","severity":"INCIDENT_SEVERITY_LEVEL_LOW","status":"INCIDENT_STATUS_OPEN","createTime":"{{ (now "-24h").Format "2006-01-02" }}T08:00:00Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T10:15:00.000002Z"}}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"a1b2c3d4-0009-4000-8000-000000000009","displayName":"Regression guard: requested something again","severity":"INCIDENT_SEVERITY_LEVEL_LOW","status":"INCIDENT_STATUS_OPEN","createTime":"{{ (now "-24h").Format "2006-01-02" }}T08:00:00Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000001Z"}}
+  # Must not be skipped.
+  - path: /v3/incidents/a1b2c3d4-0003-4000-8000-000000000003
+    methods: ["GET"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"a1b2c3d4-0003-4000-8000-000000000003","displayName":"Incident after the failed one","severity":"INCIDENT_SEVERITY_LEVEL_LOW","status":"INCIDENT_STATUS_OPEN","createTime":"{{ (now "-24h").Format "2006-01-02" }}T08:00:00Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T10:30:00.000003Z"}}
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"a1b2c3d4-0009-4000-8000-000000000009","displayName":"Regression guard: requested something again","severity":"INCIDENT_SEVERITY_LEVEL_LOW","status":"INCIDENT_STATUS_OPEN","createTime":"{{ (now "-24h").Format "2006-01-02" }}T08:00:00Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000001Z"}}
+  # Regression guard detail.
+  - path: /v3/incidents/a1b2c3d4-0009-4000-8000-000000000009
+    methods: ["GET"]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |-
+          {"incident":{"uuid":"a1b2c3d4-0009-4000-8000-000000000009","displayName":"Regression guard: requested something again","severity":"INCIDENT_SEVERITY_LEVEL_LOW","status":"INCIDENT_STATUS_OPEN","createTime":"{{ (now "-24h").Format "2006-01-02" }}T08:00:00Z","updateTime":"{{ (now "-24h").Format "2006-01-02" }}T09:00:00.000001Z"}}

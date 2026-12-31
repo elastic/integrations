@@ -5,6 +5,8 @@
 #   - 2 dns events        → sentinel_one_cloud_funnel.dns (rerouted)
 #   - 1 process event     → sentinel_one_cloud_funnel.process (rerouted)
 #   - 1 file event        → sentinel_one_cloud_funnel.event (retained, reroute_file not enabled)
+#   - 1 alert             → sentinel_one_cloud_funnel.alert (rerouted)
+#   - 1 alert metric row  → sentinel_one_cloud_funnel.event (retained, it is not an alert)
 
 [!external_stack] skip 'Skipping external stack test.'
 [!exec:jq] skip 'Skipping test requiring absent jq command'
@@ -24,11 +26,12 @@ add_package -profile ${CONFIG_PROFILES}/${PROFILE}
 # Add the data stream policy with S3 polling against minio.
 add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml EVENT_DS
 
-# The file event should remain in the event data stream (reroute_file not enabled).
-get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 5s -timeout 5m ${EVENT_DS}
+# The file event and the alert metric row should remain in the event data stream
+# (reroute_file not enabled, and the metric row is not an alert).
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 2 -confirm 5s -timeout 5m ${EVENT_DS}
 cp stdout event_docs.json
-exec jq '.hits.hits[0]._source.sentinel_one_cloud_funnel.event.category' event_docs.json
-stdout 'file'
+exec jq -c '[.hits.hits[]._source.sentinel_one_cloud_funnel.event.category] | sort' event_docs.json
+stdout '^\[null,"file"\]$'
 
 # DNS events should be routed to the dns data stream.
 get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 2 -confirm 5s -timeout 2m logs-sentinel_one_cloud_funnel.dns-*
@@ -41,6 +44,12 @@ get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 5s -timeout 2m 
 cp stdout proc_docs.json
 exec jq '.hits.hits[0]._source.sentinel_one_cloud_funnel.event.category' proc_docs.json
 stdout 'process'
+
+# Alerts should be routed to the alert data stream.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 5s -timeout 2m logs-sentinel_one_cloud_funnel.alert-*
+cp stdout alert_docs.json
+exec jq -c '[.hits.hits[0]._source | .sentinel_one_cloud_funnel.event.category, .event.kind, .event.dataset, .event.id]' alert_docs.json
+stdout '^\["alert","alert","sentinel_one_cloud_funnel.alert","4565431998647131247"\]$'
 
 # Clean up.
 remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${EVENT_DS}
@@ -57,6 +66,7 @@ vars:
   secret_access_key: minioadmin
   path_style: true
   region: us-east-1
+  reroute_alert: true
   reroute_dns: true
   reroute_process: true
 data_stream:
@@ -95,3 +105,5 @@ services:
 {"event.category":"dns","event.time":1664811150000,"event.id":"TEST_DNS_002","event.type":"DNS Resolved","meta.event.name":"DNS","site.id":"123456789","account.id":"123456789","endpoint.name":"test-host","endpoint.os":"windows","endpoint.type":"laptop","agent.uuid":"test-agent-1","agent.version":"22.1.2.217","mgmt.id":"1337","mgmt.url":"test.sentinelone.org","os.name":"Windows10Pro","src.process.name":"firefox.exe","src.process.pid":5678,"src.process.uid":"BBBB0000","process.unique.key":"BBBB0000","trace.id":"TEST_DNS_002","packet.id":"PKT002","event.dns.request":"elastic.co","event.dns.response":"34.120.115.39","dataSource.name":"SentinelOne","dataSource.category":"security","i.scheme":"edr","i.version":"preprocess-lib-1.0","site.name":"TEST","group.id":"test-group","sca:atlantisIngestTime":1664811166298,"sca:ingestTime":1664811166,"timestamp":"18:32:30.000"}
 {"event.category":"process","event.time":1664811149470,"event.id":"TEST_PROC_001","event.type":"ProcessCreation","meta.event.name":"PROCESSCREATION","site.id":"123456789","account.id":"123456789","endpoint.name":"test-host","endpoint.os":"windows","endpoint.type":"server","agent.uuid":"test-agent-1","agent.version":"22.1.2.217","mgmt.id":"1337","mgmt.url":"test.sentinelone.org","os.name":"WindowsServer2019","src.process.name":"svchost.exe","src.process.pid":776,"src.process.uid":"CCCC0000","process.unique.key":"CCCC0000","trace.id":"TEST_PROC_001","packet.id":"PKT003","tgt.process.name":"notepad.exe","tgt.process.pid":9999,"tgt.process.uid":"DDDD0000","dataSource.name":"SentinelOne","dataSource.category":"security","i.scheme":"edr","i.version":"preprocess-lib-1.0","site.name":"TEST","group.id":"test-group","sca:atlantisIngestTime":1664811166298,"sca:ingestTime":1664811166,"timestamp":"18:32:29.470"}
 {"event.category":"file","event.time":1664811149488,"event.id":"TEST_FILE_001","event.type":"FileCreation","meta.event.name":"FILECREATION","site.id":"123456789","account.id":"123456789","endpoint.name":"test-host","endpoint.os":"windows","endpoint.type":"desktop","agent.uuid":"test-agent-1","agent.version":"22.1.2.217","mgmt.id":"1337","mgmt.url":"test.sentinelone.org","os.name":"Windows10Pro","src.process.name":"explorer.exe","src.process.pid":2222,"src.process.uid":"EEEE0000","process.unique.key":"EEEE0000","trace.id":"TEST_FILE_001","packet.id":"PKT004","tgt.file.path":"C:\\Users\\test\\Documents\\test.txt","tgt.file.type":"UNKNOWN","dataSource.name":"SentinelOne","dataSource.category":"security","i.scheme":"edr","i.version":"preprocess-lib-1.0","site.name":"TEST","group.id":"test-group","sca:atlantisIngestTime":1664811166298,"sca:ingestTime":1664811166,"timestamp":"18:32:29.488"}
+{"activity_name":"Create","type_name":"S1 Security Alert: Create","site.id":6079500829906531530,"finding_info.uid_alt":"4565431998647131247","finding_info.created_time":1790178787840,"metadata.logged_time":1790178787889,"s1_detection_metadata.scope_id":5267718798767147547,"device.os.name":"Linux","status_id":1,"mgmt.id":12345,"activity_id":1,"finding_info.analytic.type_id":99,"confidence_id":3,"metadata.profiles":"[\"agent\",\"osint\"]","s1_detection_metadata.account_id":4157874404751609147,"metadata.correlation_uid":"","verdict_id":0,"finding_info.related_analytics":"[]","finding_info.first_seen_time":1790178787840,"finding_info.last_seen_time":1790178787887,"device.type_id":99,"metadata.extensions":"[{\"uid\":\"996\",\"name\":\"s1\",\"version\":\"0.2.0\"}]","start_time":1790178787840,"device.agent.uuid":"e1503ece-7fbb-aa07-4c02-65736fe5000d","s1_classification_id":23,"finding_info.uid":"4565431998647131247","metadata.product.vendor_name":"SentinelOne","finding_info.analytic.category":"Reputation","device.os.type_id":99,"device.device_function":"","device.uid":"e1503ece-7fbb-aa07-4c02-65736fe5000d","metadata.product.name":"CWS","observables":"[{\"type_id\":25,\"name\":\"process.name\",\"value\":\"curl\"}]","device.agent.version":"26.2.1.24","finding_info.related_events":"[]","finding_info.analytic.desc":"agent_policy","finding_info.analytic.type":"Static","s1_detection_metadata.site_name":"Default site","device.agent.policies":"[{\"name\":\"detect\",\"is_applied\":true}]","evidences":"[{\"actor\":{\"user\":{\"uid\":\"\",\"name\":\"\",\"uid_alt\":\"\",\"account\":{\"name\":\"\"}}},\"process\":{\"file\":{\"owner\":{\"uid\":\"\",\"name\":\"ubuntu\",\"uid_alt\":\"\",\"account\":{\"name\":\"\"}},\"path\":\"/home/ubuntu/eicar.com.txt\",\"size\":68,\"mime_type\":\"\",\"signature\":{\"state_id\":99,\"algorithm_id\":99,\"algorithm\":\"\"},\"type_id\":1,\"hashes\":[{\"algorithm_id\":2,\"value\":\"3395856ce81f2b7382dee72602f798b642f14140\"},{\"algorithm_id\":3,\"value\":\"275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f\"}],\"name\":\"eicar.com.txt\"},\"cmd_line\":\"curl -LO https://secure.eicar.org/eicar.com.txt\",\"name\":\"curl\",\"pid\":9137,\"parent_process\":{\"path\":\"/usr/bin/curl\",\"cmd_line\":\"curl -LO https://secure.eicar.org/eicar.com.txt\",\"name\":\"curl\",\"pid\":0},\"user\":{\"uid\":\"0\",\"name\":\"ubuntu\",\"uid_alt\":\"\",\"display_name\":\"ubuntu\",\"account\":{\"name\":\"\"}}},\"resources\":[{\"container\":{\"image\":{\"uid\":\"\",\"name\":\"\"},\"uid\":\"\",\"name\":\"\",\"pod_name\":\"\"},\"owner\":{\"uid\":\"\",\"name\":\"\",\"uid_alt\":\"\",\"account\":{\"name\":\"\"}},\"uid\":\"\",\"data\":{\"remediation_path\":\"\"},\"name\":\"\"}],\"user\":{\"uid\":\"\",\"name\":\"\",\"uid_alt\":\"\",\"account\":{\"name\":\"\"}}}]","remediation.result_id":2,"finding_info.analytic.name":"Agent Policy","device.agent.uid":"4510328909394815444","account.id":"4157874404751609147","dataSource.name":"alert","category_uid":2,"s1_detection_metadata.site_id":6079500829906531530,"metadata.version":"1.1.0","resources":"[{\"container\":{\"image\":{\"uid\":\"\",\"name\":\"\"},\"uid\":\"\",\"name\":\"\",\"pod_name\":\"\"},\"owner\":{\"uid\":\"\",\"name\":\"\",\"uid_alt\":\"\",\"account\":{\"name\":\"\"}},\"uid\":\"4510328909394815444\",\"name\":\"host-03\",\"type\":\"Virtual Server\",\"s1_metadata\":{\"site_name\":\"Default site\",\"account_id\":4157874404751609147,\"group_name\":\"Linux machines\",\"group_id\":5267718798767147547,\"scope_id\":5267718798767147547,\"account_name\":\"Example\",\"site_id\":6079500829906531530,\"mgmt_id\":12345,\"scope_level\":\"Group\"},\"internal_uid\":\"416465f6-cae8-2a95-6cad-f0300b443371\"}]","metadata.modified_time":1790178787887,"s1_detection_metadata.mgmt_id":12345,"dataSource.vendor":"SentinelOne","sca:RetentionType":"MALICIOUS_DATA","finding_info.desc":"Linux file events analysis detected a malicious file known to SentinelOne's Cloud Intelligence","s1_detection_metadata.account_name":"Example","dataSource.category":"security","s1_detection_metadata.group_name":"Linux machines","remediation.desc":"not_mitigated","account.name":"Example","class_uid":99602001,"s1_detection_metadata.scope_level":"Group","attack_surface_ids":"[1]","finding_info.internal_uid":"4b67dcc3-5fe0-b634-2437-508fb0ebc687","severity_id":3,"time":1790178787840,"s1_detection_metadata.group_id":5267718798767147547,"type_uid":9960200101,"finding_info.title":"eicar.com.txt detected as Malware","timestamp":"2026-09-23T15:53:07.840Z"}
+{"dataSource.name":"alert","path1":"logBytes","metric":"logBytes","site.id":"6079500829906531530","tag":"logVolume","dataSource.vendor":"SentinelOne","value":5644,"sca:RetentionType":"MALICIOUS_DATA"}

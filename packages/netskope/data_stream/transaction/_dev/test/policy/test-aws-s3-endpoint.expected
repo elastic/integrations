@@ -1,0 +1,44 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: netskope
+      name: test-aws-s3-endpoint-netskope
+      streams:
+        - access_key_id: ${SECRET_0}
+          bucket_arn: arn:aws:s3:::test-bucket
+          bucket_list_interval: 120s
+          data_stream:
+            dataset: netskope.transaction
+          decoding.codec.csv:
+            comma: ' '
+            enabled: true
+          endpoint: https://s3.example.com
+          number_of_workers: 5
+          publisher_pipeline.disable_host: true
+          secret_access_key: ${SECRET_1}
+          ssl: null
+          tags:
+            - collect_s3_logs
+            - forwarded
+            - netskope-transaction
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-netskope.transaction-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}

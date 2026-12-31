@@ -1,0 +1,143 @@
+{
+    "attributes": {
+        "author": [
+            "Elastic"
+        ],
+        "description": "Identifies the first time a given process within an OpenShell sandbox has an outbound TCP connection denied by the supervisor's transparent proxy policy. OpenShell evaluates the calling binary as part of every egress decision, so a denial attributed to a process that has not previously been seen attempting egress from that sandbox indicates a newly dropped or newly abused tool (for example a downloaded binary, an interpreter, or a network utility such as nc, socat, or openssl) trying to reach a destination that policy does not permit. This is a common precursor to ingress tool transfer and command-and-control from a compromised agent.",
+        "false_positives": [
+            "Newly installed but legitimate developer tooling (package managers, language runtimes, updaters) will generate a first-seen denial the first time they attempt to reach an unapproved host. Review the destination and, if the tool is expected, extend the sandbox network policy rather than excluding the process from this rule."
+        ],
+        "from": "now-9m",
+        "history_window_start": "now-14d",
+        "index": [
+            "logs-openshell.ocsf-*"
+        ],
+        "interval": "5m",
+        "investigation_fields": {
+            "field_names": [
+                "@timestamp",
+                "event.action",
+                "event.outcome",
+                "event.reason",
+                "event.severity",
+                "container.name",
+                "container.id",
+                "process.name",
+                "process.executable",
+                "process.command_line",
+                "process.parent.executable",
+                "process.pid",
+                "destination.ip",
+                "destination.domain",
+                "destination.port",
+                "rule.name",
+                "message"
+            ]
+        },
+        "language": "kuery",
+        "license": "Elastic License v2",
+        "name": "OpenShell Sandbox Policy-Denied Egress by Unusual Process",
+        "new_terms_fields": [
+            "container.name",
+            "process.executable"
+        ],
+        "note": "## Triage and analysis\n\n### Investigating OpenShell Sandbox Policy-Denied Egress by Unusual Process\n\nThe OpenShell Sandbox Supervisor transparently proxies TCP egress from the agent and enforces a per-sandbox policy that\nconsiders the destination, port, and the identity of the calling binary. When a connection is refused, the supervisor\nemits an OCSF network activity event with `event.action: denied` and `event.reason: transparent_tcp_policy_denied` along\nwith the process that made the attempt. This new terms rule baselines the `container.name` and `process.executable` pair over a\n14-day window and alerts on the first denial from a process not seen before in that sandbox, surfacing tools that were\nbrought into the sandbox or repurposed to reach unapproved destinations.\n\n### Possible investigation steps\n\n- Identify the process (`process.name`, `process.executable`, `process.pid`) and confirm whether it is part of the\n  sandbox image or was introduced at runtime (downloaded, compiled, or copied in via the relay file transfer).\n- Review `destination.ip`, `destination.domain`, and `destination.port` for the attempted target. IP-literal\n  destinations, unusual ports, and known file-hosting or paste services increase suspicion.\n- Pivot on the same `container.id` to see whether the process retried several destinations or whether other denied or\n  allowed events from the same sandbox reveal the source of the tool (for example an allowed download shortly before).\n- Review the agent transcript for instructions that led to running the tool, and check whether the content the agent\n  consumed contained injected instructions.\n\n### False positive analysis\n\n- The first invocation of a legitimate but newly installed tool will trigger this rule once. Validate the destination;\n  if it is expected, update the sandbox network policy so subsequent connections are allowed and audited normally.\n\n### Response and remediation\n\n- If the process is unexpected, stop or isolate the sandbox and preserve the supervisor logs, the binary, and the agent\n  transcript.\n- Determine how the binary entered the sandbox and close that path (image contents, allowed download hosts, file relay).\n- Hunt across other sandboxes for the same process name or destination.\n\nThis rule requires OpenShell Sandbox Supervisor OCSF audit events collected with the NVIDIA OpenShell integration.\nEnable `ocsf_json_enabled` in the OpenShell settings (globally or per sandbox) so the supervisor writes OCSF JSONL to\n`/var/log/openshell-ocsf.YYYY-MM-DD.jsonl`, make that directory readable by Elastic Agent (for example by mounting the\nsandbox `/var/log` on a volume shared with the agent), and add the integration to the agent policy with **Paths** set to\nthe mounted location. The integration's ingest pipeline normalizes the OCSF records to ECS, populating `observer.product`,\n`event.*`, `destination.*`, `process.*`, `container.*`, `http.*`, `url.*`, and `rule.*` in the `logs-openshell.ocsf-*`\ndata stream.",
+        "query": "data_stream.dataset : \"openshell.ocsf\" and event.category : \"network\" and network.direction : \"egress\" and\n  event.code : \"4001\" and event.type : \"connection\" and event.action : \"denied\" and\n  event.reason : \"transparent_tcp_policy_denied\" and\n  process.executable : *\n",
+        "references": [
+            "https://docs.nvidia.com/openshell/observability/logging",
+            "https://docs.nvidia.com/openshell/observability/ocsf-json-export",
+            "https://www.elastic.co/docs/reference/integrations/openshell"
+        ],
+        "related_integrations": [
+            {
+                "package": "openshell",
+                "version": ">=0.1.0"
+            }
+        ],
+        "required_fields": [
+            {
+                "ecs": true,
+                "name": "data_stream.dataset",
+                "type": "constant_keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.action",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.category",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.code",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.reason",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "event.type",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "network.direction",
+                "type": "keyword"
+            },
+            {
+                "ecs": true,
+                "name": "process.executable",
+                "type": "keyword"
+            }
+        ],
+        "risk_score": 47,
+        "rule_id": "72e4c965-f81b-420b-936e-9e7850da305e",
+        "setup": "This rule requires OpenShell Sandbox Supervisor OCSF audit events collected with the NVIDIA OpenShell integration.\nEnable `ocsf_json_enabled` in the OpenShell settings (globally or per sandbox) so the supervisor writes OCSF JSONL to\n`/var/log/openshell-ocsf.YYYY-MM-DD.jsonl`, make that directory readable by Elastic Agent (for example by mounting the\nsandbox `/var/log` on a volume shared with the agent), and add the integration to the agent policy with Paths set to\nthe mounted location. The integration's ingest pipeline normalizes the OCSF records to ECS, populating `observer.product`,\n`event.*`, `destination.*`, `process.*`, `container.*`, `http.*`, `url.*`, and `rule.*` in the `logs-openshell.ocsf-*`\ndata stream.",
+        "severity": "medium",
+        "tags": [
+            "Domain: Container",
+            "Domain: GenAI",
+            "Data Source: OpenShell",
+            "Use Case: Threat Detection",
+            "Tactic: Command and Control",
+            "Rule Type: New Terms",
+            "Resources: Investigation Guide"
+        ],
+        "threat": [
+            {
+                "framework": "MITRE ATT&CK",
+                "tactic": {
+                    "id": "TA0011",
+                    "name": "Command and Control",
+                    "reference": "https://attack.mitre.org/tactics/TA0011/"
+                },
+                "technique": [
+                    {
+                        "id": "T1105",
+                        "name": "Ingress Tool Transfer",
+                        "reference": "https://attack.mitre.org/techniques/T1105/"
+                    }
+                ]
+            },
+            {
+                "framework": "MITRE ATLAS",
+                "tactic": {
+                    "id": "AML.TA0014",
+                    "name": "Command and Control",
+                    "reference": "https://atlas.mitre.org/tactics/AML.TA0014/"
+                }
+            }
+        ],
+        "timestamp_override": "event.ingested",
+        "type": "new_terms",
+        "version": 2
+    },
+    "id": "72e4c965-f81b-420b-936e-9e7850da305e_2",
+    "type": "security-rule"
+}

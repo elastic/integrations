@@ -1,0 +1,145 @@
+---
+description: Parse F5 BIG-IP DoSL7 HSL semicolon key-value syslog.
+processors:
+  - set:
+      field: _temp.route
+      tag: set_route_dos
+      value: dos
+  - kv:
+      field: _temp.message
+      tag: kv_dos
+      field_split: ';'
+      value_split: '='
+      target_field: _temp.kv
+      trim_key: ' '
+      trim_value: ' "'
+      ignore_missing: true
+      ignore_failure: true
+  - date:
+      field: _temp.kv.date_time
+      tag: date_dos_date_time
+      target_field: '@timestamp'
+      timezone: '{{{_temp.date_timezone}}}'
+      formats:
+        - MMM dd yyyy HH:mm:ss
+        - MMM  d yyyy HH:mm:ss
+      if: ctx._temp?.kv?.date_time != null && ctx._temp.kv.date_time != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - date:
+      field: _temp.kv.timestamp
+      tag: date_dos_timestamp
+      target_field: '@timestamp'
+      timezone: '{{{_temp.date_timezone}}}'
+      formats:
+        - MMM dd yyyy HH:mm:ss
+        - MMM  d yyyy HH:mm:ss
+      if: ctx._temp?.kv?.date_time == null && ctx._temp?.kv?.timestamp != null && ctx._temp.kv.timestamp != ''
+      on_failure:
+        - append:
+            field: error.message
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: source.ip
+      tag: set_dos_source_ip
+      copy_from: _temp.kv.source_ip
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.source_ip != null && ctx._temp.kv.source_ip != ''
+  - set:
+      field: source.port
+      tag: set_dos_source_port
+      copy_from: _temp.kv.source_port
+      ignore_empty_value: true
+  - set:
+      field: destination.ip
+      tag: set_dos_destination_ip
+      copy_from: _temp.kv.destination_ip
+      ignore_empty_value: true
+  - set:
+      field: destination.ip
+      tag: set_dos_destination_ip_alias
+      copy_from: _temp.kv.dest_ip
+      ignore_empty_value: true
+      if: ctx.destination?.ip == null
+  - set:
+      field: destination.port
+      tag: set_dos_destination_port
+      copy_from: _temp.kv.destination_port
+      ignore_empty_value: true
+  - set:
+      field: observer.hostname
+      tag: set_dos_observer_hostname
+      copy_from: _temp.kv.hostname
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.hostname != null && ctx._temp.kv.hostname != ''
+  - append:
+      field: observer.ip
+      tag: set_dos_observer_ip
+      value: '{{{_temp.kv.bigip_mgmt_ip}}}'
+      allow_duplicates: false
+      if: ctx._temp?.kv?.bigip_mgmt_ip != null && ctx._temp.kv.bigip_mgmt_ip != '' && ctx._temp.kv.bigip_mgmt_ip != '::'
+  - set:
+      field: event.action
+      tag: set_dos_event_action
+      copy_from: _temp.kv.action
+      ignore_empty_value: true
+  - set:
+      field: event.code
+      tag: set_dos_event_code
+      copy_from: _temp.kv.errdefs_msgno
+      ignore_empty_value: true
+  - set:
+      field: url.path
+      tag: set_dos_url_path
+      copy_from: _temp.kv.client_request_uri
+      ignore_empty_value: true
+      if: ctx._temp?.kv?.client_request_uri != null && ctx._temp.kv.client_request_uri != 'N/A'
+  - rename:
+      field: _temp.kv.context_name
+      target_field: f5_bigip.syslog.virtual_server
+      tag: rename_dos_virtual_server
+      ignore_missing: true
+      if: ctx._temp?.kv?.context_name != null && ctx._temp.kv.context_name != ''
+  - set:
+      field: network.transport
+      tag: set_dos_network_transport
+      copy_from: _temp.kv.ip_protocol
+      ignore_empty_value: true
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_dos_blocking
+      value: dos:blocking
+      if: >-
+        ctx.event?.action instanceof String &&
+        (ctx.event.action.toLowerCase().contains('block') || ctx.event.action.toLowerCase().contains('drop'))
+  - set:
+      field: _temp.cat_key
+      tag: set_cat_key_dos
+      value: dos
+      if: ctx._temp?.cat_key == null
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

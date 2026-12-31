@@ -1,0 +1,26 @@
+rules:
+  - path: /subscriptions/00000000-0000-0000-0000-000000000003/metrics:getBatch
+    methods: [POST]
+    request_headers:
+      Authorization: ["^Bearer test-token$"]
+    query_params:
+      metricnames: "Percentage CPU"
+      aggregation: Average
+    request_body: '/"/subscriptions/00000000-0000-0000-0000-000000000003/resourceGroups/test-rg/providers/Microsoft\.Compute/virtualMachines/test-vm"/'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {
+            "values": [{
+              "resourceid": "/subscriptions/00000000-0000-0000-0000-000000000003/resourceGroups/test-rg/providers/Microsoft.Compute/virtualMachines/test-vm",
+              "value": [{
+                "name": {"value": "Percentage CPU"},
+                "unit": "Percent",
+                "timeseries": [{
+                  "data": [{"timeStamp": "{{ (now).Format "2006-01-02T15:04:00Z" }}", "average": 42}]
+                }]
+              }]
+            }]
+          }
