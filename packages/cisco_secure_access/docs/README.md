@@ -175,6 +175,7 @@ The `firewall` data stream provides cloud firewall flow records from the Cisco S
 | cisco_secure_access.firewall.private_app_group_id | Unique ID of the private resource group that the private resource belongs to. | keyword |  |
 | cisco_secure_access.firewall.private_flow | True if Secure Access applied a private access rule, false if it applied an internet access rule. | boolean |  |
 | cisco_secure_access.firewall.traffic_source | Source of the user-generated traffic. `0` Unknown, `1` VPN, `2` ZTNA, `3` Network Tunnel. | keyword |  |
+| cloud.availability_zone | Availability zone in which this host, resource, or service is located. | keyword |  |
 | cloud.provider | Name of the cloud provider. Example values are aws, azure, gcp, or digitalocean. | keyword |  |
 | cloud.region | Region in which this host, resource, or service is located. | keyword |  |
 | data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |  |
@@ -281,8 +282,9 @@ An example event for `firewall` looks as following:
         }
     },
     "cloud": {
+        "availability_zone": "eu-central-2b",
         "provider": "aws",
-        "region": "eu-central-2b"
+        "region": "eu-central-2"
     },
     "data_stream": {
         "dataset": "cisco_secure_access.firewall",
@@ -466,6 +468,7 @@ The `intrusion` data stream provides Intrusion Prevention System detections from
 | cisco_secure_access.intrusion.session_id | Unique identifier of a session used to group correlated events between services. | keyword |
 | cisco_secure_access.intrusion.severity | Vendor severity of the matching signature. Valid values are `HIGH`, `MEDIUM`, `LOW`, and `VERY LOW`. | keyword |
 | cisco_secure_access.intrusion.signature_list_id | Unique ID assigned to a default or custom signature list. | keyword |
+| cloud.availability_zone | Availability zone in which this host, resource, or service is located. | keyword |
 | cloud.provider | Name of the cloud provider. Example values are aws, azure, gcp, or digitalocean. | keyword |
 | cloud.region | Region in which this host, resource, or service is located. | keyword |
 | data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
@@ -567,8 +570,9 @@ An example event for `intrusion` looks as following:
         }
     },
     "cloud": {
+        "availability_zone": "eu-central-2b",
         "provider": "aws",
-        "region": "eu-central-2b"
+        "region": "eu-central-2"
     },
     "data_stream": {
         "dataset": "cisco_secure_access.intrusion",

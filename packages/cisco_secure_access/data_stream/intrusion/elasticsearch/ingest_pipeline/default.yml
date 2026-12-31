@@ -180,12 +180,29 @@ processors:
       value: aws
       if: ctx.json?.aws_region != null && ctx.json.aws_region != ''
   - set:
+      field: cloud.availability_zone
+      tag: set_cloud_availability_zone
+      copy_from: json.aws_region
+      ignore_empty_value: true
+      if: >-
+        ctx.json?.aws_region instanceof String
+        && /^[a-z]{2}(-[a-z]+)+-\d+[a-z]$/.matcher(ctx.json.aws_region).matches()
+  - set:
       field: cloud.region
       tag: set_cloud_region
       copy_from: json.aws_region
       override: true
       ignore_empty_value: true
       if: ctx.json?.aws_region != null && ctx.json.aws_region != ''
+  - gsub:
+      field: cloud.region
+      tag: gsub_cloud_region_zone_suffix
+      pattern: '(\d)[a-z]$'
+      replacement: '$1'
+      ignore_missing: true
+      if: >-
+        ctx.json?.aws_region instanceof String
+        && /^[a-z]{2}(-[a-z]+)+-\d+[a-z]$/.matcher(ctx.json.aws_region).matches()
   - rename:
       field: json.application_id
       tag: rename_application_id_to_network_application
@@ -334,11 +351,58 @@ processors:
           }
         }
 
-  - split:
-      field: cisco_secure_access.intrusion.identities
+  - script:
+      lang: painless
       tag: split_identities
-      separator: '\s*,\s*'
-      if: ctx.cisco_secure_access?.intrusion?.identities instanceof String && ctx.cisco_secure_access.intrusion.identities != ''
+      description: >-
+        Splits comma-separated identities. A comma inside a display name such as
+        "Johnson, Alice (alice@example.com)" stays in that identity when the
+        identity-type list is shorter than a naive comma split.
+      if: >-
+        ctx.cisco_secure_access?.intrusion?.identities instanceof String
+        && ctx.cisco_secure_access.intrusion.identities != ''
+      source: |-
+        String raw = ctx.cisco_secure_access.intrusion.identities;
+        def typesRaw = ctx.cisco_secure_access.intrusion.identity_types;
+        int typeCount = 1;
+        if (typesRaw instanceof String && typesRaw.length() > 0) {
+          typeCount = 0;
+          for (String t : typesRaw.split(',')) {
+            if (t.trim().length() > 0) {
+              typeCount++;
+            }
+          }
+          if (typeCount == 0) {
+            typeCount = 1;
+          }
+        }
+        List pieces = new ArrayList();
+        for (String p : raw.split(',')) {
+          String trimmed = p.trim();
+          if (trimmed.length() > 0) {
+            pieces.add(trimmed);
+          }
+        }
+        while (pieces.size() > typeCount) {
+          int mergeAt = -1;
+          for (int i = 0; i < pieces.size() - 1; i++) {
+            if (((String) pieces.get(i)).indexOf('(') < 0) {
+              mergeAt = i;
+              break;
+            }
+          }
+          if (mergeAt < 0) {
+            mergeAt = 0;
+          }
+          String merged = ((String) pieces.get(mergeAt)) + ', ' + ((String) pieces.get(mergeAt + 1));
+          pieces.set(mergeAt, merged);
+          pieces.remove(mergeAt + 1);
+        }
+        if (pieces.size() <= 1) {
+          ctx.cisco_secure_access.intrusion.identities = pieces.isEmpty() ? raw : pieces.get(0);
+        } else {
+          ctx.cisco_secure_access.intrusion.identities = pieces;
+        }
   - split:
       field: cisco_secure_access.intrusion.identity_types
       tag: split_identity_types
