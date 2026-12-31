@@ -50,7 +50,7 @@ Enter the URL without a trailing slash; the API paths are added automatically. E
 
 ### Which events are collected
 
-The first time it runs, the integration collects events from the period set by **Initial Interval**: the last 30 days by default, which is also the maximum. The Events API keeps events for 120 days, but the first run is limited to 30 days to keep its volume manageable. After that, it continues from the last event it collected, including after an Elastic Agent restart partway through collecting a batch of events. The document ID of each event is derived from its 1Password event ID (`event.id`), so an event collected more than once is stored only once.
+The first time it runs, the integration collects events from the period set by **Initial Interval**: the last 30 days by default, which is also the maximum. The Events API keeps events for 120 days, but the first run is limited to 30 days to keep its volume manageable. After that, it continues from the last event it collected, including after an Elastic Agent restart partway through collecting a batch of events. The document ID of each event is derived from its 1Password event ID (`event.id`), so an event collected more than once is stored only once. As 1Password's [polling guidance](https://www.1password.dev/events-api/v3/conventions#continuous-polling) recommends, each poll starts one minute before the last collected event, so events that become searchable late are still collected.
 
 While both the v3 and the legacy options are turned on, events are collected twice, once by each option, and appear on both sets of dashboards. Turn the legacy option off once events from v3 are arriving.
 
@@ -70,7 +70,7 @@ The v3 option has its own dashboards: **[Logs 1Password] Audit Events v3**, **[L
 
 ### Troubleshooting
 
-If the integration cannot collect events, it stores an error document in the `1password.audit_events_v3` data stream and marks the integration as degraded on the agent. Error documents appear straight away; search for `error.message: *` in Discover. The agent's health in Fleet can take several minutes to update.
+If the integration cannot collect events, it stores an error document in the `1password.audit_events_v3` data stream. Error documents appear straight away; search for `error.message: *` in Discover. The errors in the table below don't change the agent's health in Fleet, so check for error documents if no events arrive. Rate limits, server errors and network errors when requesting events also mark the integration as degraded on the agent, which can take several minutes to show in Fleet. In every case, the integration retries at the next interval and continues from where it stopped once the problem is fixed.
 
 | Error message contains | Likely cause |
 |---|---|

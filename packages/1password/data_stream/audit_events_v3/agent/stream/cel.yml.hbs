@@ -44,7 +44,14 @@ program: |-
                 }
               :
                 {
-                  "start_time": [since],
+                  // Start a minute before the saved position to pick up events that became
+                  // searchable late. Repeats are dropped by the document ID from event.id.
+                  "start_time": [
+                    state.?cursor.last_insert_time.hasValue() ?
+                      (timestamp(since) - duration("1m")).format(time_layout.RFC3339Nano)
+                    :
+                      since,
+                  ],
                   "max_page_size": ["1000"],
                 }
             ).format_query()
