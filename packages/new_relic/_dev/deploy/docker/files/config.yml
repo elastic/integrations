@@ -1,0 +1,26 @@
+rules:
+- path: /graphql
+  methods:
+  - POST
+  request_headers: &id001
+    API-Key:
+    - test-secret
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"actor\": {\n      \"account\": {\n        \"nrql\": {\n          \"results\": [\n            {\n              \"id\": \"5f0c1a3e-0000-4000-8000-000000000001\",\n              \"timestamp\": 1796119200000,\n              \"actionIdentifier\": \"user.login\",\n              \"actorEmail\": \"jane@example.com\",\n              \"actorId\": 1001,\n              \"actorIpAddress\": \"203.0.113.10\",\n              \"actorType\": \"user\",\n              \"description\": \"jane@example.com did user.login\",\n              \"scopeId\": \"1234567\",\n              \"scopeType\": \"account\",\n              \"targetId\": \"42\",\n              \"targetType\": \"user\"\n            }\n          ]\n        }\n      }\n    }\n  }\n}"
+  request_body: /.*OFFSET 2.*/
+- path: /graphql
+  methods:
+  - POST
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": {\n    \"actor\": {\n      \"account\": {\n        \"nrql\": {\n          \"results\": [\n            {\n              \"id\": \"5f0c1a3e-0000-4000-8000-000000000003\",\n              \"timestamp\": 1796119800000,\n              \"actionIdentifier\": \"synthetics_monitor.delete\",\n              \"actorEmail\": \"jane@example.com\",\n              \"actorId\": 1001,\n              \"actorIpAddress\": \"203.0.113.10\",\n              \"actorType\": \"user\",\n              \"description\": \"jane@example.com did synthetics_monitor.delete\",\n              \"scopeId\": \"1234567\",\n              \"scopeType\": \"account\",\n              \"targetId\": \"42\",\n              \"targetType\": \"monitor\"\n            },\n            {\n              \"id\": \"5f0c1a3e-0000-4000-8000-000000000002\",\n              \"timestamp\": 1796119500000,\n              \"actionIdentifier\": \"synthetics_secure_credential.view\",\n              \"actorEmail\": \"jane@example.com\"\
+      ,\n              \"actorId\": 1001,\n              \"actorIpAddress\": \"203.0.113.10\",\n              \"actorType\": \"user\",\n              \"description\": \"jane@example.com did synthetics_secure_credential.view\",\n              \"scopeId\": \"1234567\",\n              \"scopeType\": \"account\",\n              \"targetId\": \"42\",\n              \"targetType\": \"secure_credential\"\n            }\n          ]\n        }\n      }\n    }\n  }\n}"
+  request_body: /.*OFFSET 0.*/
