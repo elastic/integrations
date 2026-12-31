@@ -744,9 +744,14 @@ FROM logs-*
 | WHERE source.ip IS NOT NULL
 | DROP netbox.prefix.range_start, netbox.prefix.range_end
 | LOOKUP JOIN netbox.prefix_lookup ON source.ip >= netbox.prefix.range_start AND source.ip <= netbox.prefix.range_end
-| WHERE netbox.snapshot.time IS NULL OR netbox.snapshot.time > NOW() - 2 days
+| EVAL netbox_prefix_is_current = netbox.snapshot.time IS NULL OR netbox.snapshot.time > NOW() - 2 days
+| EVAL netbox.display = CASE(netbox_prefix_is_current, netbox.display), netbox.prefix._depth = CASE(netbox_prefix_is_current, netbox.prefix._depth), netbox.tenant.name = CASE(netbox_prefix_is_current, netbox.tenant.name), netbox.snapshot.time = CASE(netbox_prefix_is_current, netbox.snapshot.time)
+| DROP netbox_prefix_is_current
 | KEEP @timestamp, source.ip, netbox.display, netbox.prefix._depth, netbox.tenant.name, netbox.snapshot.time
 ```
+
+The `EVAL` expressions clear stale NetBox values while retaining the source log.
+This also covers a source IP that matches only stale lookup documents.
 
 Use `netbox.display` when a query needs the original CIDR string because ES|QL
 does not project the `ip_range` value in `netbox.prefix.prefix`. The
