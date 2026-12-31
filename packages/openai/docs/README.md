@@ -29,7 +29,7 @@ The OpenAI integration collects the following data streams:
 - `rate_limits`: Collects per-project, per-model rate limits.
 - `vector_stores`: Collects vector stores usage metrics.
 
-The `audio_speeches`, `audio_transcriptions`, `completions`, `embeddings`, `images` and `moderations` data streams also set ECS `gen_ai.*` fields: `gen_ai.provider.name` (`openai`), the bucket's model in `gen_ai.request.model` and `gen_ai.response.model`, and, on `completions`, `embeddings` and `moderations`, the token counts in `gen_ai.usage.*`. Each document is a usage bucket that adds up many API calls, not a single request. The usage API reports one model name per bucket, usually the dated snapshot that served the calls, so it fills both model fields. On `completions`, `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` include text and audio tokens, and `gen_ai.usage.cache_read.input_tokens` is already part of `gen_ai.usage.input_tokens`. The `code_interpreter_sessions`, `rate_limits`, and `vector_stores` data streams set only `gen_ai.provider.name`.
+The `audio_speeches`, `audio_transcriptions`, `completions`, `embeddings`, `images` and `moderations` data streams also set ECS `gen_ai.*` fields: `gen_ai.provider.name` (`openai`), the bucket's model in `gen_ai.request.model` and `gen_ai.response.model`, and, on `completions`, `embeddings` and `moderations`, the token counts in `gen_ai.usage.*`. Each document is a usage bucket that adds up many API calls, not a single request. The usage API reports one model name per bucket, usually the dated snapshot that served the calls, so it fills both model fields. On `completions`, `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` are copied from the API totals, which already include text, audio, and image tokens, and `gen_ai.usage.cache_read.input_tokens` is already part of `gen_ai.usage.input_tokens`. The `code_interpreter_sessions`, `rate_limits`, and `vector_stores` data streams set only `gen_ai.provider.name`.
 
 > Note: Users can view OpenAI metrics in the `logs-*` index pattern using Kibana Discover.
 
@@ -693,10 +693,10 @@ An example event for `completions` looks as following:
 | openai.base.user_id | Identifier of the user | keyword |  |
 | openai.completions.batch | Whether the request was processed as a batch | boolean |  |
 | openai.completions.input_audio_tokens | Number of audio input tokens used, including cached tokens | long |  |
-| openai.completions.input_cached_tokens | Number of text input tokens that has been cached from previous requests. For customers subscribe to scale tier, this includes scale tier tokens | long |  |
-| openai.completions.input_tokens | Number of text input tokens used, including cached tokens. For customers subscribe to scale tier, this includes scale tier tokens | long |  |
+| openai.completions.input_cached_tokens | Number of cached input tokens used across text, audio, and image inputs. For customers subscribe to scale tier, this includes scale tier tokens | long |  |
+| openai.completions.input_tokens | Number of input tokens used across text, audio, and image inputs, including cached tokens. For customers subscribe to scale tier, this includes scale tier tokens | long |  |
 | openai.completions.output_audio_tokens | Number of audio output tokens used | long |  |
-| openai.completions.output_tokens | Number of text output tokens used. For customers subscribe to scale tier, this includes scale tier tokens | long |  |
+| openai.completions.output_tokens | Number of output tokens used across text, audio, and image outputs. For customers subscribe to scale tier, this includes scale tier tokens | long |  |
 | openai.embeddings.input_tokens | Number of input tokens used. | long |  |
 | openai.images.images | Number of images processed | long |  |
 | openai.images.size | Image size (dimension of the generated image) | keyword |  |

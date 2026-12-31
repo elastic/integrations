@@ -99,46 +99,20 @@ processors:
         description: Same bucket model name as gen_ai.request.model.
         ignore_empty_value: true
         if: ctx.openai?.base?.model != null
-    - script:
-        tag: set_gen_ai_usage_tokens
-        lang: painless
-        description: Text plus audio tokens. Text input tokens already include cached tokens, so cache read is not added again.
-        source: |
-          if (!(ctx.openai instanceof Map) || !(ctx.openai.completions instanceof Map)) {
-            return;
-          }
-          Map c = ctx.openai.completions;
-          Map usage = new HashMap();
-          boolean any = false;
-          if (c.input_tokens instanceof Number || c.input_audio_tokens instanceof Number) {
-            long i = 0;
-            if (c.input_tokens instanceof Number) {
-              i += ((Number) c.input_tokens).longValue();
-            }
-            if (c.input_audio_tokens instanceof Number) {
-              i += ((Number) c.input_audio_tokens).longValue();
-            }
-            usage.input_tokens = i;
-            any = true;
-          }
-          if (c.output_tokens instanceof Number || c.output_audio_tokens instanceof Number) {
-            long o = 0;
-            if (c.output_tokens instanceof Number) {
-              o += ((Number) c.output_tokens).longValue();
-            }
-            if (c.output_audio_tokens instanceof Number) {
-              o += ((Number) c.output_audio_tokens).longValue();
-            }
-            usage.output_tokens = o;
-            any = true;
-          }
-          if (!any) {
-            return;
-          }
-          if (!(ctx.gen_ai instanceof Map)) {
-            ctx.gen_ai = new HashMap();
-          }
-          ctx.gen_ai.usage = usage;
+    - set:
+        tag: set_gen_ai_usage_input_tokens
+        field: gen_ai.usage.input_tokens
+        copy_from: openai.completions.input_tokens
+        description: The API total already includes text, audio, image, and cached tokens, so no other counter is added.
+        ignore_empty_value: true
+        if: ctx.openai?.completions?.input_tokens != null
+    - set:
+        tag: set_gen_ai_usage_output_tokens
+        field: gen_ai.usage.output_tokens
+        copy_from: openai.completions.output_tokens
+        description: The API total already includes text, audio, and image tokens, so no other counter is added.
+        ignore_empty_value: true
+        if: ctx.openai?.completions?.output_tokens != null
     - set:
         tag: set_gen_ai_usage_cache_read_input_tokens
         field: gen_ai.usage.cache_read.input_tokens
