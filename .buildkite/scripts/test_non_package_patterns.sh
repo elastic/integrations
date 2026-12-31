@@ -65,6 +65,7 @@ NON_PACKAGE_PATHS=(
     ".github/CODEOWNERS"
     ".github/ISSUE_TEMPLATE/bug_report.md"
     ".github/PULL_REQUEST_TEMPLATE.md"
+    ".github/copilot-instructions.md"
     ".gitignore"
     ".mergify.yml"
     "catalog-info.yaml"
@@ -81,6 +82,9 @@ NON_PACKAGE_PATHS=(
     "docs/some/nested/page.md"
     "CODE_OF_CONDUCT.md"
     "CONTRIBUTING.md"
+    "CLAUDE.md"
+    "AGENTS.md"
+    "AI.md"
     "README.md"
 )
 
