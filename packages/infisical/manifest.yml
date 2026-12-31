@@ -1,0 +1,79 @@
+format_version: 3.6.5
+name: infisical
+title: Infisical
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect audit logs from Infisical with Elastic Agent.
+type: integration
+categories:
+- security
+conditions:
+  kibana:
+    version: ^9.4.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/infisical-logo.svg
+  title: Infisical logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: infisical
+  title: Infisical
+  description: Collect audit logs from Infisical with Elastic Agent.
+  deployment_modes:
+    default:
+      enabled: true
+    agentless:
+      enabled: true
+      release: beta
+      organization: security
+      division: engineering
+      team: security-service-integrations
+  inputs:
+  - type: cel
+    title: Collect Infisical audit logs via API
+    description: Collecting the Infisical audit logs through the API.
+    vars:
+    - name: url
+      type: text
+      title: Infisical URL
+      description: 'URL of Infisical: `https://us.infisical.com`, `https://eu.infisical.com`, or your own server.'
+      multi: false
+      required: true
+      show_user: true
+      default: https://us.infisical.com
+    - name: access_token
+      type: password
+      title: Access Token
+      description: Token of a machine identity (Token Auth) that can read the audit logs of the organization.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+owner:
+  github: zmour
+  type: community
