@@ -1,0 +1,187 @@
+# LangSmith Integration
+
+The LangSmith integration collects the **audit log** of a LangSmith organization: API keys, members, roles, single sign-on, secrets, exports and deletions, from the [LangSmith API](https://docs.langchain.com/langsmith/audit-logs). It does not collect the traces of your applications. The events use the OCSF format, API Activity class.
+
+## What you can do with it
+
+- Alert on new API keys, service keys and access tokens.
+- Audit changes to single sign-on, roles and access policies.
+- See who exported or deleted datasets and traces.
+
+## Data streams
+
+- **`audit`**: Audit log of a LangSmith organization: API keys, members, roles, single sign-on, secrets, exports and deletions.
+
+## Requirements
+
+Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](https://www.elastic.co/guide/en/fleet/current/elastic-agent-installation.html).
+
+## Setup
+
+Audit logs need the LangSmith **Enterprise** plan.
+
+1. As an organization administrator, open **Settings > API Keys** and create a service key whose role has the permission `organization:audit-logs:read`.
+2. Copy the identifier of the organization from its settings.
+3. Fill in both.
+
+### Enable the integration in Elastic
+
+1. In Kibana go to **Management > Integrations**.
+2. Search for **LangSmith** and select it.
+3. Click **Add LangSmith**.
+4. Fill in the settings described above.
+5. Click **Save and continue**.
+
+### Proxy
+
+If the Elastic Agent reaches the internet through a proxy, set **Proxy URL** under the advanced settings (for example `http://user:password@proxy.example.com:3128`). Every API request of the integration, including token requests, goes through it.
+
+## Troubleshooting
+
+- An HTTP 401 or 403 error means that the credential is wrong, or that it cannot read the audit log.
+- If documents have `event.kind: pipeline_error`, the `error.message` field describes the parsing problem.
+
+## Reference
+
+### Audit log
+
+Audit log of a LangSmith organization: API keys, members, roles, single sign-on, secrets, exports and deletions.
+
+An example event for `audit` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-01T10:10:00.000Z",
+    "agent": {
+        "ephemeral_id": "0d8f6e2a-5c1f-4b7e-9d2a-3f4e5a6b7c8d",
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "name": "docker-fleet-agent",
+        "type": "filebeat",
+        "version": "9.4.0"
+    },
+    "data_stream": {
+        "dataset": "langsmith.audit",
+        "namespace": "default",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "8.17.0"
+    },
+    "elastic_agent": {
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "snapshot": false,
+        "version": "9.4.0"
+    },
+    "event": {
+        "action": "delete_dataset",
+        "category": [
+            "configuration"
+        ],
+        "dataset": "langsmith.audit",
+        "id": "5f0c1a3e-0000-4000-8000-000000000003",
+        "kind": "event",
+        "module": "langsmith",
+        "outcome": "failure",
+        "type": [
+            "deletion"
+        ]
+    },
+    "http": {
+        "request": {
+            "method": "POST"
+        },
+        "response": {
+            "status_code": 403
+        }
+    },
+    "input": {
+        "type": "cel"
+    },
+    "langsmith": {
+        "audit": {
+            "activity_id": 1,
+            "activity_name": "Create",
+            "category_name": "Application Activity",
+            "category_uid": 6,
+            "class_name": "API Activity",
+            "class_uid": 6003,
+            "resources": [
+                {
+                    "uid": "res-1"
+                }
+            ],
+            "severity_id": 99,
+            "status": "Failure",
+            "status_id": 2,
+            "time": 1796119800000,
+            "type_uid": 600301,
+            "unmapped": {
+                "note": "example"
+            }
+        }
+    },
+    "related": {
+        "ip": [
+            "203.0.113.10"
+        ],
+        "user": [
+            "u-1"
+        ]
+    },
+    "source": {
+        "as": {
+            "number": 64502,
+            "organization": {
+                "name": "Documentation ASN"
+            }
+        },
+        "geo": {
+            "city_name": "Madrid",
+            "continent_name": "Europe",
+            "country_iso_code": "ES",
+            "country_name": "Spain",
+            "location": {
+                "lat": 40.41639,
+                "lon": -3.7025
+            },
+            "region_iso_code": "ES-M",
+            "region_name": "Madrid"
+        },
+        "ip": "203.0.113.10",
+        "port": 443
+    },
+    "tags": [
+        "forwarded",
+        "langsmith-audit"
+    ],
+    "user": {
+        "id": "u-1"
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| input.type | Type of filebeat input. | keyword |
+| langsmith.audit.activity_id | Activity id as reported by LangSmith. | keyword |
+| langsmith.audit.activity_name | Type of activity in the OCSF format. | keyword |
+| langsmith.audit.category_name | Category name as reported by LangSmith. | keyword |
+| langsmith.audit.category_uid | Category uid as reported by LangSmith. | keyword |
+| langsmith.audit.class_name | Class name as reported by LangSmith. | keyword |
+| langsmith.audit.class_uid | Class uid as reported by LangSmith. | keyword |
+| langsmith.audit.resources | Objects concerned. | flattened |
+| langsmith.audit.severity_id | Severity id as reported by LangSmith. | keyword |
+| langsmith.audit.status | Result: Success, Failure or Unknown. | keyword |
+| langsmith.audit.status_id | Status id as reported by LangSmith. | keyword |
+| langsmith.audit.time | Time of the event in milliseconds. | long |
+| langsmith.audit.type_uid | Type uid as reported by LangSmith. | keyword |
+| langsmith.audit.unmapped | Original record and other details. | flattened |
+
