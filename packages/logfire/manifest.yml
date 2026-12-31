@@ -1,0 +1,80 @@
+format_version: 3.6.5
+name: logfire
+title: Pydantic Logfire
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect audit logs from Pydantic Logfire with Elastic Agent.
+type: integration
+categories:
+- security
+- observability
+conditions:
+  kibana:
+    version: ^9.4.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/logfire-logo.svg
+  title: Pydantic Logfire logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: logfire
+  title: Pydantic Logfire
+  description: Collect audit logs from Pydantic Logfire with Elastic Agent.
+  deployment_modes:
+    default:
+      enabled: true
+    agentless:
+      enabled: true
+      release: beta
+      organization: security
+      division: engineering
+      team: security-service-integrations
+  inputs:
+  - type: cel
+    title: Collect Pydantic Logfire audit logs via API
+    description: Collecting the Pydantic Logfire audit logs through the API.
+    vars:
+    - name: url
+      type: text
+      title: Pydantic Logfire URL
+      description: 'API base URL: `https://api-us.pydantic.dev/api`, or `https://api-eu.pydantic.dev/api` in Europe.'
+      multi: false
+      required: true
+      show_user: true
+      default: https://api-us.pydantic.dev/api
+    - name: api_token
+      type: password
+      title: API Token
+      description: Logfire API token with the scope `organization:auditlog`.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+owner:
+  github: zmour
+  type: community
