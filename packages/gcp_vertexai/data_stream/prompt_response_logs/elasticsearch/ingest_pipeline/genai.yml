@@ -193,8 +193,9 @@ processors:
   - script:
       tag: script_set_gen_ai_usage_tokens
       description: >-
-        Copy Gemini promptTokenCount to gen_ai.usage.input_tokens. Output tokens are
-        candidatesTokenCount plus thoughtsTokenCount.
+        Input tokens are promptTokenCount plus toolUsePromptTokenCount, which Vertex
+        reports separately. promptTokenCount already includes cached tokens. Output
+        tokens are candidatesTokenCount plus thoughtsTokenCount.
       lang: painless
       if: ctx.gcp?.vertexai?.prompt_response_logs?.full_response?.usage_metadata instanceof Map
       source: |
@@ -202,7 +203,11 @@ processors:
         ctx.gen_ai = ctx.gen_ai ?: new HashMap();
         ctx.gen_ai.usage = ctx.gen_ai.usage ?: new HashMap();
         if (u.prompt_token_count instanceof Number) {
-          ctx.gen_ai.usage.input_tokens = ((Number) u.prompt_token_count).longValue();
+          long inputTokens = ((Number) u.prompt_token_count).longValue();
+          if (u.tool_use_prompt_token_count instanceof Number) {
+            inputTokens += ((Number) u.tool_use_prompt_token_count).longValue();
+          }
+          ctx.gen_ai.usage.input_tokens = inputTokens;
         }
         long out = 0;
         boolean has = false;
