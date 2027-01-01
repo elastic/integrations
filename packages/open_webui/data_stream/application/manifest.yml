@@ -1,0 +1,83 @@
+title: Open WebUI application logs
+type: logs
+streams:
+  - input: filestream
+    title: Open WebUI application logs from files
+    description: Collect Open WebUI application logs (JSON log records, plain-text lines and Python tracebacks written to stdout and stderr) from a log file.
+    enabled: false
+    template_path: filestream.yml.hbs
+    vars:
+      - name: paths
+        type: text
+        title: Paths
+        description: >-
+          Paths of the files that hold the Open WebUI standard output and standard error. Open WebUI writes its application log to stdout, so the log must be captured in a file first, for example by redirecting the output of the process (`open-webui serve >> /var/log/open_webui/app.log 2>&1`) or with the Docker `json-file` logging driver (`/var/lib/docker/containers/<container id>/<container id>-json.log`; enable **Docker json-file logs** below). Do not use a glob that matches the logs of other containers.
+        multi: true
+        required: true
+        show_user: true
+        default:
+          - /var/log/open_webui/*.log
+      - name: container_logs
+        type: bool
+        title: Docker json-file logs
+        description: >-
+          Enable when the files are Docker `json-file` (or CRI) container logs, for example `/var/lib/docker/containers/<container id>/<container id>-json.log`. Elastic Agent then unwraps the Docker JSON envelope and reads the log time and the output stream (`stdout` or `stderr`) from it.
+        multi: false
+        required: false
+        show_user: true
+        default: false
+      - name: exclude_files
+        type: text
+        title: Exclude Files
+        description: List of regular expressions matching files that Elastic Agent ignores. Rotated, compressed files must not be read.
+        multi: true
+        required: false
+        show_user: false
+        default:
+          - \.gz$
+          - \.zip$
+      - name: ignore_older
+        type: text
+        title: Ignore events older than
+        description: >-
+          If set, files that were not modified within the specified time span are ignored. Valid time units are "ns", "us" (or "µs"), "ms", "s", "m", "h". For example: `72h`.
+        multi: false
+        required: false
+        show_user: false
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - open_webui-application
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        multi: false
+        required: false
+        show_user: false
+      - name: condition
+        type: text
+        title: Condition
+        description: >-
+          Condition to filter when to collect this input. See [Dynamic Input Configuration](https://www.elastic.co/guide/en/fleet/current/dynamic-input-configuration.html) for details.
+        multi: false
+        required: false
+        show_user: false
+elasticsearch:
+  index_template:
+    mappings:
+      subobjects: false

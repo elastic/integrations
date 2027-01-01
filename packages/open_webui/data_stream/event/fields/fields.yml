@@ -1,0 +1,56 @@
+- name: open_webui.event
+  type: group
+  fields:
+    - name: actor
+      type: group
+      fields:
+        - name: created_at
+          type: date
+          description: Time the acting account was created.
+        - name: email
+          type: keyword
+          description: Email address of an actor that is not a user.
+        - name: id
+          type: keyword
+          description: Id of an actor that is not a user. The id of a user actor is in user.id.
+        - name: name
+          type: keyword
+          description: Name of an actor that is not a user. The name of a user actor is in user.full_name.
+        - name: role
+          type: keyword
+          description: Role of an actor that is not a user. The role of a user actor is in user.roles.
+        - name: type
+          type: keyword
+          description: Type of the actor, for example `user`.
+        - name: updated_at
+          type: date
+          description: Time the acting account was last updated.
+    - name: auth_method
+      type: keyword
+      description: Authentication method of an authentication event (data.auth_method), for example `password`, `ldap` or `oauth`.
+    - name: data
+      type: flattened
+      ignore_above: 8191
+      description: >-
+        Event-specific attributes. Open WebUI truncates string values at 1000 characters. The model output of chat.response_completed is moved to gen_ai.output.messages.
+    - name: operation
+      type: keyword
+      description: Operation of the event, for example `role_updated`.
+    - name: resource
+      type: keyword
+      description: Type of resource the event is about, for example `user` or `model.provider_config`.
+    - name: schema
+      type: keyword
+      description: Version of the event schema.
+    - name: source
+      type: keyword
+      description: Origin of the action, for example `api`, `password`, `ldap`, `oauth` or `admin`.
+    - name: subject
+      type: group
+      fields:
+        - name: id
+          type: keyword
+          description: Id of the resource the event acts on. A user subject is also in user.target.id and a group subject in group.id.
+        - name: type
+          type: keyword
+          description: Type of the resource the event acts on, for example `user`, `group` or `chat`.

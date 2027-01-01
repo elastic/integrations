@@ -1,0 +1,75 @@
+paths:
+{{#each paths as |path|}}
+  - {{escape_string path}}
+{{/each}}
+{{#if exclude_files}}
+prospector.scanner.exclude_files:
+{{#each exclude_files as |pattern|}}
+  - {{escape_string pattern}}
+{{/each}}
+{{/if}}
+{{#if ignore_older}}
+ignore_older: {{escape_string ignore_older}}
+{{/if}}
+parsers:
+{{#if container_logs}}
+  - container:
+      stream: all
+      format: auto
+{{/if}}
+  # Python tracebacks are joined in three steps, so that one error is one event. JSON records
+  # and other plain-text lines never match, so they stay single-line events.
+  # 1. The continuation lines of a traceback (stack frames, the lines of an exception group
+  #    that start with `|` or with the `+-` separators) and its last line are joined to the line
+  #    that starts it. The header `  + Exception Group Traceback` is not a continuation, it
+  #    starts a new event. The last line is an exception name followed by `:` or the end of
+  #    the line: any module-qualified name (`httpx.ReadTimeout`), names ending in Error,
+  #    Exception, Timeout, Interrupt, Exit or Cancelled, the base Exception classes and the
+  #    built-ins without such a suffix.
+  - multiline:
+      type: pattern
+      pattern: '^(\s+File "|\s{4,}\S|\s+\.\.\.|\s+(\||\+-)|During handling of the above exception|The above exception was the direct cause|([A-Za-z_]\w*\.)+[A-Z]\w*(:|$)|(\w+\.)*(\w+(Error|Exception|Timeout|Interrupt|Exit|Cancelled)|Exception|BaseException|(Base)?ExceptionGroup|StopIteration|StopAsyncIteration|KeyboardInterrupt|SystemExit|GeneratorExit)(:|$))'
+      negate: false
+      match: after
+      max_lines: 500
+      timeout: 5s
+  # 2. The message line that uvicorn writes before the traceback (`Exception in ASGI
+  #    application`, with or without the `ERROR:` prefix), and the line that links a traceback
+  #    to the next one of a chained exception (`During handling of the above exception, another
+  #    exception occurred:` or `The above exception was the direct cause of the following
+  #    exception:`), are joined to the traceback that follows them. The blank lines around the
+  #    link line are empty messages.
+  - multiline:
+      type: pattern
+      pattern: '^((\w+:\s+)?Exception in ASGI application\s*|\s*)$|(During handling of the above exception, another exception occurred|The above exception was the direct cause of the following exception):\s*$'
+      negate: false
+      match: before
+      max_lines: 500
+      timeout: 2s
+  # 3. A traceback that starts with the link line belongs to the chain before it. Blank lines
+  #    that step 2 joined in front of the link line do not prevent the match (leading whitespace
+  #    is allowed).
+  - multiline:
+      type: pattern
+      pattern: '^\s*(During handling of the above exception, another exception occurred|The above exception was the direct cause of the following exception):'
+      negate: false
+      match: after
+      max_lines: 500
+      timeout: 2s
+{{#if condition}}
+condition: {{escape_string condition}}
+{{/if}}
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{escape_string tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

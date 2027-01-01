@@ -1,0 +1,188 @@
+dashboards:
+  - id: open_webui-application
+    name: "[Logs Open WebUI] Application & Webhooks"
+    description: >-
+      Open WebUI application log and webhook events: application errors and warnings, log levels, HTTP status codes and the events sent by the Open WebUI webhook.
+    minimum_kibana_version: "9.4.0"
+    time_range:
+      from: "now-24h"
+      to: "now"
+    settings:
+      margins: true
+      sync:
+        cursor: true
+        tooltips: false
+        colors: false
+    filters:
+      - field: data_stream.dataset
+        in:
+          - open_webui.event
+          - open_webui.application
+    controls:
+      - type: options
+        label: Category
+        data_view: logs-*
+        field: event.category
+    panels:
+      - title: Navigation
+        size: {w: 48, h: 2}
+        links:
+          layout: horizontal
+          items:
+            - label: Security & Audit
+              dashboard: open_webui-security-audit
+              with_time: true
+              with_filters: false
+            - label: GenAI Usage
+              dashboard: open_webui-genai-usage
+              with_time: true
+              with_filters: false
+            - label: Inventory
+              dashboard: open_webui-inventory
+              with_time: true
+              with_filters: false
+            - label: Application & Webhooks
+              dashboard: open_webui-application
+              with_time: true
+              with_filters: false
+      - title: Key metrics
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Application errors
+              hide_title: true
+              size: {w: 12, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.application-*
+                  - WHERE log.level IN ("error", "critical")
+                  - STATS `Application errors` = COUNT(*)
+                primary:
+                  field: Application errors
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Application warnings
+              hide_title: true
+              size: {w: 12, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.application-*
+                  - WHERE log.level == "warning"
+                  - STATS `Application warnings` = COUNT(*)
+                primary:
+                  field: Application warnings
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Application log records
+              hide_title: true
+              size: {w: 12, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.application-*
+                  - STATS `Application log records` = COUNT(*)
+                primary:
+                  field: Application log records
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Webhook events
+              hide_title: true
+              size: {w: 12, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.event-*
+                  - STATS `Webhook events` = COUNT(*)
+                primary:
+                  field: Webhook events
+                  format: {type: custom, pattern: '0,0.[00]a'}
+      - title: Trends over time
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Webhook events over time
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.event-*
+                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart
+                  - EVAL Category = COALESCE(event.category, "unknown")
+                  - STATS Events = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Category
+                  - SORT time_bucket ASC
+                dimension: {field: time_bucket, data_type: date}
+                metrics:
+                  - field: Events
+                breakdown: {field: Category}
+                legend: {visible: show, position: bottom}
+            - title: Application logs by level
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.application-*
+                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart
+                  - EVAL Level = COALESCE(log.level, "unparsed")
+                  - STATS Records = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Level
+                  - SORT time_bucket ASC
+                dimension: {field: time_bucket, data_type: date}
+                metrics:
+                  - field: Records
+                breakdown: {field: Level}
+                legend: {visible: show, position: bottom}
+      - title: Breakdowns
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Webhook events by action
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.event-*
+                  - WHERE event.action IS NOT NULL
+                  - STATS Events = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY Action = event.action, Category = event.category
+                  - SORT Events DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Action
+                  - field: Category
+                metrics:
+                  - field: Events
+                  - field: Failures
+            - title: Application HTTP status codes
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.application-*
+                  - WHERE http.response.status_code IS NOT NULL
+                  - STATS Requests = COUNT(*) BY Status = TO_STRING(http.response.status_code)
+                  - SORT Status ASC
+                dimension: {field: Status}
+                metrics:
+                  - field: Requests
+      - title: Application errors
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Top 20 error and warning messages
+              size: {w: 48, h: 29}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.application-*
+                  - WHERE log.level IN ("error", "critical", "warning")
+                  - STATS Records = COUNT(*), `Last seen` = MAX(@timestamp) BY Level = log.level, Logger = COALESCE(log.logger, "-"), Message = message
+                  - SORT Records DESC
+                  - LIMIT 20
+                breakdowns:
+                  - field: Level
+                  - field: Logger
+                  - field: Message
+                metrics:
+                  - field: Records
+                  - field: Last seen

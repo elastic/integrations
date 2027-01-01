@@ -1,0 +1,52 @@
+- name: open_webui.feedback
+  type: group
+  fields:
+    - name: chat_id
+      type: keyword
+      description: Id of the chat the feedback was given in, from the feedback metadata. For a chat that is not saved (a temporary, channel or folder chat) it carries a prefix and is not a conversation id; the id of a saved chat is also in gen_ai.conversation.id.
+    - name: comment
+      type: text
+      description: Free-text comment the user left with the feedback.
+    - name: created_at
+      type: date
+      description: Time the feedback was first given.
+    - name: data
+      type: flattened
+      ignore_above: 8191
+      description: Remaining feedback data that has no dedicated field, such as the detailed rating. Objects nested more than 20 levels are stored as JSON strings.
+    - name: id
+      type: keyword
+      description: Id of the feedback record.
+    - name: message_id
+      type: keyword
+      description: Id of the chat message the feedback was given on.
+    - name: meta
+      type: flattened
+      ignore_above: 8191
+      description: Remaining feedback metadata that has no dedicated field. The chat snapshot that Open WebUI can attach to a feedback is not collected.
+    - name: model_id
+      type: keyword
+      description: Id of the model whose response was rated. Also in gen_ai.request.model.
+    - name: rating
+      type: long
+      description: Rating given by the user. Open WebUI uses 1 for a thumbs up and -1 for a thumbs down.
+    - name: reason
+      type: keyword
+      ignore_above: 1024
+      description: Reason the user picked for the rating.
+    - name: sibling_model_ids
+      type: keyword
+      description: Ids of the other models that answered the same prompt, when the feedback comes from a side-by-side comparison.
+    - name: tags
+      type: keyword
+      ignore_above: 1024
+      description: Tags the user attached to the feedback.
+    - name: type
+      type: keyword
+      description: Type of the feedback, `rating`.
+    - name: updated_at
+      type: date
+      description: Time the feedback was last updated. This is the event time (`@timestamp`).
+    - name: version
+      type: long
+      description: Version of the feedback record.

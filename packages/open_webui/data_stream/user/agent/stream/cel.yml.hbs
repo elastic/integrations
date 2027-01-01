@@ -1,0 +1,150 @@
+interval: {{escape_string interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{escape_string proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{escape_string http_client_timeout}}
+{{/if}}
+resource.url: {{escape_string url}}
+state:
+  api_key: {{escape_string api_key}}
+redact:
+  fields:
+    - api_key
+program: |-
+  // Full-inventory walk: GET /api/v1/users/ page by page (the server fixes the
+  // page size), sorted by the unique email so the order is deterministic (the
+  // server applies no tiebreaker to other sort keys). The position of an unfinished walk lives in cursor.next so a
+  // restart resumes it; a finished walk clears it and the next interval starts
+  // again from page 1.
+  {
+    "page": int(state.?cursor.next.page.orValue(1)),
+    "collected": int(state.?cursor.next.collected.orValue(0)),
+    // Page size observed on page 1 and the first user id of the previous page,
+    // used to stop a walk the server does not advance.
+    "page_size": int(state.?cursor.next.page_size.orValue(0)),
+    "first_id": state.?cursor.next.first_id.orValue(null),
+    // Address of the collected instance (host, port and path of the configured
+    // URL, without credentials), added to every record so that records of
+    // different instances never share a document ID.
+    "instance": try(state.url.parse_url()).as(u,
+      (type(u) == map && u.Host != "") ? (u.Host.to_lower() + u.Path.trim_right("/")) : string(state.url)
+    ),
+  }.as(next,
+    state.with(
+      request(
+        "GET",
+        state.url.trim_right("/") + "/api/v1/users/?" + {
+          "page": [string(next.page)],
+          "order_by": ["email"],
+          "direction": ["asc"],
+        }.format_query()
+      ).with(
+        {
+          "Header": {
+            "Authorization": ["Bearer " + state.api_key],
+          },
+        }
+      ).do_request().as(resp,
+        (resp.StatusCode != 200) ?
+          {
+            "events": {
+              "error": {
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": "GET /api/v1/users/: " + (
+                  (size(resp.Body) == 0) ?
+                    (string(resp.Status) + " (" + string(resp.StatusCode) + ")")
+                  : (size(try(string(resp.Body))) > 512) ?
+                    (try(string(resp.Body)).substring(0, 512) + "...")
+                  :
+                    try(string(resp.Body))
+                ),
+              },
+            },
+            "want_more": false,
+          }
+        :
+          try(resp.Body.decode_json()).as(body,
+            (type(body) == map && has(body.users) && type(body.users) == list) ?
+              body.users.filter(u, type(u) == map).as(users,
+                {
+                  // settings holds per-user UI and tool preferences, which can
+                  // include credentials for direct connections and tool valves. It
+                  // is not inventory data, so it never leaves the agent.
+                  // An empty page publishes a placeholder so the cursor reset is kept.
+                  "events": (size(users) > 0) ?
+                    dyn(users.map(u, {"message": u.drop("settings").with({"instance": next.instance}).encode_json()}))
+                  :
+                    dyn([{"retry": true}]),
+                  // More pages remain while the page held users, fewer users than
+                  // the reported total have been collected, the page was as full
+                  // as page 1, and the server advanced past the previous page. A
+                  // missing or non-numeric total ends the walk. A run reads at
+                  // most 1000 pages (the page number is a multiple of 1000); an
+                  // unfinished walk keeps its position in cursor.next and the
+                  // next run resumes it.
+                  "more": size(users) > 0 && type(body.?total.orValue(null)) in [int, uint, double] &&
+                  double(next.collected + size(body.users)) < double(body.total) &&
+                  size(body.users) >= next.page_size && (next.page == 1 || users[0].?id.orValue(null) != next.first_id),
+                }.as(out,
+                  out.drop("more").with(
+                    {
+                      "want_more": out.more && (next.page % 1000 != 0),
+                      "cursor": out.more ?
+                        {
+                          "next": {
+                            "page": next.page + 1,
+                            "collected": next.collected + size(body.users),
+                            "page_size": (next.page == 1) ? size(body.users) : next.page_size,
+                            "first_id": users[0].?id.orValue(null),
+                          },
+                        }
+                      :
+                        {},
+                    }
+                  )
+                )
+              )
+            :
+              {
+                "events": {
+                  "error": {
+                    "code": string(resp.StatusCode),
+                    "id": string(resp.Status),
+                    "message": "GET /api/v1/users/: unexpected response body: " + (
+                      (size(try(string(resp.Body))) > 512) ?
+                        (try(string(resp.Body)).substring(0, 512) + "...")
+                      :
+                        try(string(resp.Body))
+                    ),
+                  },
+                },
+                "want_more": false,
+              }
+          )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{escape_string tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+- drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}

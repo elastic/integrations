@@ -1,0 +1,507 @@
+---
+description: >-
+  Parse Open WebUI user inventory records (one user object of GET /api/v1/users/ per
+  document) into user entity snapshots.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.6.0'
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      tag: json_event_original
+      target_field: json
+      if: ctx.event?.original != null
+  - fail:
+      tag: fail_json_not_object
+      message: 'The user record is not a JSON object.'
+      if: ctx.json != null && !(ctx.json instanceof Map)
+  - fail:
+      tag: fail_json_id_not_string
+      message: 'The user record has no string id.'
+      if: ctx.json instanceof Map && !(ctx.json.id instanceof String)
+  - script:
+      tag: script_cap_flattened_depth
+      description: >-
+        A flattened field rejects the whole document when an object is nested more than 20
+        levels deep. Store any object in info, oauth or scim below max_depth levels as a
+        JSON string. Values within the limit are unchanged.
+      lang: painless
+      if: ctx.json instanceof Map
+      params:
+        max_depth: 20
+        fields:
+          - info
+          - oauth
+          - scim
+      source: |
+        int depth(def v) {
+          int d = 0;
+          if (v instanceof Map) {
+            for (def x : v.values()) { d = (int) Math.max(d, depth(x)); }
+            return d + 1;
+          }
+          if (v instanceof List) {
+            for (def x : v) { d = (int) Math.max(d, depth(x)); }
+          }
+          return d;
+        }
+        def cap(def v, int level, int maxDepth) {
+          if (v instanceof Map) {
+            if (level > maxDepth) { return Json.dump(v); }
+            Map out = new HashMap();
+            for (def e : v.entrySet()) { out.put(e.getKey(), cap(e.getValue(), level + 1, maxDepth)); }
+            return out;
+          }
+          if (v instanceof List) {
+            List out = new ArrayList();
+            for (def x : v) { out.add(cap(x, level, maxDepth)); }
+            return out;
+          }
+          return v;
+        }
+        for (def f : params.fields) {
+          def v = ctx.json.get(f);
+          if (v != null && depth(v) > params.max_depth) {
+            ctx.json.put(f, cap(v, 1, params.max_depth));
+          }
+        }
+
+  # Deduplication. Every collection lists all users again.
+  - date:
+      field: '@timestamp'
+      tag: date_collection_day
+      description: The UTC day of the collection time set by the input, for the document ID below.
+      target_field: _tmp.collection_day
+      formats:
+        - ISO8601
+      timezone: UTC
+      output_format: yyyy-MM-dd
+      if: ctx['@timestamp'] != null
+  - remove:
+      field:
+        - json.bio
+        - json.gender
+        - json.date_of_birth
+      tag: remove_json_personal_profile_fields
+      description: Personal profile details are not needed for identity monitoring and are not indexed.
+      ignore_missing: true
+  - script:
+      tag: script_stringify_big_numbers
+      description: >-
+        The fingerprint processor rejects integers beyond 64 bits (BigInteger). Store such a
+        number as a string, so the document still gets a deterministic ID.
+      lang: painless
+      if: ctx.json instanceof Map
+      source: |-
+        def fix(def v) {
+          if (v instanceof Map) {
+            for (def e : v.entrySet()) { e.setValue(fix(e.getValue())); }
+            return v;
+          }
+          if (v instanceof List) {
+            for (int i = 0; i < v.size(); i++) { v.set(i, fix(v.get(i))); }
+            return v;
+          }
+          if (v instanceof Number && !(v instanceof Long || v instanceof Integer || v instanceof Double || v instanceof Float)) {
+            return v.toString();
+          }
+          return v;
+        }
+        fix(ctx.json);
+  - fingerprint:
+      tag: fingerprint_user_dedup
+      description: >-
+        The document ID is a hash of the whole user record (which includes the instance address) and the UTC day it was
+        collected. An unchanged user is indexed once per day, so the entity stays
+        observed, while repeated collections and restarts within the day are
+        deduplicated. Any change to the user, including new activity
+        (last_active_at), is indexed again.
+      fields:
+        - json
+        - _tmp.collection_day
+      target_field: _id
+      ignore_missing: true
+
+  - rename:
+      field: json.instance
+      tag: rename_json_instance_to_service_address
+      description: The CEL program adds the address of the collected Open WebUI instance to every record.
+      target_field: service.address
+      if: ctx.json?.instance instanceof String
+
+  - remove:
+      field: json.profile_image_url
+      tag: remove_json_profile_image_data_uri
+      description: Open WebUI stores uploaded profile images inline as data URIs, which can be large and are not useful to index.
+      if: ctx.json?.profile_image_url instanceof String && ctx.json.profile_image_url.startsWith('data:')
+  - script:
+      tag: script_drop_empty_json_values
+      description: Drop null and empty values from the user record. Open WebUI returns every key, most of them null.
+      lang: painless
+      if: ctx.json instanceof Map
+      source: |-
+        boolean dropEmptyFields(Object object) {
+          if (object == null || object == '') {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+            return ((Map) object).size() == 0;
+          } else if (object instanceof List) {
+            ((List) object).removeIf(value -> dropEmptyFields(value));
+            return ((List) object).size() == 0;
+          }
+          return false;
+        }
+        dropEmptyFields(ctx.json);
+
+  # Categorization. @timestamp is the collection time set by the input.
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: asset
+  - append:
+      field: event.category
+      tag: append_event_category
+      value: iam
+      allow_duplicates: false
+  - append:
+      field: event.type
+      tag: append_event_type
+      value:
+        - user
+        - info
+      allow_duplicates: false
+
+  # User identity.
+  - rename:
+      field: json.id
+      tag: rename_json_id
+      target_field: user.id
+      ignore_missing: true
+  - rename:
+      field: json.email
+      tag: rename_json_email
+      target_field: user.email
+      ignore_missing: true
+  - set:
+      field: user.name
+      tag: set_user_name_from_email
+      description: Open WebUI users sign in with their email address, which is the login name.
+      copy_from: user.email
+      ignore_empty_value: true
+  - rename:
+      field: json.name
+      tag: rename_json_name
+      target_field: user.full_name
+      ignore_missing: true
+  - append:
+      field: user.roles
+      tag: append_json_role
+      value: '{{{json.role}}}'
+      allow_duplicates: false
+      if: ctx.json?.role instanceof String
+  - remove:
+      field: json.role
+      tag: remove_json_role
+      ignore_missing: true
+  - rename:
+      field: json.group_ids
+      tag: rename_json_group_ids
+      target_field: user.group.id
+      ignore_missing: true
+
+  # Linked identity providers.
+  - rename:
+      field: json.oauth
+      tag: rename_json_oauth
+      target_field: open_webui.user.oauth
+      if: ctx.json?.oauth instanceof Map
+  - rename:
+      field: json.scim
+      tag: rename_json_scim
+      target_field: open_webui.user.scim
+      if: ctx.json?.scim instanceof Map
+  - script:
+      tag: script_identity_providers
+      description: List the OAuth and SCIM providers linked to the account, which are the keys of the oauth and scim objects.
+      lang: painless
+      if: ctx.open_webui?.user?.oauth instanceof Map || ctx.open_webui?.user?.scim instanceof Map
+      params:
+        sources:
+          oauth: oauth_providers
+          scim: scim_providers
+      source: |-
+        Map u = ctx.open_webui.user;
+        for (def entry : params.sources.entrySet()) {
+          def linked = u.get(entry.getKey());
+          if (linked instanceof Map && !linked.isEmpty()) {
+            List providers = new ArrayList(linked.keySet());
+            Collections.sort(providers);
+            u.put(entry.getValue(), providers);
+          }
+        }
+
+  # Vendor user attributes.
+  - rename:
+      field: json.username
+      tag: rename_json_username
+      target_field: open_webui.user.username
+      ignore_missing: true
+  - rename:
+      field: json.team_ids
+      tag: rename_json_team_ids
+      target_field: open_webui.user.team_ids
+      ignore_missing: true
+  - rename:
+      field: json.archived_by
+      tag: rename_json_archived_by
+      target_field: open_webui.user.archived_by
+      ignore_missing: true
+  - rename:
+      field: json.profile_image_url
+      tag: rename_json_profile_image_url
+      target_field: open_webui.user.profile_image_url
+      ignore_missing: true
+  - rename:
+      field: json.profile_banner_image_url
+      tag: rename_json_profile_banner_image_url
+      target_field: open_webui.user.profile_banner_image_url
+      ignore_missing: true
+  - rename:
+      field: json.timezone
+      tag: rename_json_timezone
+      target_field: open_webui.user.timezone
+      ignore_missing: true
+  - rename:
+      field: json.presence_state
+      tag: rename_json_presence_state
+      target_field: open_webui.user.presence_state
+      ignore_missing: true
+  - rename:
+      field: json.status_emoji
+      tag: rename_json_status_emoji
+      target_field: open_webui.user.status_emoji
+      ignore_missing: true
+  - rename:
+      field: json.status_message
+      tag: rename_json_status_message
+      target_field: open_webui.user.status_message
+      ignore_missing: true
+  - rename:
+      field: json.info
+      tag: rename_json_info
+      target_field: open_webui.user.info
+      if: ctx.json?.info instanceof Map
+
+  # User dates (epoch seconds).
+  - date:
+      field: json.created_at
+      tag: date_json_created_at
+      target_field: open_webui.user.created_at
+      formats:
+        - UNIX
+      if: ctx.json?.created_at != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_message_date_json_created_at
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - date:
+      field: json.updated_at
+      tag: date_json_updated_at
+      target_field: open_webui.user.updated_at
+      formats:
+        - UNIX
+      if: ctx.json?.updated_at != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_message_date_json_updated_at
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - date:
+      field: json.archived_at
+      tag: date_json_archived_at
+      target_field: open_webui.user.archived_at
+      description: An archived account is deactivated; the user cannot sign in.
+      formats:
+        - UNIX
+      if: ctx.json?.archived_at != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_message_date_json_archived_at
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - date:
+      field: json.status_expires_at
+      tag: date_json_status_expires_at
+      target_field: open_webui.user.status_expires_at
+      formats:
+        - UNIX
+      if: ctx.json?.status_expires_at != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_message_date_json_status_expires_at
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - date:
+      field: json.last_active_at
+      tag: date_json_last_active_at
+      target_field: user.entity.lifecycle.last_activity
+      description: Open WebUI updates last_active_at on authenticated requests of the user.
+      formats:
+        - UNIX
+      if: ctx.json?.last_active_at != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_message_date_json_last_active_at
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+
+  # Entity fields.
+  - set:
+      field: user.entity.id
+      tag: set_user_entity_id
+      copy_from: user.id
+      ignore_empty_value: true
+  - set:
+      field: user.entity.name
+      tag: set_user_entity_name
+      copy_from: user.name
+      ignore_empty_value: true
+  - set:
+      field: user.entity.display_name
+      tag: set_user_entity_display_name
+      copy_from: user.full_name
+      ignore_empty_value: true
+  - set:
+      field: user.entity.type
+      tag: set_user_entity_type
+      value:
+        - user
+  - set:
+      field: user.entity.sub_type
+      tag: set_user_entity_sub_type
+      value: open_webui_user
+  - set:
+      field: user.entity.source
+      tag: set_user_entity_source
+      value: open_webui
+  - set:
+      field: user.entity.last_seen_timestamp
+      tag: set_user_entity_last_seen_timestamp
+      copy_from: '@timestamp'
+      ignore_empty_value: true
+  - set:
+      field: user.entity.attributes.managed
+      tag: set_user_entity_attributes_managed
+      description: The account is provisioned and managed by an external identity provider through SCIM.
+      value: true
+      if: ctx.open_webui?.user?.scim_providers != null
+  - set:
+      field: user.entity.attributes.managed
+      tag: set_user_entity_attributes_not_managed
+      value: false
+      if: ctx.user?.id != null && ctx.user.entity?.attributes?.managed == null
+
+  # Related fields.
+  - append:
+      field: related.user
+      tag: append_user_id_to_related_user
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      field: related.user
+      tag: append_user_email_to_related_user
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+  - append:
+      field: related.user
+      tag: append_username_to_related_user
+      value: '{{{open_webui.user.username}}}'
+      allow_duplicates: false
+      if: ctx.open_webui?.user?.username != null
+  - append:
+      field: related.user
+      tag: append_archived_by_to_related_user
+      value: '{{{open_webui.user.archived_by}}}'
+      allow_duplicates: false
+      if: ctx.open_webui?.user?.archived_by != null
+
+  # Cleanup.
+  - remove:
+      field:
+        - json
+        - _tmp
+      tag: remove_json_and_tmp
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field:
+        - json
+        - _tmp
+        - _temp
+      tag: remove_temp_fields_on_failure
+      ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

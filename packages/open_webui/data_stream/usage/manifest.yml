@@ -1,0 +1,113 @@
+title: Open WebUI usage
+type: logs
+streams:
+  - input: cel
+    title: Open WebUI usage
+    description: Collect token usage per model and per user from the Open WebUI admin analytics API in time windows.
+    template_path: cel.yml.hbs
+    enabled: true
+    vars:
+      - name: interval
+        type: text
+        title: Interval
+        description: Duration between runs of the collection. Each run collects the windows that have completed since the last run. Supported units for this parameter are h/m/s.
+        multi: false
+        required: true
+        show_user: true
+        default: 1h
+      - name: window_size
+        type: text
+        title: Window size
+        description: Length of one usage window. Windows are aligned to multiples of this duration (UTC epoch) and each window produces one document per model and one per user. Supported units for this parameter are h/m/s.
+        multi: false
+        required: true
+        show_user: true
+        default: 1h
+      - name: initial_interval
+        type: text
+        title: Initial interval
+        description: How far back to collect usage on the first run. The start is rounded down to a window boundary. Supported units for this parameter are h/m/s. For example, 168h is one week.
+        multi: false
+        required: true
+        show_user: true
+        default: 168h
+      - name: collection_delay
+        type: text
+        title: Collection delay
+        description: A window is collected only after this much time has passed since its end, so that messages that are still being saved are counted. Supported units for this parameter are h/m/s.
+        multi: false
+        required: true
+        show_user: false
+        default: 5m
+      - name: max_windows_per_run
+        type: integer
+        title: Maximum windows per run
+        description: Maximum number of windows collected in one run, from 1 to 300 (larger values are limited to 300, because the input stops a run after 1000 requests). It bounds the catch-up after the first run or after an outage; the next run, one interval later, continues where this one stopped. Windows are collected oldest first, so with a long Initial interval the first documents appear only when the catch-up reaches recent data.
+        multi: false
+        required: true
+        show_user: false
+        default: 48
+      - name: page_size
+        type: integer
+        title: Users per request
+        description: Number of users read per request of the per-user token usage.
+        multi: false
+        required: true
+        show_user: false
+        default: 500
+      - name: http_client_timeout
+        type: text
+        title: HTTP Client Timeout
+        description: Duration before declaring that the HTTP client connection has timed out. Supported time units are ns, us, ms, s, m, h.
+        multi: false
+        required: false
+        show_user: false
+        default: 30s
+      - name: enable_request_tracer
+        type: bool
+        title: Enable request tracing
+        description: The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. Disabling the request tracer will delete any stored traces. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-cel#_resource_tracer_enable) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: false
+      - name: proxy_url
+        type: text
+        title: Proxy URL
+        description: URL to proxy connections in the form of http[s]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+        multi: false
+        required: false
+        show_user: false
+      - name: ssl
+        type: yaml
+        title: SSL Configuration
+        description: SSL configuration options. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/configuration-ssl#ssl-common-config) for details.
+        multi: false
+        required: false
+        show_user: false
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - open_webui-usage
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/docs/reference/fleet/agent-processors) for details.
+        multi: false
+        required: false
+        show_user: false

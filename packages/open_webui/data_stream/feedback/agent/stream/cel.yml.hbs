@@ -1,0 +1,263 @@
+interval: {{escape_string interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{escape_string proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{escape_string http_client_timeout}}
+{{/if}}
+resource.url: {{escape_string url}}
+state:
+  api_key: {{escape_string api_key}}
+  initial_interval: {{escape_string initial_interval}}
+redact:
+  fields:
+    - api_key
+program: |-
+  // Newest-first walk of GET /api/v1/evaluations/feedbacks/list. The cursor keeps
+  // last_updated, the highest updated_at fully collected. A walk starts at page 1
+  // and stops at the first item older than last_updated minus a safety margin of
+  // 60 seconds (a record can become visible late, for example when replicas of the
+  // server have slightly different clocks); items inside the margin are read again
+  // and deduplicated by the pipeline. The position of an unfinished walk lives in
+  // cursor.next so a restart resumes it. The cutoff of the first walk (the initial
+  // interval before the moment it started) is saved there too and reused until
+  // the walk finishes.
+  // Pages are offsets into a list that changes while it is read. A deleted
+  // feedback moves every later one up by a position, so the first feedback of the
+  // next page would be skipped. The reported total falls when that happens: the
+  // walk then goes back to the page before the shift and reads it again (at most
+  // 5 times per walk). When the total keeps falling after that, the walk ends
+  // without moving last_updated, so the next walk repeats the range. A page that
+  // repeats the previous one while the total grew (new feedbacks pushed the
+  // previous page down) is read past: nothing is skipped by an insert. A repeat
+  // without growth (server ignores the page number) ends the walk the same way,
+  // without moving last_updated.
+  {
+    "page": int(state.?cursor.next.page.orValue(1)),
+    "collected": int(state.?cursor.next.collected.orValue(0)),
+    "page_size": int(state.?cursor.next.page_size.orValue(0)),
+    "first_id": state.?cursor.next.first_id.orValue(null),
+    "walk_max": int(state.?cursor.next.walk_max.orValue(0)),
+    "prev_total": double(state.?cursor.next.total.orValue(-1)),
+    "rewinds": int(state.?cursor.next.rewinds.orValue(0)),
+    "dirty": bool(state.?cursor.next.dirty.orValue(false)),
+    // Address of the collected instance (host, port and path of the configured
+    // URL, without credentials), added to every record so that records of
+    // different instances never share a document ID.
+    "instance": try(state.url.parse_url()).as(u,
+      (type(u) == map && u.Host != "") ? (u.Host.to_lower() + u.Path.trim_right("/")) : string(state.url)
+    ),
+    // Cutoff of the initial walk (no watermark yet): the initial interval before
+    // the time the walk started. It is saved in cursor.next.cutoff and reused on
+    // every page, pause and restart, so it does not move with the clock.
+    "cutoff": int(state.?cursor.next.cutoff.orValue(
+      int(now) - int(duration(state.initial_interval).getSeconds())
+    )),
+  }.as(next,
+    next.with({
+      // The saved watermark, or on the first run the initial cutoff.
+      "base": state.?cursor.last_updated.hasValue() ? int(state.cursor.last_updated) : next.cutoff,
+      // Lower bound of the walk: the watermark minus the safety margin.
+      "since": state.?cursor.last_updated.hasValue() ? int(state.cursor.last_updated) - 60 : next.cutoff,
+    })
+  ).as(next,
+    state.with(
+      try(request(
+        "GET",
+        state.url.trim_right("/") + "/api/v1/evaluations/feedbacks/list?" + {
+          "order_by": ["updated_at"],
+          "direction": ["desc"],
+          "page": [string(next.page)],
+        }.format_query()
+      ).with(
+        {
+          "Header": {
+            "Authorization": ["Bearer " + state.api_key],
+          },
+        }
+      ).do_request()).as(resp,
+        (type(resp) == string) ?
+          {
+            "events": {
+              "error": {
+                "message": "GET /api/v1/evaluations/feedbacks/list: " + "request failed: " + ((size(resp) > 512) ? (resp.substring(0, 512) + "...") : resp),
+              },
+            },
+            "want_more": false,
+          }
+        :
+        (resp.StatusCode != 200) ?
+          {
+            "events": {
+              "error": {
+                "code": string(resp.StatusCode),
+                "id": string(resp.Status),
+                "message": "GET /api/v1/evaluations/feedbacks/list: " + (
+                  (size(resp.Body) == 0) ?
+                    (string(resp.Status) + " (" + string(resp.StatusCode) + ")")
+                  : (size(try(string(resp.Body))) > 512) ?
+                    (try(string(resp.Body)).substring(0, 512) + "...")
+                  :
+                    try(string(resp.Body))
+                ),
+              },
+            },
+            "want_more": false,
+          }
+        :
+          try(resp.Body.decode_json()).as(body,
+            (type(body) == map && type(body.?items.orValue(null)) == list) ?
+              body.items.filter(f, type(f) == map).as(items,
+                // t is the update time in whole seconds, or -1 when updated_at is
+                // missing, not a number, or outside 0 .. year 9999 (such items are
+                // always emitted and the pipeline tags them).
+                items.map(f, {
+                  "f": f,
+                  "t": f.?updated_at.orValue(null).as(u,
+                    (type(u) in [int, uint, double] && double(u) >= 0.0 && double(u) <= 253402300799.0) ? int(u) : -1
+                  ),
+                }).as(rows,
+                  rows.filter(r, r.t >= 0).map(r, r.t).as(times,
+                    {
+                      "events": (rows.filter(r, r.t < 0 || r.t >= next.since).size() > 0) ?
+                        dyn(rows.filter(r, r.t < 0 || r.t >= next.since).map(r, {"message": r.f.drop("snapshot").with({"instance": next.instance}).encode_json()}))
+                      :
+                        dyn([{"retry": true}]),
+                      // Another page is read while this one held items that are
+                      // not older than the watermark, was as full as page 1, did
+                      // not repeat the previous page, and the reported total is
+                      // not reached. A run reads at most 1000 pages (the page
+                      // number is a multiple of 1000); an unfinished walk keeps
+                      // its position in cursor.next and the next run resumes it.
+                      "more": size(items) > 0 && !(
+                        size(times) > 0 && times.min() < next.since
+                      ) && size(body.items) >= next.page_size && (
+                        next.page == 1 || items[0].?id.orValue(null) != next.first_id ||
+                        (next.prev_total >= 0.0 && type(body.?total.orValue(null)) in [int, uint, double] && double(body.total) > next.prev_total)
+                      ) && (
+                        !(type(body.?total.orValue(null)) in [int, uint, double]) ||
+                        double(next.collected + size(body.items)) < double(body.total)
+                      ),
+                      "walk_max": (size(times) > 0) ? [next.walk_max, times.max()].max() : next.walk_max,
+                      // The total as a number, -1 when it is missing or not a number.
+                      "total": (type(body.?total.orValue(null)) in [int, uint, double]) ? double(body.total) : -1.0,
+                    }.as(
+                      out,
+                      // The total fell since the previous page: feedbacks were deleted, so
+                      // the first feedbacks of this page moved up into the previous page.
+                      // back is the number of pages to go back (at least 1, at most to page 1).
+                      out.with(
+                        {
+                          "shrunk": next.page > 1 && next.page_size > 0 && next.prev_total >= 0.0 && out.total >= 0.0 && out.total < next.prev_total,
+                          // The page repeats the previous one and the total did not
+                          // grow: the server does not honour the page number, so the
+                          // walk cannot make progress and counts as unfinished. When
+                          // the total grew, new feedbacks pushed the previous page down
+                          // (nothing is skipped) and the walk goes on to the next page.
+                          "stuck": next.page > 1 && size(items) > 0 && items[0].?id.orValue(null) == next.first_id && !(next.prev_total >= 0.0 && out.total > next.prev_total),
+                        }
+                      ).as(
+                        out,
+                        out.with(
+                          {
+                            "back": out.shrunk ?
+                              (
+                                (double(next.page - 1) * double(next.page_size) <= next.prev_total - out.total) ?
+                                  next.page - 1
+                                :
+                                  int((next.prev_total - out.total + double(next.page_size) - 1.0) / double(next.page_size))
+                              )
+                            :
+                              0,
+                          }
+                        ).as(
+                          out,
+                          {
+                            "events": out.events,
+                            "want_more": (out.shrunk && next.rewinds < 5) ? true : (out.more && (next.page % 1000 != 0)),
+                            "cursor": (out.shrunk && next.rewinds < 5) ?
+                              dyn(
+                                {
+                                  "next": {
+                                    "page": next.page - out.back,
+                                    "collected": (next.page - out.back - 1) * next.page_size,
+                                    "page_size": next.page_size,
+                                    "first_id": null,
+                                    "walk_max": out.walk_max,
+                                    "total": out.total,
+                                    "rewinds": next.rewinds + 1,
+                                    "dirty": next.dirty,
+                                    "cutoff": next.cutoff,
+                                  },
+                                }
+                              ).with(state.?cursor.last_updated.hasValue() ? {"last_updated": int(state.cursor.last_updated)} : {})
+                            : out.more ?
+                              dyn(
+                                {
+                                  "next": {
+                                    "page": next.page + 1,
+                                    "collected": next.collected + size(body.items),
+                                    "page_size": (next.page == 1) ? size(body.items) : next.page_size,
+                                    "first_id": items[0].?id.orValue(null),
+                                    "walk_max": out.walk_max,
+                                    "total": out.total,
+                                    "rewinds": next.rewinds,
+                                    "dirty": next.dirty || out.shrunk,
+                                    "cutoff": next.cutoff,
+                                  },
+                                }
+                              ).with(state.?cursor.last_updated.hasValue() ? {"last_updated": int(state.cursor.last_updated)} : {})
+                            :
+                              // Walk finished: the watermark is the newest update time
+                              // seen, never in the future. It does not move when the walk
+                              // lost its place more often than it could repair.
+                              {"last_updated": (next.dirty || out.shrunk || out.stuck) ? next.base : [next.base, [out.walk_max, int(now)].min()].max()},
+                          }
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            :
+              {
+                "events": {
+                  "error": {
+                    "code": string(resp.StatusCode),
+                    "id": string(resp.Status),
+                    "message": "GET /api/v1/evaluations/feedbacks/list: unexpected response body: " + (
+                      (size(try(string(resp.Body))) > 512) ?
+                        (try(string(resp.Body)).substring(0, 512) + "...")
+                      :
+                        try(string(resp.Body))
+                    ),
+                  },
+                },
+                "want_more": false,
+              }
+          )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{escape_string tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+- drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}

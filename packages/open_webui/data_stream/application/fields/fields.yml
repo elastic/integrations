@@ -1,0 +1,25 @@
+- name: open_webui.application
+  type: group
+  fields:
+    - name: stream
+      type: keyword
+      description: Output stream the line was written to (`stdout` or `stderr`). Only available for Docker `json-file` logs.
+    - name: level
+      type: keyword
+      ignore_above: 256
+      description: Log level as written in the record, only set when it is not one of the known level names mapped to `log.level`.
+    - name: extra
+      type: flattened
+      ignore_above: 8191
+      description: Keys of the `extra` object of a JSON log record that the pipeline does not map to other fields.
+    - name: error_message
+      type: match_only_text
+      description: Text of the application exception. It comes from the `message` of the `error` object of a JSON record, or from the text after the exception type on the last line of a Python traceback. `error.message` is not used because in this package it only reports ingest pipeline failures.
+    - name: stack_info
+      type: keyword
+      ignore_above: 8191
+      description: Stack of the logging call (`stack_info`), written by the standard-library JSON formatter. It is not an exception stack trace.
+    - name: continuation
+      type: keyword
+      ignore_above: 8191
+      description: Lines that Elastic Agent joined to a JSON record. Only set when a plain-text line that looks like a continuation of a traceback follows a JSON record.

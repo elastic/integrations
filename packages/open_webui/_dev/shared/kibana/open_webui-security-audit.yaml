@@ -1,0 +1,284 @@
+dashboards:
+  - id: open_webui-security-audit
+    name: "[Logs Open WebUI] Security & Audit"
+    description: >-
+      Security and audit overview of Open WebUI from the audit log: activity, sign-in success and failure, failed requests, user and configuration changes, and top source IPs, users and countries.
+    minimum_kibana_version: "9.4.0"
+    time_range:
+      from: "now-24h"
+      to: "now"
+    settings:
+      margins: true
+      sync:
+        cursor: true
+        tooltips: false
+        colors: false
+    filters:
+      - field: data_stream.dataset
+        in:
+          - open_webui.audit
+    controls:
+      - type: options
+        label: Outcome
+        data_view: logs-*
+        field: event.outcome
+      - type: options
+        label: Category
+        data_view: logs-*
+        field: event.category
+      - type: options
+        label: User
+        data_view: logs-*
+        field: user.name
+      - type: options
+        label: Source IP
+        data_view: logs-*
+        field: source.ip
+    panels:
+      - title: Navigation
+        size: {w: 48, h: 2}
+        links:
+          layout: horizontal
+          items:
+            - label: Security & Audit
+              dashboard: open_webui-security-audit
+              with_time: true
+              with_filters: false
+            - label: GenAI Usage
+              dashboard: open_webui-genai-usage
+              with_time: true
+              with_filters: false
+            - label: Inventory
+              dashboard: open_webui-inventory
+              with_time: true
+              with_filters: false
+            - label: Application & Webhooks
+              dashboard: open_webui-application
+              with_time: true
+              with_filters: false
+      - title: Key metrics
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Audit events
+              hide_title: true
+              size: {w: 10, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - STATS `Audit events` = COUNT(*)
+                primary:
+                  field: Audit events
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Sign-in failures
+              hide_title: true
+              size: {w: 10, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE MV_CONTAINS(event.category, "authentication") AND MV_CONTAINS(event.type, "start") AND event.action IN ("signin", "ldap-signin", "oauth-signin") AND event.outcome == "failure"
+                  - STATS `Sign-in failures` = COUNT(*)
+                primary:
+                  field: Sign-in failures
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Failed requests
+              hide_title: true
+              size: {w: 10, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE event.outcome == "failure" AND NOT COALESCE(MV_CONTAINS(event.category, "authentication"), false)
+                  - STATS `Failed requests` = COUNT(*)
+                primary:
+                  field: Failed requests
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: User and config changes
+              hide_title: true
+              size: {w: 10, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE (MV_CONTAINS(event.category, "iam") OR MV_CONTAINS(event.category, "configuration")) AND (MV_CONTAINS(event.type, "change") OR MV_CONTAINS(event.type, "creation") OR MV_CONTAINS(event.type, "deletion"))
+                  - STATS `User and config changes` = COUNT(*)
+                primary:
+                  field: User and config changes
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Distinct source IPs
+              hide_title: true
+              size: {w: 8, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - STATS `Distinct source IPs` = COUNT_DISTINCT(source.ip)
+                primary:
+                  field: Distinct source IPs
+                  format: {type: custom, pattern: '0,0.[00]a'}
+      - title: Trends over time
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Audit outcome over time
+              size: {w: 48, h: 10}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart
+                  - EVAL Outcome = COALESCE(event.outcome, "unknown")
+                  - STATS Events = COUNT(*) BY time_bucket = BUCKET(@timestamp, 50, ?_tstart, ?_tend), Outcome
+                  - SORT time_bucket ASC
+                dimension: {field: time_bucket, data_type: date}
+                metrics:
+                  - field: Events
+                breakdown: {field: Outcome}
+                legend: {visible: show, position: bottom}
+      - title: Breakdowns
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Audit event outcome
+              size: {w: 12, h: 17}
+              esql:
+                type: pie
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - EVAL Outcome = COALESCE(event.outcome, "unknown")
+                  - STATS Events = COUNT(*) BY Outcome
+                metrics:
+                  - field: Events
+                breakdowns:
+                  - field: Outcome
+                legend: {visible: show, position: bottom}
+            - title: Audit events by category
+              size: {w: 12, h: 17}
+              esql:
+                type: pie
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - EVAL Category = COALESCE(event.category, "other")
+                  - STATS Events = COUNT(*) BY Category
+                metrics:
+                  - field: Events
+                breakdowns:
+                  - field: Category
+                legend: {visible: hide}
+            - title: Top 10 audit actions
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE event.action IS NOT NULL
+                  - STATS Events = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY Action = event.action
+                  - SORT Events DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Action
+                metrics:
+                  - field: Events
+                  - field: Failures
+      - title: Authentication and administration
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Sign-in results by method
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE MV_CONTAINS(event.category, "authentication") AND MV_CONTAINS(event.type, "start") AND event.action IN ("signin", "ldap-signin", "oauth-signin")
+                  - STATS Attempts = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY Action = event.action
+                  - SORT Failures DESC, Attempts DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Action
+                metrics:
+                  - field: Attempts
+                  - field: Failures
+            - title: Top 10 sign-in failures by source IP and user
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE MV_CONTAINS(event.category, "authentication") AND MV_CONTAINS(event.type, "start") AND event.action IN ("signin", "ldap-signin", "oauth-signin") AND event.outcome == "failure"
+                  - STATS Failures = COUNT(*), `Last seen` = MAX(@timestamp) BY `Source IP` = source.ip, User = COALESCE(user.name, "(unknown)")
+                  - SORT Failures DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Source IP
+                  - field: User
+                metrics:
+                  - field: Failures
+                  - field: Last seen
+            - title: User and configuration changes (latest 20)
+              size: {w: 48, h: 29}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE (MV_CONTAINS(event.category, "iam") OR MV_CONTAINS(event.category, "configuration")) AND (MV_CONTAINS(event.type, "change") OR MV_CONTAINS(event.type, "creation") OR MV_CONTAINS(event.type, "deletion"))
+                  - STATS Changes = COUNT(*), `Last seen` = MAX(@timestamp) BY Action = event.action, Actor = COALESCE(user.name, "(unknown)"), Target = COALESCE(user.target.name, user.target.email, user.target.id, group.name, open_webui.audit.resource_id, "-")
+                  - SORT `Last seen` DESC
+                  - LIMIT 20
+                breakdowns:
+                  - field: Action
+                  - field: Actor
+                  - field: Target
+                metrics:
+                  - field: Changes
+                  - field: Last seen
+            - title: Top 10 source IPs
+              size: {w: 12, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE source.ip IS NOT NULL
+                  - STATS Events = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY `Source IP` = source.ip
+                  - SORT Events DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Source IP
+                metrics:
+                  - field: Events
+                  - field: Failures
+            - title: Top 10 users by activity
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE user.name IS NOT NULL
+                  - STATS Events = COUNT(*), Failures = SUM(CASE(event.outcome == "failure", 1, 0)) BY User = user.name
+                  - SORT Events DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: User
+                metrics:
+                  - field: Events
+                  - field: Failures
+            - title: Top 10 source countries
+              size: {w: 12, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.audit-*
+                  - WHERE source.geo.country_name IS NOT NULL
+                  - STATS Events = COUNT(*) BY Country = source.geo.country_name
+                  - SORT Events DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: Country
+                metrics:
+                  - field: Events

@@ -1,0 +1,116 @@
+interval: {{escape_string interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{escape_string proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{escape_string http_client_timeout}}
+{{/if}}
+resource.url: {{escape_string url}}
+state:
+  api_key: {{escape_string api_key}}
+redact:
+  fields:
+    - api_key
+program: |-
+  // Full-inventory snapshot: GET /api/v1/groups/ returns every group in one
+  // response as a JSON list (no pagination), so there is no cursor.
+  try(state.url.parse_url()).as(u,
+    // Address of the collected instance (host, port and path of the configured
+    // URL, without credentials), added to every record so that records of
+    // different instances never share a document ID.
+    (type(u) == map && u.Host != "") ? (u.Host.to_lower() + u.Path.trim_right("/")) : string(state.url)
+  ).as(instance,
+  state.with(
+    try(request(
+      "GET",
+      state.url.trim_right("/") + "/api/v1/groups/"
+    ).with(
+      {
+        "Header": {
+          "Authorization": ["Bearer " + state.api_key],
+        },
+      }
+    ).do_request()).as(resp,
+      (type(resp) == string) ?
+        {
+          "events": {
+            "error": {
+              "message": "GET /api/v1/groups/: " + "request failed: " + ((size(resp) > 512) ? (resp.substring(0, 512) + "...") : resp),
+            },
+          },
+          "want_more": false,
+        }
+      :
+      (resp.StatusCode != 200) ?
+        {
+          "events": {
+            "error": {
+              "code": string(resp.StatusCode),
+              "id": string(resp.Status),
+              "message": "GET /api/v1/groups/: " + (
+                (size(resp.Body) == 0) ?
+                  (string(resp.Status) + " (" + string(resp.StatusCode) + ")")
+                : (size(try(string(resp.Body))) > 512) ?
+                  (try(string(resp.Body)).substring(0, 512) + "...")
+                :
+                  try(string(resp.Body))
+              ),
+            },
+          },
+          "want_more": false,
+        }
+      :
+        try(resp.Body.decode_json()).as(body,
+          (type(body) == list) ?
+            body.filter(g, type(g) == map).as(groups,
+              {
+                // An empty list publishes a placeholder that the agent drops.
+                "events": (size(groups) > 0) ?
+                  dyn(groups.map(g, {"message": g.with({"instance": instance}).encode_json()}))
+                :
+                  dyn([{"retry": true}]),
+                "want_more": false,
+              }
+            )
+          :
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET /api/v1/groups/: unexpected response body: " + (
+                    (size(try(string(resp.Body))) > 512) ?
+                      (try(string(resp.Body)).substring(0, 512) + "...")
+                    :
+                      try(string(resp.Body))
+                  ),
+                },
+              },
+              "want_more": false,
+            }
+        )
+    )
+  )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{escape_string tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+- drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}

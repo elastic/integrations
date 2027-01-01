@@ -1,0 +1,438 @@
+---
+description: >-
+  Parse Open WebUI feedback records (one item of GET /api/v1/evaluations/feedbacks/list per
+  document) into events.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.6.0'
+  - terminate:
+      tag: data_collection_error
+      if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+      description: error message set and no data to process.
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+  - json:
+      field: event.original
+      tag: json_event_original
+      target_field: json
+      if: ctx.event?.original != null
+  - fail:
+      tag: fail_json_not_object
+      message: 'The feedback record is not a JSON object.'
+      if: ctx.json != null && !(ctx.json instanceof Map)
+  - fail:
+      tag: fail_json_id_not_string
+      message: 'The feedback record has no string id.'
+      if: ctx.json instanceof Map && !(ctx.json.id instanceof String)
+  - script:
+      tag: script_cap_flattened_depth
+      description: >-
+        A flattened field rejects the whole document when an object is nested more than 20
+        levels deep. Store any object in data or meta below max_depth levels as a
+        JSON string. Values within the limit are unchanged.
+      lang: painless
+      if: ctx.json instanceof Map
+      params:
+        max_depth: 20
+        fields:
+          - data
+          - meta
+      source: |
+        int depth(def v) {
+          int d = 0;
+          if (v instanceof Map) {
+            for (def x : v.values()) { d = (int) Math.max(d, depth(x)); }
+            return d + 1;
+          }
+          if (v instanceof List) {
+            for (def x : v) { d = (int) Math.max(d, depth(x)); }
+          }
+          return d;
+        }
+        def cap(def v, int level, int maxDepth) {
+          if (v instanceof Map) {
+            if (level > maxDepth) { return Json.dump(v); }
+            Map out = new HashMap();
+            for (def e : v.entrySet()) { out.put(e.getKey(), cap(e.getValue(), level + 1, maxDepth)); }
+            return out;
+          }
+          if (v instanceof List) {
+            List out = new ArrayList();
+            for (def x : v) { out.add(cap(x, level, maxDepth)); }
+            return out;
+          }
+          return v;
+        }
+        for (def f : params.fields) {
+          def v = ctx.json.get(f);
+          if (v != null && depth(v) > params.max_depth) {
+            ctx.json.put(f, cap(v, 1, params.max_depth));
+          }
+        }
+
+  - script:
+      tag: script_stringify_big_numbers
+      description: >-
+        The fingerprint processor rejects integers beyond 64 bits (BigInteger). Store such a
+        number as a string, so the document still gets a deterministic ID.
+      lang: painless
+      if: ctx.json instanceof Map
+      source: |-
+        def fix(def v) {
+          if (v instanceof Map) {
+            for (def e : v.entrySet()) { e.setValue(fix(e.getValue())); }
+            return v;
+          }
+          if (v instanceof List) {
+            for (int i = 0; i < v.size(); i++) { v.set(i, fix(v.get(i))); }
+            return v;
+          }
+          if (v instanceof Number && !(v instanceof Long || v instanceof Integer || v instanceof Double || v instanceof Float)) {
+            return v.toString();
+          }
+          return v;
+        }
+        fix(ctx.json);
+
+  # Deduplication. The document ID is a hash of the instance, the feedback id, its update time and its
+  # content, so a feedback that is read again (the walk keeps a safety margin and a restart repeats
+  # a page) is indexed once. An edited feedback is a new document. The update time has a resolution of
+  # one second: an edit in the same second as the version that was already collected differs in
+  # content only, which is why the content is part of the ID. The user object that the API joins to the
+  # record is left out, renaming a user does not make a new feedback version.
+  - fingerprint:
+      tag: fingerprint_feedback_dedup
+      fields:
+        - json.id
+        - json.updated_at
+        - json.instance
+        - json.type
+        - json.version
+        - json.user_id
+        - json.data
+        - json.meta
+      target_field: _id
+      ignore_missing: true
+
+  - rename:
+      field: json.instance
+      tag: rename_json_instance_to_service_address
+      description: The CEL program adds the address of the collected Open WebUI instance to every record.
+      target_field: service.address
+      if: ctx.json?.instance instanceof String
+
+  - script:
+      tag: script_drop_empty_json_values
+      description: Drop null and empty values from the feedback record.
+      lang: painless
+      if: ctx.json instanceof Map
+      source: |-
+        boolean dropEmptyFields(Object object) {
+          if (object == null || object == '') {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+            return ((Map) object).size() == 0;
+          } else if (object instanceof List) {
+            ((List) object).removeIf(value -> dropEmptyFields(value));
+            return ((List) object).size() == 0;
+          }
+          return false;
+        }
+        dropEmptyFields(ctx.json);
+
+  # Categorization. A feedback is a user's rating of a model response in the web UI.
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: event
+  - append:
+      field: event.category
+      tag: append_event_category
+      value: web
+      allow_duplicates: false
+  - append:
+      field: event.type
+      tag: append_event_type
+      value: info
+      allow_duplicates: false
+  - set:
+      field: event.action
+      tag: set_event_action
+      value: feedback
+  - set:
+      field: event.action
+      tag: set_event_action_from_type
+      description: Name the action after the feedback type (rating) when it is a simple lower-case word.
+      value: 'feedback-{{{json.type}}}'
+      if: ctx.json?.type instanceof String && ctx.json.type.length() <= 32 && /^[a-z_]+$/.matcher(ctx.json.type).matches()
+
+  # Event time is the time the feedback was last updated (epoch seconds). A value that is not
+  # a number or is out of range (past year 9999) leaves @timestamp at the collection time.
+  - date:
+      field: json.updated_at
+      tag: date_json_updated_at_to_timestamp
+      target_field: '@timestamp'
+      formats:
+        - UNIX
+      if: ctx.json?.updated_at instanceof Number && ctx.json.updated_at >= 0 && ctx.json.updated_at <= 253402300799L
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_timestamp
+            value: open_webui_invalid_timestamp
+            allow_duplicates: false
+  - append:
+      field: tags
+      tag: append_tag_invalid_timestamp_value
+      value: open_webui_invalid_timestamp
+      allow_duplicates: false
+      if: ctx.json?.updated_at != null && !(ctx.json?.updated_at instanceof Number && ctx.json.updated_at >= 0 && ctx.json.updated_at <= 253402300799L)
+  - set:
+      field: open_webui.feedback.updated_at
+      tag: set_open_webui_feedback_updated_at
+      copy_from: '@timestamp'
+      if: ctx.json?.updated_at instanceof Number && ctx.json.updated_at >= 0 && ctx.json.updated_at <= 253402300799L
+  - date:
+      field: json.created_at
+      tag: date_json_created_at
+      target_field: open_webui.feedback.created_at
+      formats:
+        - UNIX
+      if: ctx.json?.created_at instanceof Number && ctx.json.created_at >= 0 && ctx.json.created_at <= 253402300799L
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_created_at
+            value: open_webui_invalid_created_at
+            allow_duplicates: false
+  - append:
+      field: tags
+      tag: append_tag_invalid_created_at_value
+      value: open_webui_invalid_created_at
+      allow_duplicates: false
+      if: ctx.json?.created_at != null && !(ctx.json?.created_at instanceof Number && ctx.json.created_at >= 0 && ctx.json.created_at <= 253402300799L)
+
+  - append:
+      field: tags
+      tag: append_tag_invalid_type_field
+      value: open_webui_invalid_type
+      allow_duplicates: false
+      if: ctx.json?.type != null && !(ctx.json.type instanceof String)
+  - append:
+      field: tags
+      tag: append_tag_invalid_data_field
+      value: open_webui_invalid_data
+      allow_duplicates: false
+      if: ctx.json?.data != null && !(ctx.json.data instanceof Map)
+
+  # Feedback identity.
+  - rename:
+      field: json.id
+      tag: rename_json_id
+      target_field: open_webui.feedback.id
+      ignore_missing: true
+  - rename:
+      field: json.type
+      tag: rename_json_type
+      target_field: open_webui.feedback.type
+      if: ctx.json?.type instanceof String
+  - convert:
+      field: json.version
+      tag: convert_json_version
+      type: long
+      target_field: open_webui.feedback.version
+      ignore_missing: true
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_version
+            value: open_webui_invalid_version
+            allow_duplicates: false
+
+  # Feedback content. Values of an unexpected type stay in data or meta (flattened).
+  - convert:
+      field: json.data.rating
+      tag: convert_json_data_rating
+      type: long
+      target_field: open_webui.feedback.rating
+      ignore_missing: true
+      on_failure:
+        - append:
+            field: tags
+            tag: append_tag_invalid_rating
+            value: open_webui_invalid_rating
+            allow_duplicates: false
+  - remove:
+      field: json.data.rating
+      tag: remove_json_data_rating
+      ignore_missing: true
+      if: ctx.open_webui?.feedback?.rating != null
+  - rename:
+      field: json.data.model_id
+      tag: rename_json_data_model_id
+      target_field: open_webui.feedback.model_id
+      if: ctx.json?.data instanceof Map && ctx.json.data.model_id instanceof String
+  - rename:
+      field: json.data.reason
+      tag: rename_json_data_reason
+      target_field: open_webui.feedback.reason
+      if: ctx.json?.data instanceof Map && ctx.json.data.reason instanceof String
+  - rename:
+      field: json.data.comment
+      tag: rename_json_data_comment
+      target_field: open_webui.feedback.comment
+      if: ctx.json?.data instanceof Map && ctx.json.data.comment instanceof String
+  - script:
+      tag: script_move_string_lists
+      description: Move data.tags and data.sibling_model_ids to the feedback when they are lists, keeping their string items. Other values stay in data.
+      lang: painless
+      if: ctx.json?.data instanceof Map
+      source: |-
+        for (def key : ['tags', 'sibling_model_ids']) {
+          def v = ctx.json.data.get(key);
+          if (v instanceof List) {
+            List out = new ArrayList();
+            for (def x : v) {
+              if (x instanceof String && !x.isEmpty() && !out.contains(x)) { out.add(x); }
+            }
+            ctx.json.data.remove(key);
+            if (out.size() > 0) {
+              if (ctx.open_webui == null) { ctx.open_webui = new HashMap(); }
+              if (ctx.open_webui.feedback == null) { ctx.open_webui.feedback = new HashMap(); }
+              ctx.open_webui.feedback.put(key, out);
+            }
+          }
+        }
+  - rename:
+      field: json.meta.chat_id
+      tag: rename_json_meta_chat_id
+      target_field: open_webui.feedback.chat_id
+      if: ctx.json?.meta instanceof Map && ctx.json.meta.chat_id instanceof String
+  - rename:
+      field: json.meta.message_id
+      tag: rename_json_meta_message_id
+      target_field: open_webui.feedback.message_id
+      if: ctx.json?.meta instanceof Map && ctx.json.meta.message_id instanceof String
+  - rename:
+      field: json.data
+      tag: rename_json_data
+      target_field: open_webui.feedback.data
+      if: ctx.json?.data instanceof Map && !ctx.json.data.isEmpty()
+  - rename:
+      field: json.meta
+      tag: rename_json_meta
+      target_field: open_webui.feedback.meta
+      if: ctx.json?.meta instanceof Map && !ctx.json.meta.isEmpty()
+
+  # GenAI. The model that was rated, and the chat for saved chats only. A chat that is not
+  # saved (temporary:, local:, channel:, folder: prefix) has no stable conversation id.
+  - set:
+      field: gen_ai.request.model
+      tag: set_gen_ai_request_model
+      copy_from: open_webui.feedback.model_id
+      ignore_empty_value: true
+  - set:
+      field: gen_ai.conversation.id
+      tag: set_gen_ai_conversation_id
+      copy_from: open_webui.feedback.chat_id
+      ignore_empty_value: true
+      if: ctx.open_webui?.feedback?.chat_id instanceof String && !ctx.open_webui.feedback.chat_id.contains(':')
+
+  # User who gave the feedback. The item embeds the user, and user_id is the fallback.
+  - rename:
+      field: json.user.id
+      tag: rename_json_user_id_embedded
+      target_field: user.id
+      if: ctx.json?.user instanceof Map && ctx.json.user.id instanceof String
+  - rename:
+      field: json.user_id
+      tag: rename_json_user_id
+      target_field: user.id
+      if: ctx.user?.id == null && ctx.json?.user_id instanceof String
+  - rename:
+      field: json.user.email
+      tag: rename_json_user_email
+      target_field: user.email
+      if: ctx.json?.user instanceof Map && ctx.json.user.email instanceof String
+  - set:
+      field: user.name
+      tag: set_user_name_from_email
+      description: Open WebUI users sign in with their email address, which is the login name.
+      copy_from: user.email
+      ignore_empty_value: true
+  - rename:
+      field: json.user.name
+      tag: rename_json_user_name
+      target_field: user.full_name
+      if: ctx.json?.user instanceof Map && ctx.json.user.name instanceof String
+  - append:
+      field: user.roles
+      tag: append_json_user_role
+      value: '{{{json.user.role}}}'
+      allow_duplicates: false
+      if: ctx.json?.user instanceof Map && ctx.json.user.role instanceof String
+  - append:
+      field: related.user
+      tag: append_user_id_to_related_user
+      value: '{{{user.id}}}'
+      allow_duplicates: false
+      if: ctx.user?.id != null
+  - append:
+      field: related.user
+      tag: append_user_email_to_related_user
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+
+  # Cleanup.
+  - remove:
+      field:
+        - json
+        - _tmp
+      tag: remove_json_and_tmp
+      ignore_missing: true
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - remove:
+      field:
+        - json
+        - _tmp
+        - _temp
+      tag: remove_temp_fields_on_failure
+      ignore_missing: true
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false

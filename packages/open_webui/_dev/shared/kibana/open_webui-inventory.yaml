@@ -1,0 +1,218 @@
+dashboards:
+  - id: open_webui-inventory
+    name: "[Logs Open WebUI] Inventory"
+    description: >-
+      Open WebUI user and group inventory: users by role, account status, sign-in providers and group membership, plus token usage per user across all models. Each user and group is counted once, using its most recent snapshot in the selected time range.
+    minimum_kibana_version: "9.4.0"
+    time_range:
+      from: "now-24h"
+      to: "now"
+    settings:
+      margins: true
+      sync:
+        cursor: true
+        tooltips: false
+        colors: false
+    filters:
+      - field: data_stream.dataset
+        in:
+          - open_webui.user
+          - open_webui.group
+          - open_webui.usage
+    panels:
+      - title: Navigation
+        size: {w: 48, h: 2}
+        links:
+          layout: horizontal
+          items:
+            - label: Security & Audit
+              dashboard: open_webui-security-audit
+              with_time: true
+              with_filters: false
+            - label: GenAI Usage
+              dashboard: open_webui-genai-usage
+              with_time: true
+              with_filters: false
+            - label: Inventory
+              dashboard: open_webui-inventory
+              with_time: true
+              with_filters: false
+            - label: Application & Webhooks
+              dashboard: open_webui-application
+              with_time: true
+              with_filters: false
+      - title: Key metrics
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Users
+              hide_title: true
+              size: {w: 12, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.user-*
+                  - STATS Users = COUNT_DISTINCT(user.id)
+                primary:
+                  field: Users
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Administrators
+              hide_title: true
+              size: {w: 12, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.user-*
+                  - STATS role = LAST(user.roles, @timestamp) BY user.id
+                  - STATS Administrators = SUM(CASE(MV_CONTAINS(role, "admin"), 1, 0))
+                primary:
+                  field: Administrators
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Pending users
+              hide_title: true
+              size: {w: 12, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.user-*
+                  - STATS role = LAST(user.roles, @timestamp) BY user.id
+                  - STATS `Pending users` = SUM(CASE(MV_CONTAINS(role, "pending"), 1, 0))
+                primary:
+                  field: Pending users
+                  format: {type: custom, pattern: '0,0.[00]a'}
+            - title: Groups
+              hide_title: true
+              size: {w: 12, h: 5}
+              esql:
+                type: metric
+                query:
+                  - FROM logs-open_webui.group-*
+                  - STATS Groups = COUNT_DISTINCT(group.id)
+                primary:
+                  field: Groups
+                  format: {type: custom, pattern: '0,0.[00]a'}
+      - title: Users
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Users by role
+              size: {w: 12, h: 14}
+              esql:
+                type: pie
+                query:
+                  - FROM logs-open_webui.user-*
+                  - STATS Role = LAST(user.roles, @timestamp) BY user.id
+                  - STATS Users = COUNT(*) BY Role
+                  - SORT Users DESC
+                  - LIMIT 10
+                metrics:
+                  - field: Users
+                breakdowns:
+                  - field: Role
+                legend: {visible: show, position: bottom}
+            - title: Users by sign-in provider
+              size: {w: 12, h: 14}
+              esql:
+                type: pie
+                query:
+                  - FROM logs-open_webui.user-*
+                  - EVAL Provider = COALESCE(open_webui.user.oauth_providers, "local")
+                  - STATS Provider = LAST(Provider, @timestamp) BY user.id
+                  - STATS Users = COUNT(*) BY Provider
+                  - SORT Users DESC
+                  - LIMIT 10
+                metrics:
+                  - field: Users
+                breakdowns:
+                  - field: Provider
+                legend: {visible: show, position: bottom}
+            - title: Latest 20 created users
+              size: {w: 24, h: 29}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.user-*
+                  - EVAL Name = COALESCE(user.name, user.email, user.id), Provider = COALESCE(open_webui.user.oauth_providers, "local")
+                  - STATS User = LAST(Name, @timestamp), Role = LAST(user.roles, @timestamp), Provider = LAST(Provider, @timestamp), Created = MAX(open_webui.user.created_at) BY user.id
+                  - SORT Created DESC
+                  - LIMIT 20
+                breakdowns:
+                  - field: User
+                  - field: Role
+                  - field: Provider
+                metrics:
+                  - field: Created
+            - title: User sign-ups by creation date
+              size: {w: 24, h: 15}
+              esql:
+                type: bar
+                query:
+                  - FROM logs-open_webui.user-*
+                  - WHERE open_webui.user.created_at IS NOT NULL
+                  - STATS created = MAX(open_webui.user.created_at) BY user.id
+                  - WHERE created >= ?_tstart AND created <= ?_tend
+                  - STATS Users = COUNT(*) BY Created = BUCKET(created, 50, ?_tstart, ?_tend)
+                  - SORT Created ASC
+                dimension: {field: Created, data_type: date}
+                metrics:
+                  - field: Users
+      - title: Groups
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Top 20 groups by member count
+              size: {w: 24, h: 29}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.group-*
+                  - WHERE group.name IS NOT NULL
+                  - STATS Group = LAST(group.name, @timestamp), Members = LAST(open_webui.group.member_count, @timestamp), Updated = MAX(open_webui.group.updated_at) BY group.id
+                  - SORT Members DESC
+                  - LIMIT 20
+                breakdowns:
+                  - field: Group
+                metrics:
+                  - field: Members
+                  - field: Updated
+            - title: Members by group
+              size: {w: 24, h: 29}
+              esql:
+                type: pie
+                query:
+                  - FROM logs-open_webui.group-*
+                  - WHERE group.name IS NOT NULL
+                  - STATS Group = LAST(group.name, @timestamp), Members = LAST(open_webui.group.member_count, @timestamp) BY group.id
+                  - WHERE Members > 0
+                  - SORT Members DESC
+                  - LIMIT 10
+                metrics:
+                  - field: Members
+                breakdowns:
+                  - field: Group
+                legend: {visible: hide}
+      - title: Token usage
+        size: {w: 48, h: 1}
+        section:
+          collapsed: false
+          panels:
+            - title: Top 10 users by token usage (all models)
+              size: {w: 48, h: 16}
+              esql:
+                type: datatable
+                query:
+                  - FROM logs-open_webui.usage-*
+                  - WHERE open_webui.usage.scope == "user"
+                  - STATS Messages = SUM(open_webui.usage.message_count), Input = SUM(open_webui.usage.input_tokens), Output = SUM(open_webui.usage.output_tokens), Total = SUM(open_webui.usage.total_tokens) BY User = COALESCE(user.name, user.email, user.id, "(unknown)")
+                  - SORT Total DESC
+                  - LIMIT 10
+                breakdowns:
+                  - field: User
+                metrics:
+                  - field: Messages
+                  - field: Input
+                  - field: Output
+                  - field: Total

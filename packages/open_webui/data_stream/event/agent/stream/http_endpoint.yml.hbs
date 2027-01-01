@@ -1,0 +1,27 @@
+listen_address: {{escape_string listen_address}}
+listen_port: {{listen_port}}
+url: {{escape_string url}}
+{{#if ssl}}
+ssl: {{ssl}}
+{{/if}}
+{{#if preserve_original_event}}
+preserve_original_event: true
+{{/if}}
+tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/http_endpoint/http-request-trace-*.ndjson"
+  maxbackups: 5
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{escape_string tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
