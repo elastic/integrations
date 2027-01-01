@@ -381,9 +381,14 @@ Please refer to the following [document](https://www.elastic.co/guide/en/ecs/cur
 | mongodb.collstats.remove.count | Number of document delete events. | long |  | counter |
 | mongodb.collstats.remove.time.us | Time deleting documents in microseconds. | long |  | counter |
 | mongodb.collstats.stats.avgObjSize | The average size of an object in the collection (in bytes). | long |  |  |
+| mongodb.collstats.stats.capped | Whether the collection is capped. | boolean |  |  |
 | mongodb.collstats.stats.count | The number of objects or documents in this collection. | long |  |  |
+| mongodb.collstats.stats.freeStorageSize | The amount of storage allocated to the collection that can be reclaimed (in bytes). | long | byte | gauge |
 | mongodb.collstats.stats.max | Shows the maximum number of documents that may be present in a capped collection. | long |  |  |
 | mongodb.collstats.stats.nindexes | The number of indexes on the collection. All collections have at least one index on the _id field. | long |  |  |
+| mongodb.collstats.stats.numOrphanDocs | The number of orphaned documents in the collection. Only reported for sharded clusters. | long |  | gauge |
+| mongodb.collstats.stats.scaleFactor | The scale factor MongoDB applied to the reported size values. | long |  |  |
+| mongodb.collstats.stats.shardCount | The number of shards that hold data for the collection. Only reported for sharded clusters. | long |  | gauge |
 | mongodb.collstats.stats.size | The total uncompressed size in memory of all records in a collection. | long |  |  |
 | mongodb.collstats.stats.storageSize | The total amount of storage allocated to this collection for document storage (in bytes). | long | byte | gauge |
 | mongodb.collstats.stats.totalIndexSize | The total size of all indexes (in bytes). | long |  |  |
