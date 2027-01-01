@@ -1,0 +1,93 @@
+format_version: "3.4.2"
+name: darkeye
+title: DarkEye
+version: "0.1.0"
+description: Collect ransomware, breach, leak and stealer exposure records for your domains and email addresses from DarkEye HaveIBeenRansom and Breach House with Elastic Agent.
+type: integration
+categories:
+  - security
+  - threat_intel
+conditions:
+  kibana:
+    version: "^8.19.0 || ^9.1.0"
+  elastic:
+    subscription: basic
+icons:
+  - src: /img/darkeye-logo.png
+    title: DarkEye
+    size: 135x135
+    type: image/png
+policy_templates:
+  - name: darkeye
+    title: DarkEye exposure records
+    description: Collect exposure records for a watchlist of domains and email addresses from HaveIBeenRansom and Breach House.
+    inputs:
+      - type: cel
+        title: Collect DarkEye exposure records
+        description: Look up the watchlist in HaveIBeenRansom, Breach House, or both, depending on which API keys are set.
+        vars:
+          - name: hibr_api_key
+            type: password
+            title: HaveIBeenRansom API Key
+            description: HaveIBeenRansom API key. Leave empty to skip HaveIBeenRansom. At least one of the two API keys is required.
+            multi: false
+            required: false
+            show_user: true
+            secret: true
+          - name: breach_house_api_key
+            type: password
+            title: Breach House API Key
+            description: Breach House API key. Leave empty to skip Breach House. At least one of the two API keys is required.
+            multi: false
+            required: false
+            show_user: true
+            secret: true
+          - name: hibr_url
+            type: text
+            title: HaveIBeenRansom URL
+            description: Base URL of the HaveIBeenRansom API. Records are read from `/api/metadata/` under this URL.
+            multi: false
+            required: true
+            show_user: false
+            default: https://haveibeenransom.com
+          - name: breach_house_url
+            type: text
+            title: Breach House URL
+            description: Base URL of the Breach House API. Records are read from `/api/v1/search` under this URL.
+            multi: false
+            required: true
+            show_user: false
+            default: https://breach.house
+          - name: proxy_url
+            type: text
+            title: Proxy URL
+            description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+            multi: false
+            required: false
+            show_user: false
+          - name: ssl
+            type: yaml
+            title: SSL Configuration
+            description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+            multi: false
+            required: false
+            show_user: false
+          - name: http_client_timeout
+            type: text
+            title: HTTP Client Timeout
+            description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+            multi: false
+            required: false
+            show_user: false
+            default: 60s
+          - name: enable_request_tracer
+            type: bool
+            title: Enable request tracing
+            description: The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/filebeat-input-cel.html#_resource_tracer_enable) for details.
+            multi: false
+            required: false
+            show_user: false
+            default: false
+owner:
+  github: elastic/security-service-integrations
+  type: partner
