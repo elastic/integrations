@@ -2331,6 +2331,25 @@ processors:
       ignore_empty_value: true
       if: ctx.m365_defender?.event?.registry?.value_type != null
 
+  # Network direction used for the source/destination and network.direction mappings.
+  # m365_defender.event.network_direction keeps the direction exactly as Defender sent it in AdditionalFields.
+  # InboundConnectionAccepted does not carry a direction but always describes an inbound connection
+  # (the remote endpoint connected to the local device), so it is treated as 'In'.
+  - set:
+      field: _tmp.network_direction
+      copy_from: m365_defender.event.network_direction
+      ignore_empty_value: true
+      tag: set_tmp_network_direction_67ad2e1c
+  - set:
+      field: _tmp.network_direction
+      value: In
+      tag: set_tmp_network_direction_inbound_connection_accepted_6fd7baaa
+      if: >-
+        ctx._tmp?.network_direction == null &&
+        ctx.event?.category != null && ctx.event.category.contains('network') &&
+        ctx.m365_defender?.event?.action?.type instanceof String &&
+        ctx.m365_defender.event.action.type.equalsIgnoreCase('InboundConnectionAccepted')
+
   # Source Mapping (DeviceLoginEvent has different mappings than the rest. DeviceNetworkEvent might include a direction, which controls which field goes to source/destination)
   - set:
       field: source.ip
@@ -2343,19 +2362,19 @@ processors:
       copy_from: m365_defender.event.remote.ip
       ignore_empty_value: true
       tag: set_source_ip_08598a09
-      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx.m365_defender?.event?.network_direction == 'In'
+      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx._tmp?.network_direction == 'In'
   - set:
       field: source.ip
       copy_from: m365_defender.event.local.ip
       ignore_empty_value: true
       tag: set_source_ip_61d14edf
-      if: ctx.event?.category != null && !ctx.event.category.contains('authentication') && ctx.m365_defender?.event?.network_direction == null
+      if: ctx.event?.category != null && !ctx.event.category.contains('authentication') && ctx._tmp?.network_direction == null
   - set:
       field: source.ip
       copy_from: m365_defender.event.local.ip
       ignore_empty_value: true
       tag: set_source_ip_da6f8587
-      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx.m365_defender?.event?.network_direction == 'Out'
+      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx._tmp?.network_direction == 'Out'
   - set:
       field: source.ip
       copy_from: m365_defender.event.request.source_ip
@@ -2367,7 +2386,7 @@ processors:
       copy_from: m365_defender.event.remote.port
       ignore_empty_value: true
       tag: set_source_port_3c6a4164
-      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx.m365_defender?.event?.network_direction == 'In'
+      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx._tmp?.network_direction == 'In'
   - set:
       field: source.port
       copy_from: m365_defender.event.remote.port
@@ -2379,13 +2398,13 @@ processors:
       copy_from: m365_defender.event.local.port
       ignore_empty_value: true
       tag: set_source_port_1c9ac230
-      if: ctx.event?.category != null && !ctx.event.category.contains('authentication')
+      if: ctx.event?.category != null && !ctx.event.category.contains('authentication') && ctx._tmp?.network_direction == null
   - set:
       field: source.port
       copy_from: m365_defender.event.local.port
       ignore_empty_value: true
       tag: set_source_port_adde5f49
-      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx.m365_defender?.event?.network_direction == 'Out'
+      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx._tmp?.network_direction == 'Out'
   - set:
       field: source.port
       copy_from: m365_defender.event.request.source_port
@@ -2403,19 +2422,19 @@ processors:
       copy_from: m365_defender.event.remote.ip
       ignore_empty_value: true
       tag: set_destination_ip_26f89e50
-      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx.m365_defender?.event?.network_direction == 'Out'
+      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx._tmp?.network_direction == 'Out'
   - set:
       field: destination.ip
       copy_from: m365_defender.event.remote.ip
       ignore_empty_value: true
       tag: set_destination_ip_5c85505c
-      if: ctx.event?.category != null && !ctx.event.category.contains('authentication') && ctx.m365_defender?.event?.network_direction == null
+      if: ctx.event?.category != null && !ctx.event.category.contains('authentication') && ctx._tmp?.network_direction == null
   - set:
       field: destination.ip
       copy_from: m365_defender.event.local.ip
       ignore_empty_value: true
       tag: set_destination_ip_78f91600
-      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx.m365_defender?.event?.network_direction == 'In'
+      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx._tmp?.network_direction == 'In'
   - set:
       field: destination.address
       copy_from: destination.ip
@@ -2427,19 +2446,19 @@ processors:
       copy_from: m365_defender.event.remote.port
       ignore_empty_value: true
       tag: set_destination_port_9397d479
-      if: ctx.event?.category != null && !ctx.event.category.contains('authentication') && ctx.m365_defender?.event?.network_direction == null
+      if: ctx.event?.category != null && !ctx.event.category.contains('authentication') && ctx._tmp?.network_direction == null
   - set:
       field: destination.port
       copy_from: m365_defender.event.remote.port
       ignore_empty_value: true
       tag: set_destination_port_8094a312
-      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx.m365_defender?.event?.network_direction == 'Out'
+      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx._tmp?.network_direction == 'Out'
   - set:
       field: destination.port
       copy_from: m365_defender.event.local.port
       ignore_empty_value: true
       tag: set_destination_port_5bc43d06
-      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx.m365_defender?.event?.network_direction == 'In'
+      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx._tmp?.network_direction == 'In'
 
   # User fields (Duplicate fields like user.name never exists at the same time in different event types)
   - set:
@@ -2621,17 +2640,17 @@ processors:
       field: network.direction
       value: inbound
       tag: set_network_direction_inbound_3100f48e
-      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx.m365_defender?.event?.network_direction == 'In'
+      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx._tmp?.network_direction == 'In'
   - set:
       field: network.direction
       value: outbound
       tag: set_network_direction_outbound_ae6eeca3
-      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx.m365_defender?.event?.network_direction == 'Out'
+      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx._tmp?.network_direction == 'Out'
   - set:
       field: network.direction
       value: unknown
       tag: set_network_direction_unknown_89139ed6
-      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx.m365_defender?.event?.network_direction == null
+      if: ctx.event?.category != null && ctx.event.category.contains('network') && ctx._tmp?.network_direction == null
 
   # Event Outcome/Actions mapping
   # Special handling when event.category is 'file' or 'registry' or 'driver' or 'process' for better compatibility and detection rules.
