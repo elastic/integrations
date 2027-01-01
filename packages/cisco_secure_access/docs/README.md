@@ -161,6 +161,7 @@ The `firewall` data stream provides cloud firewall flow records from the Cisco S
 | cisco_secure_access.firewall.content_category_ids | IDs of content categories matched by the rule. | keyword |  |
 | cisco_secure_access.firewall.content_category_list_ids | IDs of content category lists that include categories matched by the rule. | keyword |  |
 | cisco_secure_access.firewall.data_center | Name of the data center that processed the user-generated traffic. | keyword |  |
+| cisco_secure_access.firewall.destination_country | ISO 3166 alpha-2 country code Cisco associates with the destination address. | keyword |  |
 | cisco_secure_access.firewall.destination_list_ids | Destination list IDs that Secure Access applied in the rule. | keyword |  |
 | cisco_secure_access.firewall.destination_sgt_origin_id | Security Group Tag (SGT) ID associated with the destination resource. | keyword |  |
 | cisco_secure_access.firewall.egress | True when the egress IP was a reserved IP. | boolean |  |
@@ -174,6 +175,7 @@ The `firewall` data stream provides cloud firewall flow records from the Cisco S
 | cisco_secure_access.firewall.posture_id | Unique ID of the endpoint posture profile. | keyword |  |
 | cisco_secure_access.firewall.private_app_group_id | Unique ID of the private resource group that the private resource belongs to. | keyword |  |
 | cisco_secure_access.firewall.private_flow | True if Secure Access applied a private access rule, false if it applied an internet access rule. | boolean |  |
+| cisco_secure_access.firewall.source_country | ISO 3166 alpha-2 country code Cisco associates with the source address. | keyword |  |
 | cisco_secure_access.firewall.traffic_source | Source of the user-generated traffic. `0` Unknown, `1` VPN, `2` ZTNA, `3` Network Tunnel. | keyword |  |
 | cloud.availability_zone | Availability zone in which this host, resource, or service is located. | keyword |  |
 | cloud.provider | Name of the cloud provider. Example values are aws, azure, gcp, or digitalocean. | keyword |  |
@@ -341,6 +343,7 @@ An example event for `firewall` looks as following:
     "cisco_secure_access": {
         "firewall": {
             "data_center": "ams1.edc",
+            "destination_country": "NL",
             "destination_list_ids": [
                 "44",
                 "66"
@@ -363,6 +366,7 @@ An example event for `firewall` looks as following:
             ],
             "packet_size": 84,
             "private_flow": false,
+            "source_country": "US",
             "traffic_source": "3"
         }
     },
@@ -372,7 +376,7 @@ An example event for `firewall` looks as following:
         "geo": {
             "city_name": "Changchun",
             "continent_name": "Asia",
-            "country_iso_code": "NL",
+            "country_iso_code": "CN",
             "country_name": "China",
             "location": {
                 "lat": 43.88,
@@ -595,7 +599,7 @@ An example event for `intrusion` looks as following:
         ],
         "dataset": "cisco_secure_access.intrusion",
         "ingested": "2026-12-09T05:40:36Z",
-        "kind": "event",
+        "kind": "alert",
         "module": "cisco_secure_access",
         "original": "2024-09-11 23:17:13,Firewall Tunnel Name,Network Tunnels,1,16606,SERVER-ORACLE BEA WebLogic Server Plug-ins Certificate overflow attempt,50516,HIGH,Attempted User Privilege Gain,cve-2009-1016,TCP,12345,203.0.113.10,80,198.51.100.20,40762,Would Block,IDS,50516,S2C,21171,PROFILE,eu-central-2b,,[],DEN1,1234567,198.51.100.30,TRUE,FTD,12321321312,,e846afe0f3c8a87f",
         "type": [
