@@ -1,0 +1,140 @@
+format_version: "3.6.5"
+name: aws_otel
+title: "AWS (OpenTelemetry)"
+version: 0.1.0
+source:
+  license: "Elastic-2.0"
+description: >-
+  Collect AWS service metrics from CloudWatch using the OTel Collector
+  awscloudwatch receiver. Each service is a separate data stream.
+type: integration
+categories:
+  - aws
+  - cloud
+  - observability
+  - opentelemetry
+conditions:
+  kibana:
+    version: "^9.6.0"
+  elastic:
+    subscription: basic
+icons:
+  - src: /img/aws_otel_logo.svg
+    title: AWS OpenTelemetry logo
+    size: 32x32
+    type: image/svg+xml
+provider_permissions:
+  - provider: aws
+    description: CloudWatch read access for metric discovery and retrieval.
+    permissions:
+      - name: cloudwatch:ListMetrics
+      - name: cloudwatch:GetMetricData
+requires:
+  input:
+    - package: aws_cloudwatch_input_otel
+      version: "0.9.0"
+# Region, credentials and the credential_type var group are package-level on aws_cloudwatch_input_otel.
+# elastic-package only bundles an input package's policy-template vars into a
+# composable package, so they are declared here (same definitions) and Fleet
+# makes them available to the input template.
+vars:
+  - name: region
+    type: text
+    title: AWS Region
+    description: AWS region to query CloudWatch metrics from (for example, `us-east-1`).
+    required: true
+    show_user: true
+  - name: access_key_id
+    type: password
+    title: AWS Access Key ID
+    description: Mapped to `AWS_ACCESS_KEY_ID` on the collector process when an IAM role is not available.
+    required: false
+    show_user: true
+    secret: true
+  - name: secret_access_key
+    type: password
+    title: AWS Secret Access Key
+    description: Mapped to `AWS_SECRET_ACCESS_KEY`.
+    required: false
+    show_user: true
+    secret: true
+  - name: session_token
+    type: password
+    title: AWS Session Token
+    description: Mapped to `AWS_SESSION_TOKEN` for temporary STS credentials.
+    required: false
+    show_user: true
+    secret: true
+  - name: role_arn
+    type: text
+    title: AWS Role ARN
+    description: Mapped to `AWS_ROLE_ARN`.
+    required: false
+    show_user: false
+  - name: external_id
+    type: password
+    title: AWS External ID
+    description: Mapped to `AWS_ROLE_EXTERNAL_ID`.
+    required: false
+    show_user: false
+    secret: true
+  - name: supports_identity_federation
+    type: bool
+    title: Supports Identity Federation
+    description: Set by Kibana when the Identity Federation option is selected.
+    multi: false
+    required: false
+    show_user: false
+var_groups:
+  - name: credential_type
+    required: true
+    title: Setup Access
+    selector_title: Preferred method
+    options:
+      - name: identity_federation
+        title: Identity Federation
+        vars: [role_arn, supports_identity_federation]
+        hide_in_deployment_modes: [default]
+        provider: aws
+        iac_template_url: https://console.aws.amazon.com/cloudformation/home#/stacks/quickcreate?templateURL=https://elastic-cspm-cft.s3.eu-central-1.amazonaws.com/cloudformation-federated-identity-wii-aws-9.6.0.yml&param_ElasticOrganizationId=ORGANIZATION_ID&param_ElasticCloudProvider=CLOUD_PROVIDER&param_ElasticCloudRegion=CLOUD_REGION&param_ElasticCloudEnvironment=CLOUD_ENVIRONMENT&param_ElasticResourceType=RESOURCE_TYPE&param_ElasticResourceId=RESOURCE_ID
+      - name: direct_access_key
+        title: Direct Access Keys
+        vars: [access_key_id, secret_access_key]
+      - name: temporary_access_key
+        title: Temporary Access Keys
+        vars: [access_key_id, secret_access_key, session_token]
+        hide_in_deployment_modes: [agentless]
+      - name: assume_role
+        title: Assume Role
+        vars: [role_arn]
+        hide_in_deployment_modes: [agentless]
+policy_templates:
+  - name: aws
+    title: AWS metrics
+    description: Collect CloudWatch metrics for AWS services
+    data_streams:
+      - ec2
+      - lambda
+      - rds
+      - sqs
+      - elb
+      - ecs
+    deployment_modes:
+      default:
+        enabled: true
+      agentless:
+        enabled: true
+        is_default: true
+        release: beta
+        organization: observability
+        division: engineering
+        team: obs-signals-integrations-team
+    inputs:
+      - package: aws_cloudwatch_input_otel
+        title: AWS CloudWatch
+        description: >-
+          Collect AWS service metrics using the OTel Collector awscloudwatch
+          receiver.
+owner:
+  type: elastic
+  github: elastic/obs-signals-integrations-team
