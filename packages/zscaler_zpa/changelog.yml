@@ -1,4 +1,52 @@
 # newer versions go on top
+- version: "2.0.0"
+  changes:
+    - description: In `app_connector_status`, `host.cpu.usage` is now scaled to the range 0 to 1, as ECS defines it. It used to hold the percentage, so 20% was stored as 20. The App Connector Status dashboard shows it as a percentage.
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/23441
+    - description: In `app_connector_status`, the default route gateway `DefRouteGW` moves from `client.nat.ip` to `zscaler_zpa.app_connector_status.def_route_gw`. It isn't a client NAT address.
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/23441
+    - description: In `app_connector_status`, `TotalBytesRx` and `TotalBytesTx` move from `host.network.ingress.bytes` and `host.network.egress.bytes` to `zscaler_zpa.app_connector_status.total_bytes_rx` and `total_bytes_tx`. They are the App Connector's session byte counts, not host network traffic.
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/23441
+    - description: In `app_connector_status`, `event.category` is `host` instead of `package`, which ECS uses for installed software.
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/23441
+    - description: In `app_connector_status`, the count fields `service.count`, `num_of_interfaces` and `interface.received.*`/`interface.transmitted.*` are mapped as `long` instead of `double`.
+      type: breaking-change
+      link: https://github.com/elastic/integrations/pull/23441
+- version: "1.30.0"
+  changes:
+    - description: Add the `MicroTenantID`, `AppMicroTenantID` and Privileged Remote Access (`PRA*`) keys of Zscaler's default format to the `user_activity` response format, and map them to `zscaler_zpa.user_activity.micro_tenant_id`, `zscaler_zpa.user_activity.app_micro_tenant_id` and `zscaler_zpa.user_activity.pra.*`. The users in `PRACredentialUserName` and `PRASharedUsersList` are added to `related.user`.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23439
+    - description: Map `City` to `client.geo.city_name` and `MicroTenantID` to `zscaler_zpa.user_status.micro_tenant_id` in `user_status`, and `ClientCity` to `client.geo.city_name` in `user_activity`, and add these keys to the response formats. They used to be kept as `zscaler_zpa.user_status.City`, `zscaler_zpa.user_status.MicroTenantID` and `zscaler_zpa.user_activity.ClientCity` with dynamic mappings.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23439
+    - description: Map `MicroTenantID` to `zscaler_zpa.app_connector_status.micro_tenant_id` in `app_connector_status` and add it to the response format.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23439
+    - description: Add leading `version` and `sourcetype` keys to the response formats of the `app_connector_status`, `audit`, `browser_access`, `user_activity` and `user_status` data streams, with the advanced **Require Strict Field/Version Check** setting. Records in the earlier response formats are still accepted.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23439
+    - description: Use Zscaler's current placeholder names in the response formats in the documentation, `%d{clientAuditUpdate}` for `isClientAudit` in `audit`, and `%j{fqdn_registered}` and `%j{fqdn_register_error}` for `FQDNRegistered` and `FQDNRegisteredError` in `user_status`. The key names are unchanged.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23439
+- version: "1.29.0"
+  changes:
+    - description: Report pipeline failures in the `app_connector_status`, `audit`, `browser_access`, `user_activity` and `user_status` data streams like the other data streams. `error.message` now names the failed processor, its tag and the pipeline, and the record no longer keeps unmapped `json.*` fields.
+      type: enhancement
+      link: https://github.com/elastic/integrations/pull/23437
+    - description: Remove the unused `log.offset` field definition from all data streams. The TCP input doesn't set it.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23437
+    - description: Add the `preserve_original_event` tag to `app_connector_status`, `audit`, `browser_access`, `user_activity` and `user_status` events when part of a record can't be processed, like the other data streams do, so that `event.original` is kept for troubleshooting.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23437
+    - description: Stop setting `observer.geo.location` to 0,0 in `app_connector_status` when Zscaler doesn't know the App Connector's location.
+      type: bugfix
+      link: https://github.com/elastic/integrations/pull/23437
 - version: "1.28.0"
   changes:
     - description: Add `krb_inspection`, `ldap_inspection` and `smb_inspection` data streams for the ZPA LSS KRB Inspection, LDAP Inspection and SMB Inspection log types. All three are enabled by default and listen on TCP ports 9027, 9028 and 9029.

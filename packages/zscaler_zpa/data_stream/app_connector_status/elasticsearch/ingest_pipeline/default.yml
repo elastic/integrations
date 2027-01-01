@@ -16,10 +16,48 @@ processors:
       field: event.original
       target_field: json
       ignore_failure: true
+  - script:
+      tag: script_check_template
+      description: In strict mode, reports records that don't match the expected log template.
+      lang: painless
+      if: ctx._conf?.strict_fields == true
+      params:
+        expect:
+          version: v3
+          sourcetype: zscaler_zpa.app_connector_status
+      source: |-
+        List msgs = new ArrayList();
+        def version = ctx.json?.version;
+        def sourcetype = ctx.json?.sourcetype;
+        if (version == null) {
+          msgs.add("template version missing: expected " + params.expect.version);
+        } else if (version != params.expect.version) {
+          msgs.add("template version mismatch: " + version + " is not expected version " + params.expect.version);
+        }
+        if (sourcetype == null) {
+          msgs.add("sourcetype missing: expected " + params.expect.sourcetype);
+        } else if (sourcetype != params.expect.sourcetype) {
+          msgs.add("sourcetype mismatch: " + sourcetype + " is not expected sourcetype " + params.expect.sourcetype);
+        }
+        if (!msgs.isEmpty()) {
+          ctx.error = ctx.error ?: [:];
+          ctx.error.message = ctx.error.message ?: [];
+          if (!(ctx.error.message instanceof List)) {
+            ctx.error.message = new ArrayList([ctx.error.message]);
+          }
+          ctx.error.message.addAll(msgs);
+        }
+  - remove:
+      tag: remove_json_template_keys
+      description: Removes the log template keys after the strict check. They are not kept as vendored fields; event.original still has them.
+      field:
+        - json.version
+        - json.sourcetype
+      ignore_missing: true
   - append:
-      tag: append_event_category_f614bd4d
+      tag: append_event_category_host
       field: event.category
-      value: package
+      value: host
   - set:
       tag: set_event_kind_d452ef2c
       field: event.kind
@@ -45,9 +83,9 @@ processors:
             field: error.message
             value: '{{{_ingest.on_failure_message}}}'
   - convert:
-      tag: convert_json_DefRouteGW_to_client_nat_ip_efbc8a57
+      tag: convert_json_DefRouteGW_to_zscaler_zpa_app_connector_status_def_route_gw
       field: json.DefRouteGW
-      target_field: client.nat.ip
+      target_field: zscaler_zpa.app_connector_status.def_route_gw
       type: ip
       ignore_missing: true
       if: ctx.json?.DefRouteGW != ''
@@ -60,21 +98,39 @@ processors:
             field: error.message
             value: '{{{_ingest.on_failure_message}}}'
   - append:
-      tag: append_related_ip_fe7a129e
+      tag: append_related_ip_def_route_gw
       field: related.ip
-      value: '{{{client.nat.ip}}}'
-      if: ctx.client?.nat?.ip != null
+      value: '{{{zscaler_zpa.app_connector_status.def_route_gw}}}'
+      if: ctx.zscaler_zpa?.app_connector_status?.def_route_gw != null
       allow_duplicates: false
       ignore_failure: true
-  - rename:
-      tag: rename_json_CPUUtilization_to_host_cpu_usage_0af34c3a
-      field: json.CPUUtilization
-      target_field: host.cpu.usage
-      ignore_missing: true
   - convert:
-      tag: convert_json_TotalBytesTx_to_host_network_egress_bytes_4404fa05
+      tag: convert_json_CPUUtilization_to_double
+      field: json.CPUUtilization
+      type: double
+      ignore_missing: true
+      if: ctx.json?.CPUUtilization != ''
+      on_failure:
+        - remove:
+            tag: remove_json_CPUUtilization_on_failure
+            field: json.CPUUtilization
+        - append:
+            tag: append_error_message_convert_json_CPUUtilization_to_double
+            field: error.message
+            value: '{{{_ingest.on_failure_message}}}'
+  - script:
+      tag: script_set_host_cpu_usage_from_json_cpu_utilization
+      description: Sets host.cpu.usage from the CPU utilization percentage, scaled to the range 0 to 1.
+      lang: painless
+      if: ctx.json?.CPUUtilization instanceof Number
+      source: |-
+        ctx.host = ctx.host ?: [:];
+        ctx.host.cpu = ctx.host.cpu ?: [:];
+        ctx.host.cpu.usage = ctx.json.CPUUtilization / 100.0;
+  - convert:
+      tag: convert_json_TotalBytesTx_to_zscaler_zpa_app_connector_status_total_bytes_tx
       field: json.TotalBytesTx
-      target_field: host.network.egress.bytes
+      target_field: zscaler_zpa.app_connector_status.total_bytes_tx
       type: long
       ignore_missing: true
       on_failure:
@@ -86,9 +142,9 @@ processors:
             field: error.message
             value: '{{{_ingest.on_failure_message}}}'
   - convert:
-      tag: convert_json_TotalBytesRx_to_host_network_ingress_bytes_6368df25
+      tag: convert_json_TotalBytesRx_to_zscaler_zpa_app_connector_status_total_bytes_rx
       field: json.TotalBytesRx
-      target_field: host.network.ingress.bytes
+      target_field: zscaler_zpa.app_connector_status.total_bytes_rx
       type: long
       ignore_missing: true
       on_failure:
@@ -104,16 +160,17 @@ processors:
       field: json.CountryCode
       target_field: observer.geo.country_iso_code
       ignore_missing: true
-  - rename:
-      tag: rename_json_Latitude_to_observer_geo_location_lat_0e82bc96
-      field: json.Latitude
-      target_field: observer.geo.location.lat
-      ignore_missing: true
-  - rename:
-      tag: rename_json_Longitude_to_observer_geo_location_lon_58fa4d6b
-      field: json.Longitude
-      target_field: observer.geo.location.lon
-      ignore_missing: true
+  - set:
+      tag: set_observer_geo_location_lat_from_json_Latitude
+      field: observer.geo.location.lat
+      copy_from: json.Latitude
+      description: Zscaler sends 0,0 when the location isn't known.
+      if: ctx.json?.Latitude != null && ctx.json.Longitude != null && (ctx.json.Latitude != 0 || ctx.json.Longitude != 0)
+  - set:
+      tag: set_observer_geo_location_lon_from_json_Longitude
+      field: observer.geo.location.lon
+      copy_from: json.Longitude
+      if: ctx.json?.Latitude != null && ctx.json.Longitude != null && (ctx.json.Latitude != 0 || ctx.json.Longitude != 0)
   - rename:
       tag: rename_json_InterfaceDefRoute_to_zscaler_zpa_app_connector_status_interface_name_99b5ab09
       field: json.InterfaceDefRoute
@@ -355,6 +412,11 @@ processors:
       field: json.DiscardsTxInterface
       target_field: zscaler_zpa.app_connector_status.interface.transmitted.discards
       ignore_missing: true
+  - rename:
+      tag: rename_json_MicroTenantID_to_zscaler_zpa_app_connector_status_micro_tenant_id
+      field: json.MicroTenantID
+      target_field: zscaler_zpa.app_connector_status.micro_tenant_id
+      ignore_missing: true
   - script:
       tag: script_drops_null_empty_values_recursively_853d4e94
       description: Drops null/empty values recursively.
@@ -377,6 +439,9 @@ processors:
       tag: remove_fcf812a2
       field:
         - json.LogTimestamp
+        - json.CPUUtilization
+        - json.Latitude
+        - json.Longitude
         - json.DefRouteGW
         - json.TotalBytesTx
         - json.TotalBytesRx
@@ -398,20 +463,39 @@ processors:
           ctx.zscaler_zpa.app_connector_status[m.getKey()] = m.getValue();
         }
   - remove:
-      tag: remove_json_94dc55cd
-      field: json
+      tag: remove_json_and_conf
+      field:
+        - json
+        - _conf
       ignore_missing: true
-on_failure:
-  - set:
-      tag: set_event_kind_72b1902f
-      field: event.kind
-      value: pipeline_error
   - append:
-      tag: append_tags_279d5a5c
+      tag: append_preserve_original_event_on_error
       field: tags
       value: preserve_original_event
       allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
   - append:
-      tag: append_error_message_206bb8ac
+      tag: append_error_message_on_failure
       field: error.message
-      value: '{{{ _ingest.on_failure_message }}}'
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      tag: set_pipeline_error_to_event_kind
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: append_preserve_original_event_on_failure
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+  - remove:
+      tag: remove_json_and_conf_on_failure
+      description: Remove undefined fields to avoid dynamic mappings.
+      field:
+        - json
+        - _conf
+      ignore_missing: true
