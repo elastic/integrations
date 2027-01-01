@@ -1,0 +1,8 @@
+version: '2.3'
+services:
+  scc-results-filestream:
+    image: alpine
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+      - ${SERVICE_LOGS_DIR}:/var/log
+    command: /bin/sh -c 'NOW=$$(date -u +%Y-%m-%dT%H:%M:%SZ); for f in /sample_logs/*; do sed "s/2026-01-15T14:30:00Z/$$NOW/g" "$$f" > "/var/log/$$(basename "$$f")"; done'

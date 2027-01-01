@@ -1,0 +1,687 @@
+---
+description: Pipeline for processing NIWC SCAP Compliance Checker (SCC) scan results.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.3.0'
+
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: >-
+        Renames the original `message` field to `event.original` to store a copy
+        of the original message. The `event.original` field is not touched if the
+        document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: >-
+        The `message` field is no longer required if the document has an
+        `event.original` field.
+      if: ctx.event?.original != null
+
+  - json:
+      field: event.original
+      target_field: json
+      tag: parse_json
+      if: ctx.event?.original != null
+  - fail:
+      if: ctx.json == null || !(ctx.json instanceof Map)
+      message: Parsed SCC event payload must be a JSON object
+      tag: validate_json_object
+
+  - set:
+      field: observer.vendor
+      tag: set_observer_vendor
+      value: NIWC
+
+  - set:
+      field: event.created
+      copy_from: '@timestamp'
+      override: false
+      ignore_empty_value: true
+      tag: set_event_created
+      description: >-
+        Preserve the incoming receipt timestamp in event.created before
+        replacing @timestamp with the source event timestamp.
+      if: ctx.event?.created == null && ctx['@timestamp'] != null
+
+  - date:
+      field: json.@timestamp
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      tag: parse_timestamp
+      if: ctx.json != null && ctx.json['@timestamp'] != null && ctx.json['@timestamp'] != ''
+
+  - rename:
+      field: json.event.action
+      target_field: event.action
+      ignore_missing: true
+      tag: rename_event_action
+      if: ctx.json?.event?.action != null && ctx.json.event.action != ''
+
+  - rename:
+      field: json.host.id
+      target_field: host.id
+      ignore_missing: true
+      tag: rename_host_id
+      if: ctx.json?.host?.id != null && ctx.json.host.id != ''
+  - rename:
+      field: json.host.name
+      target_field: host.name
+      ignore_missing: true
+      tag: rename_host_name
+      if: ctx.json?.host?.name != null && ctx.json.host.name != ''
+  - rename:
+      field: json.host.os.family
+      target_field: host.os.family
+      ignore_missing: true
+      tag: rename_host_os_family
+      if: ctx.json?.host?.os?.family != null && ctx.json.host.os.family != ''
+  - rename:
+      field: json.host.os.name
+      target_field: host.os.name
+      ignore_missing: true
+      tag: rename_host_os_name
+      if: ctx.json?.host?.os?.name != null && ctx.json.host.os.name != ''
+  - rename:
+      field: json.host.os.version
+      target_field: host.os.version
+      ignore_missing: true
+      tag: rename_host_os_version
+      if: ctx.json?.host?.os?.version != null && ctx.json.host.os.version != ''
+  - script:
+      lang: painless
+      tag: clean_host_ip
+      description: >-
+        Strip empty entries and IPv6 zone identifiers from json.host.ip,
+        validate IPv4/IPv6 syntax, deduplicate valid IPs while preserving order,
+        and omit host.ip if no valid values remain.
+      if: ctx.json?.host?.ip != null
+      source: |-
+        boolean isValidIpv4(String s) {
+          if (s == null || s.isEmpty() || s.startsWith('.') || s.endsWith('.')) {
+            return false;
+          }
+          String[] parts = s.splitOnToken('.');
+          if (parts.length != 4) {
+            return false;
+          }
+          for (String p : parts) {
+            if (p.length() < 1 || p.length() > 3) {
+              return false;
+            }
+            if (p.length() > 1 && p.charAt(0) == 48) {
+              return false;
+            }
+            int val = 0;
+            for (int i = 0; i < p.length(); i++) {
+              int c = p.charAt(i);
+              if (c < 48 || c > 57) {
+                return false;
+              }
+              val = val * 10 + (c - 48);
+            }
+            if (val > 255) {
+              return false;
+            }
+          }
+          return true;
+        }
+        boolean isHexGroup(String g) {
+          if (g.length() < 1 || g.length() > 4) {
+            return false;
+          }
+          for (int i = 0; i < g.length(); i++) {
+            int c = g.charAt(i);
+            boolean ok = (c >= 48 && c <= 57) || (c >= 97 && c <= 102) || (c >= 65 && c <= 70);
+            if (!ok) {
+              return false;
+            }
+          }
+          return true;
+        }
+        boolean isValidIpv6(String s) {
+          if (s == null || s.length() < 2 || !s.contains(':')) {
+            return false;
+          }
+          int dbl = s.indexOf('::');
+          if (dbl >= 0) {
+            if (s.indexOf('::', dbl + 2) >= 0) {
+              return false;
+            }
+            String left = s.substring(0, dbl);
+            String right = s.substring(dbl + 2);
+            if (left.startsWith(':') || left.endsWith(':') || right.startsWith(':') || right.endsWith(':')) {
+              return false;
+            }
+            int groups = 0;
+            if (!left.isEmpty()) {
+              String[] lp = left.splitOnToken(':');
+              for (String g : lp) {
+                if (!isHexGroup(g)) {
+                  return false;
+                }
+                groups++;
+              }
+            }
+            if (!right.isEmpty()) {
+              String[] rp = right.splitOnToken(':');
+              for (int i = 0; i < rp.length; i++) {
+                String g = rp[i];
+                if (i == rp.length - 1 && g.contains('.')) {
+                  if (!isValidIpv4(g)) {
+                    return false;
+                  }
+                  groups += 2;
+                } else {
+                  if (!isHexGroup(g)) {
+                    return false;
+                  }
+                  groups++;
+                }
+              }
+            }
+            return groups <= 7;
+          } else {
+            if (s.startsWith(':') || s.endsWith(':')) {
+              return false;
+            }
+            String[] parts = s.splitOnToken(':');
+            int groups = 0;
+            for (int i = 0; i < parts.length; i++) {
+              String g = parts[i];
+              if (i == parts.length - 1 && g.contains('.')) {
+                if (!isValidIpv4(g)) {
+                  return false;
+                }
+                groups += 2;
+              } else {
+                if (!isHexGroup(g)) {
+                  return false;
+                }
+                groups++;
+              }
+            }
+            return groups == 8;
+          }
+        }
+        String normalizeIp(Object item) {
+          if (!(item instanceof String)) {
+            return null;
+          }
+          String trimmed = ((String) item).trim();
+          if (trimmed.isEmpty()) {
+            return null;
+          }
+          int zoneIdx = trimmed.indexOf('%');
+          if (zoneIdx >= 0) {
+            trimmed = trimmed.substring(0, zoneIdx).trim();
+          }
+          if (isValidIpv4(trimmed) || isValidIpv6(trimmed)) {
+            return trimmed;
+          }
+          return null;
+        }
+        def raw = ctx.json.host.ip;
+        def cleaned = new LinkedHashSet();
+        if (raw instanceof List) {
+          for (def item : raw) {
+            String ip = normalizeIp(item);
+            if (ip != null) {
+              cleaned.add(ip);
+            }
+          }
+        } else {
+          String ip = normalizeIp(raw);
+          if (ip != null) {
+            cleaned.add(ip);
+          }
+        }
+        if (!cleaned.isEmpty()) {
+          if (ctx.host == null) {
+            ctx.host = new HashMap();
+          }
+          ctx.host.ip = new ArrayList(cleaned);
+        } else if (ctx.host != null && ctx.host.containsKey('ip')) {
+          ctx.host.remove('ip');
+        }
+
+  - script:
+      lang: painless
+      tag: normalize_host_os
+      description: >-
+        Normalize host.os.family for macOS (where SCC reports 'other') and
+        populate ECS host.os.type (macos, linux, windows).
+      if: ctx.host?.os?.family != null || ctx.host?.os?.name != null
+      source: |-
+        def os = ctx.host.os;
+        String family = os.family instanceof String ? os.family.trim().toLowerCase(Locale.ROOT) : '';
+        String name = os.name instanceof String ? os.name.trim().toLowerCase(Locale.ROOT) : '';
+        if ((family.isEmpty() || family == 'other') && (name.contains('macos') || name.contains('mac os') || name.contains('os x') || name.contains('darwin'))) {
+          os.family = 'darwin';
+          family = 'darwin';
+        } else if (!family.isEmpty()) {
+          os.family = family;
+        }
+        if (os.type == null) {
+          if (family == 'darwin' || name.contains('macos') || name.contains('mac os') || name.contains('os x')) {
+            os.type = 'macos';
+          } else if (family == 'windows' || name.contains('windows')) {
+            os.type = 'windows';
+          } else if (family == 'linux' || ['redhat', 'debian', 'suse', 'ubuntu', 'centos', 'fedora', 'alpine', 'amazon', 'oracle', 'rocky', 'alma'].contains(family) || name.contains('linux') || name.contains('red hat') || name.contains('ubuntu') || name.contains('debian') || name.contains('suse')) {
+            os.type = 'linux';
+          }
+        }
+
+  - rename:
+      field: json.service.name
+      target_field: service.name
+      ignore_missing: true
+      tag: rename_service_name
+      if: ctx.json?.service?.name != null && ctx.json.service.name != ''
+  - rename:
+      field: json.service.version
+      target_field: service.version
+      ignore_missing: true
+      tag: rename_service_version
+      if: ctx.json?.service?.version != null && ctx.json.service.version != ''
+
+  - rename:
+      field: json.rule.id
+      target_field: rule.id
+      ignore_missing: true
+      tag: rename_rule_id
+      if: ctx.json?.rule?.id != null && ctx.json.rule.id != ''
+  - rename:
+      field: json.rule.ruleset
+      target_field: rule.ruleset
+      ignore_missing: true
+      tag: rename_rule_ruleset
+      if: ctx.json?.rule?.ruleset != null && ctx.json.rule.ruleset != ''
+  - rename:
+      field: json.rule.title
+      target_field: rule.name
+      ignore_missing: true
+      tag: rename_rule_title_to_name
+      if: ctx.json?.rule?.title != null && ctx.json.rule.title != ''
+
+  - rename:
+      field: json.vulnerability.severity
+      target_field: vulnerability.severity
+      ignore_missing: true
+      tag: rename_vulnerability_severity
+      if: ctx.json?.vulnerability?.severity != null && ctx.json.vulnerability.severity != ''
+  - lowercase:
+      field: vulnerability.severity
+      ignore_missing: true
+      tag: lowercase_vulnerability_severity
+      if: ctx.vulnerability?.severity != null
+
+  - rename:
+      field: json.stig
+      target_field: scc
+      ignore_missing: true
+      tag: rename_stig_to_scc
+      if: ctx.json?.stig != null
+
+  - date:
+      field: scc.scan.completed_at
+      target_field: scc.scan.completed_at
+      formats:
+        - ISO8601
+      tag: parse_scc_scan_completed_at
+      if: ctx.scc?.scan?.completed_at != null && ctx.scc.scan.completed_at != ''
+      on_failure:
+        - remove:
+            field: scc.scan.completed_at
+            ignore_missing: true
+            tag: remove_invalid_scc_scan_completed_at
+  - convert:
+      field: scc.benchmark.score
+      type: double
+      ignore_missing: true
+      tag: convert_scc_benchmark_score
+      if: ctx.scc?.benchmark?.score != null && ctx.scc.benchmark.score != ''
+      on_failure:
+        - remove:
+            field: scc.benchmark.score
+            ignore_missing: true
+            tag: remove_invalid_scc_benchmark_score
+  - convert:
+      field: scc.summary.compliance_rate
+      type: double
+      ignore_missing: true
+      tag: convert_scc_compliance_rate
+      if: ctx.scc?.summary?.compliance_rate != null && ctx.scc.summary.compliance_rate != ''
+      on_failure:
+        - remove:
+            field: scc.summary.compliance_rate
+            ignore_missing: true
+            tag: remove_invalid_scc_compliance_rate
+
+  - trim:
+      field: scc.result.details
+      ignore_missing: true
+      tag: trim_scc_result_details
+      if: ctx.scc?.result?.details instanceof String
+  - remove:
+      field: scc.result.details
+      ignore_missing: true
+      tag: remove_empty_scc_result_details
+      if: ctx.scc?.result?.details == ''
+
+  - set:
+      field: event.kind
+      tag: set_event_kind_metric
+      value: metric
+      if: ctx.scc?.document_type == 'scan_summary'
+  - set:
+      field: event.kind
+      tag: set_event_kind_state
+      value: state
+      if: ctx.scc?.document_type == 'rule_result'
+  - set:
+      field: event.kind
+      tag: set_event_kind_event
+      value: event
+      if: ctx.event?.kind == null
+  - append:
+      field: event.category
+      tag: append_event_category_configuration
+      value: configuration
+      allow_duplicates: false
+  - append:
+      field: event.type
+      tag: append_event_type_info
+      value: info
+      allow_duplicates: false
+
+  - set:
+      field: event.id
+      tag: set_event_id_rule_result
+      value: '{{{scc.scan.id}}}:{{{rule.id}}}'
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.scan?.id != null && ctx.scc.scan.id != '' &&
+        ctx.rule?.id != null && ctx.rule.id != ''
+  - set:
+      field: event.id
+      copy_from: rule.id
+      override: false
+      ignore_empty_value: true
+      tag: set_event_id_rule_result_fallback
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.event?.id == null &&
+        ctx.rule?.id != null && ctx.rule.id != ''
+  - set:
+      field: event.id
+      tag: set_event_id_scan_summary
+      value: '{{{scc.scan.id}}}:summary'
+      if: >-
+        ctx.scc?.document_type == 'scan_summary' &&
+        ctx.scc?.scan?.id != null && ctx.scc.scan.id != ''
+
+  - lowercase:
+      field: json.event.outcome
+      ignore_missing: true
+      tag: lowercase_json_event_outcome
+      if: ctx.json?.event?.outcome != null
+  - rename:
+      field: json.event.outcome
+      target_field: event.outcome
+      ignore_missing: true
+      tag: rename_event_outcome
+      if: >-
+        ctx.scc?.document_type != 'scan_summary' &&
+        ctx.json?.event?.outcome != null &&
+        ['success', 'failure', 'unknown'].contains(ctx.json.event.outcome)
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_success
+      value: success
+      if: >-
+        ctx.event?.outcome == null &&
+        ctx.scc?.result?.status != null &&
+        ['pass', 'fixed'].contains(ctx.scc.result.status)
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_failure
+      value: failure
+      if: >-
+        ctx.event?.outcome == null &&
+        ctx.scc?.result?.status != null &&
+        ['fail', 'error'].contains(ctx.scc.result.status)
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_unknown
+      value: unknown
+      if: >-
+        ctx.event?.outcome == null &&
+        ctx.scc?.result?.status != null &&
+        ['notchecked', 'notapplicable', 'informational', 'unknown', 'notselected'].contains(ctx.scc.result.status)
+
+  - set:
+      field: resource.id
+      copy_from: host.id
+      ignore_empty_value: true
+      tag: set_resource_id_from_host_id
+      if: ctx.host?.id != null && ctx.host.id != ''
+  - set:
+      field: resource.id
+      copy_from: host.name
+      override: false
+      ignore_empty_value: true
+      tag: set_resource_id_from_host_name
+      if: ctx.resource?.id == null && ctx.host?.name != null && ctx.host.name != ''
+  - set:
+      field: resource.name
+      copy_from: host.name
+      ignore_empty_value: true
+      tag: set_resource_name
+      if: ctx.host?.name != null && ctx.host.name != ''
+  - set:
+      field: resource.type
+      tag: set_resource_type
+      value: host
+      if: ctx.resource?.id != null || ctx.resource?.name != null
+  - set:
+      field: resource.sub_type
+      copy_from: host.os.name
+      ignore_empty_value: true
+      tag: set_resource_sub_type
+      if: ctx.host?.os?.name != null && ctx.host.os.name != ''
+  - set:
+      field: resource.sub_type
+      tag: set_resource_sub_type_default
+      value: host
+      override: false
+      if: ctx.resource?.sub_type == null && (ctx.resource?.id != null || ctx.resource?.name != null)
+
+  - set:
+      field: result.evaluation
+      tag: set_result_evaluation_passed
+      value: passed
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.result?.status != null &&
+        ['pass', 'fixed'].contains(ctx.scc.result.status)
+  - set:
+      field: result.evaluation
+      tag: set_result_evaluation_failed
+      value: failed
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.result?.status == 'fail'
+  - set:
+      field: result.evaluation
+      tag: set_result_evaluation_unknown
+      value: unknown
+      if: ctx.scc?.document_type == 'rule_result' && ctx.result?.evaluation == null
+  - set:
+      field: result.evidence.current_value
+      copy_from: scc.result.details
+      ignore_empty_value: true
+      tag: set_result_evidence_current_value
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.result?.details != null && ctx.scc.result.details != ''
+
+  - set:
+      field: rule.uuid
+      tag: set_rule_uuid
+      value: '{{{scc.benchmark.id}}}:{{{rule.id}}}'
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.benchmark?.id != null && ctx.scc.benchmark.id != '' &&
+        ctx.rule?.id != null && ctx.rule.id != ''
+  - set:
+      field: rule.uuid
+      copy_from: rule.id
+      override: false
+      ignore_empty_value: true
+      tag: set_rule_uuid_fallback
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.rule?.uuid == null &&
+        ctx.rule?.id != null && ctx.rule.id != ''
+  - set:
+      field: rule.section
+      copy_from: scc.benchmark.profile
+      ignore_empty_value: true
+      tag: set_rule_section
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.benchmark?.profile != null && ctx.scc.benchmark.profile != ''
+  - set:
+      field: rule.benchmark.id
+      copy_from: scc.benchmark.id
+      ignore_empty_value: true
+      tag: set_rule_benchmark_id
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.benchmark?.id != null && ctx.scc.benchmark.id != ''
+  - set:
+      field: rule.benchmark.name
+      copy_from: scc.benchmark.id
+      ignore_empty_value: true
+      tag: set_rule_benchmark_name
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.benchmark?.id != null && ctx.scc.benchmark.id != ''
+  - set:
+      field: rule.benchmark.version
+      value: 'v{{{scc.benchmark.version}}}'
+      tag: set_rule_benchmark_version_prefixed
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.benchmark?.version != null && ctx.scc.benchmark.version != '' &&
+        !(ctx.scc.benchmark.version instanceof String && ctx.scc.benchmark.version.startsWith('v'))
+  - set:
+      field: rule.benchmark.version
+      copy_from: scc.benchmark.version
+      override: false
+      ignore_empty_value: true
+      tag: set_rule_benchmark_version
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.rule?.benchmark?.version == null &&
+        ctx.scc?.benchmark?.version != null && ctx.scc.benchmark.version != ''
+  - set:
+      field: rule.benchmark.rule_number
+      copy_from: scc.rule.vuln_id
+      ignore_empty_value: true
+      tag: set_rule_benchmark_rule_number
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.rule?.vuln_id != null && ctx.scc.rule.vuln_id != ''
+  - append:
+      field: rule.tags
+      tag: append_rule_tags_vuln_id
+      value: '{{{scc.rule.vuln_id}}}'
+      allow_duplicates: false
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.rule?.vuln_id != null && ctx.scc.rule.vuln_id != ''
+  - append:
+      field: rule.tags
+      tag: append_rule_tags_cci_id
+      value: '{{{scc.rule.cci_id}}}'
+      allow_duplicates: false
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.rule?.cci_id != null && ctx.scc.rule.cci_id != ''
+  - append:
+      field: rule.tags
+      tag: append_rule_tags_benchmark_profile
+      value: '{{{scc.benchmark.profile}}}'
+      allow_duplicates: false
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.benchmark?.profile != null && ctx.scc.benchmark.profile != ''
+  - append:
+      field: rule.tags
+      tag: append_rule_tags_check_type
+      value: '{{{scc.check.type}}}'
+      allow_duplicates: false
+      if: >-
+        ctx.scc?.document_type == 'rule_result' &&
+        ctx.scc?.check?.type != null && ctx.scc.check.type != ''
+
+  - foreach:
+      field: host.ip
+      tag: foreach_host_ip_to_related
+      if: ctx.host?.ip instanceof List
+      processor:
+        append:
+          field: related.ip
+          tag: append_host_ip_to_related
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - append:
+      field: related.hosts
+      tag: append_host_name_to_related
+      value: '{{{host.name}}}'
+      allow_duplicates: false
+      if: ctx.host?.name != null && ctx.host.name != ''
+
+  - remove:
+      field:
+        - json
+      ignore_missing: true
+      tag: remove_json
+  - append:
+      field: tags
+      tag: append_preserve_on_collector_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+
+on_failure:
+  - append:
+      field: error.message
+      tag: append_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_failure
+      value: preserve_original_event
+      allow_duplicates: false
+  - remove:
+      field: json
+      ignore_missing: true
+      tag: remove_json_on_failure
