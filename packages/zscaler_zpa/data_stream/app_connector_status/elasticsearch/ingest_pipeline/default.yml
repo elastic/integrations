@@ -16,6 +16,44 @@ processors:
       field: event.original
       target_field: json
       ignore_failure: true
+  - script:
+      tag: script_check_template
+      description: In strict mode, reports records that don't match the expected log template.
+      lang: painless
+      if: ctx._conf?.strict_fields == true
+      params:
+        expect:
+          version: v3
+          sourcetype: zscaler_zpa.app_connector_status
+      source: |-
+        List msgs = new ArrayList();
+        def version = ctx.json?.version;
+        def sourcetype = ctx.json?.sourcetype;
+        if (version == null) {
+          msgs.add("template version missing: expected " + params.expect.version);
+        } else if (version != params.expect.version) {
+          msgs.add("template version mismatch: " + version + " is not expected version " + params.expect.version);
+        }
+        if (sourcetype == null) {
+          msgs.add("sourcetype missing: expected " + params.expect.sourcetype);
+        } else if (sourcetype != params.expect.sourcetype) {
+          msgs.add("sourcetype mismatch: " + sourcetype + " is not expected sourcetype " + params.expect.sourcetype);
+        }
+        if (!msgs.isEmpty()) {
+          ctx.error = ctx.error ?: [:];
+          ctx.error.message = ctx.error.message ?: [];
+          if (!(ctx.error.message instanceof List)) {
+            ctx.error.message = new ArrayList([ctx.error.message]);
+          }
+          ctx.error.message.addAll(msgs);
+        }
+  - remove:
+      tag: remove_json_template_keys
+      description: Removes the log template keys after the strict check. They are not kept as vendored fields; event.original still has them.
+      field:
+        - json.version
+        - json.sourcetype
+      ignore_missing: true
   - append:
       tag: append_event_category_f614bd4d
       field: event.category
@@ -104,16 +142,17 @@ processors:
       field: json.CountryCode
       target_field: observer.geo.country_iso_code
       ignore_missing: true
-  - rename:
-      tag: rename_json_Latitude_to_observer_geo_location_lat_0e82bc96
-      field: json.Latitude
-      target_field: observer.geo.location.lat
-      ignore_missing: true
-  - rename:
-      tag: rename_json_Longitude_to_observer_geo_location_lon_58fa4d6b
-      field: json.Longitude
-      target_field: observer.geo.location.lon
-      ignore_missing: true
+  - set:
+      tag: set_observer_geo_location_lat_from_json_Latitude
+      field: observer.geo.location.lat
+      copy_from: json.Latitude
+      description: Zscaler sends 0,0 when the location isn't known.
+      if: ctx.json?.Latitude != null && ctx.json.Longitude != null && (ctx.json.Latitude != 0 || ctx.json.Longitude != 0)
+  - set:
+      tag: set_observer_geo_location_lon_from_json_Longitude
+      field: observer.geo.location.lon
+      copy_from: json.Longitude
+      if: ctx.json?.Latitude != null && ctx.json.Longitude != null && (ctx.json.Latitude != 0 || ctx.json.Longitude != 0)
   - rename:
       tag: rename_json_InterfaceDefRoute_to_zscaler_zpa_app_connector_status_interface_name_99b5ab09
       field: json.InterfaceDefRoute
@@ -355,6 +394,11 @@ processors:
       field: json.DiscardsTxInterface
       target_field: zscaler_zpa.app_connector_status.interface.transmitted.discards
       ignore_missing: true
+  - rename:
+      tag: rename_json_MicroTenantID_to_zscaler_zpa_app_connector_status_micro_tenant_id
+      field: json.MicroTenantID
+      target_field: zscaler_zpa.app_connector_status.micro_tenant_id
+      ignore_missing: true
   - script:
       tag: script_drops_null_empty_values_recursively_853d4e94
       description: Drops null/empty values recursively.
@@ -377,6 +421,8 @@ processors:
       tag: remove_fcf812a2
       field:
         - json.LogTimestamp
+        - json.Latitude
+        - json.Longitude
         - json.DefRouteGW
         - json.TotalBytesTx
         - json.TotalBytesRx
@@ -398,20 +444,39 @@ processors:
           ctx.zscaler_zpa.app_connector_status[m.getKey()] = m.getValue();
         }
   - remove:
-      tag: remove_json_94dc55cd
-      field: json
+      tag: remove_json_and_conf
+      field:
+        - json
+        - _conf
       ignore_missing: true
-on_failure:
-  - set:
-      tag: set_event_kind_72b1902f
-      field: event.kind
-      value: pipeline_error
   - append:
-      tag: append_tags_279d5a5c
+      tag: append_preserve_original_event_on_error
       field: tags
       value: preserve_original_event
       allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
   - append:
-      tag: append_error_message_206bb8ac
+      tag: append_error_message_on_failure
       field: error.message
-      value: '{{{ _ingest.on_failure_message }}}'
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      tag: set_pipeline_error_to_event_kind
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: append_preserve_original_event_on_failure
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+  - remove:
+      tag: remove_json_and_conf_on_failure
+      description: Remove undefined fields to avoid dynamic mappings.
+      field:
+        - json
+        - _conf
+      ignore_missing: true
