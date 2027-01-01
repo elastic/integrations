@@ -308,7 +308,7 @@ State debug logs redact `secret_state` independently of HTTP request tracing.
 
 - [FortiGate syslog configuration](https://docs.fortinet.com/document/fortigate/7.0.0/cli-reference/456620/config-log-syslogd-setting)
 - [Cortex with Docker](https://docs.strangebee.com/cortex/installation-and-configuration/run-cortex-with-docker/)
-- [Elasticsearch document creation](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-create)
+- [Elasticsearch document creation](https://www.elastic.co/docs/api/elasticsearch/operation/operation-create)
 - [Install detection rules](https://www.elastic.co/docs/solutions/security/detect-and-alert/install-prebuilt-rules)
 - [ES|QL time zones](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#timezone-handling)
 - [ECS threat match fields](https://www.elastic.co/docs/reference/ecs/ecs-threat)

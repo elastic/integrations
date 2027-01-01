@@ -9,7 +9,7 @@ It enables security teams to streamline investigations and strengthen their over
 
 The Elastic Security integration collects the following events:
 
-`alert`: - Retrieve alerts from Elasticsearch Instance using Elasticsearch [_search](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-search-2) API.
+`alert`: - Retrieve alerts from Elasticsearch Instance using Elasticsearch [_search](https://www.elastic.co/docs/api/elasticsearch/operation/operation-search) API.
 
 ## Requirements
 
