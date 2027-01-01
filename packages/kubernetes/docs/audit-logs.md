@@ -184,6 +184,7 @@ An example event for `audit` looks as following:
 | kubernetes.audit.protoPayload.requestMetadata.callerSuppliedUserAgent |  | keyword |
 | kubernetes.audit.protoPayload.resourceName |  | keyword |
 | kubernetes.audit.protoPayload.serviceName |  | keyword |
+| kubernetes.audit.requestObject.roleRef.kind |  | keyword |
 | kubernetes.audit.requestObject.roleRef.name |  | keyword |
 | kubernetes.audit.requestObject.rules |  | nested |
 | kubernetes.audit.requestObject.spec.containers.command |  | text |
@@ -208,6 +209,9 @@ An example event for `audit` looks as following:
 | kubernetes.audit.requestObject.spec.serviceAccountName |  | keyword |
 | kubernetes.audit.requestObject.spec.type |  | keyword |
 | kubernetes.audit.requestObject.spec.volumes.hostPath |  | flattened |
+| kubernetes.audit.requestObject.subjects.kind |  | keyword |
+| kubernetes.audit.requestObject.subjects.name |  | keyword |
+| kubernetes.audit.requestObject.subjects.namespace |  | keyword |
 | kubernetes.audit.requestReceivedTimestamp | Time the request reached the apiserver | date |
 | kubernetes.audit.requestURI | RequestURI is the request URI as sent by the client to a server | keyword |
 | kubernetes.audit.resource.labels.cluster_name |  | keyword |
@@ -215,6 +219,7 @@ An example event for `audit` looks as following:
 | kubernetes.audit.resource.labels.project_id |  | keyword |
 | kubernetes.audit.resource.type |  | keyword |
 | kubernetes.audit.responseObject.roleRef.kind |  | keyword |
+| kubernetes.audit.responseObject.roleRef.name |  | keyword |
 | kubernetes.audit.responseObject.rules |  | nested |
 | kubernetes.audit.responseObject.spec.containers.securityContext.allowPrivilegeEscalation |  | boolean |
 | kubernetes.audit.responseObject.spec.containers.securityContext.privileged |  | boolean |
@@ -225,6 +230,9 @@ An example event for `audit` looks as following:
 | kubernetes.audit.responseObject.spec.hostPID |  | boolean |
 | kubernetes.audit.responseObject.spec.restartPolicy |  | keyword |
 | kubernetes.audit.responseObject.spec.volumes.hostPath |  | flattened |
+| kubernetes.audit.responseObject.subjects.kind |  | keyword |
+| kubernetes.audit.responseObject.subjects.name |  | keyword |
+| kubernetes.audit.responseObject.subjects.namespace |  | keyword |
 | kubernetes.audit.responseStatus.code | Suggested HTTP return code for this status, 0 if not set | integer |
 | kubernetes.audit.responseStatus.message | A human-readable description of the status of this operation | text |
 | kubernetes.audit.responseStatus.reason | A machine-readable description of why this operation is in the "Failure" status. If this value is empty there is no information available. A Reason clarifies an HTTP status code but does not override it | keyword |
