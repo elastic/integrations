@@ -1,0 +1,187 @@
+# Azure SQL Database Auditing Integration
+
+The Azure SQL Database Auditing integration collects the `SQLSecurityAuditEvents` diagnostic category of Azure SQL
+Database and Azure SQL Managed Instance through Azure Event Hubs: logins and failed logins, permission and schema changes, and the
+statements you choose to audit. Fields are mapped to ECS (user, source, event outcome) so the logs work with Elastic Security rules.
+
+## What you can do with it
+
+- Detect failed logins and password spraying against Azure SQL.
+- Audit schema and permission changes.
+- Review sensitive queries per user, application and client host.
+
+## Data streams
+
+- **`audit`**: SQL Server audit records (`SQLSecurityAuditEvents`).
+
+## Requirements
+
+Elastic Agent must be installed. For more details, check the Elastic Agent [installation instructions](https://www.elastic.co/guide/en/fleet/current/elastic-agent-installation.html).
+
+## Setup
+
+1. Enable auditing on the server or database (**Security > Auditing**) and choose **Event Hub** as destination,
+   or add a diagnostic setting that sends the **SQLSecurityAuditEvents** category to an event hub.
+2. Create a consumer group for Elastic Agent and a storage account for checkpoints.
+3. Fill in the event hub name, connection string (Listen policy), storage account name and key.
+
+### Enable the integration in Elastic
+
+1. In Kibana go to **Management > Integrations**.
+2. Search for **Azure SQL Database Auditing** and select it.
+3. Click **Add Azure SQL Database Auditing**.
+4. Fill in the settings described above.
+5. Click **Save and continue**.
+
+## Troubleshooting
+
+- Check the Elastic Agent logs for errors from the input.
+- If documents have `event.kind: pipeline_error`, the `error.message` field describes the parsing problem; enable **Preserve original event** to keep the raw payload.
+
+## Reference
+
+### Audit logs
+
+SQL Server audit records (`SQLSecurityAuditEvents`).
+
+An example event for `audit` looks as following:
+
+```json
+{
+    "@timestamp": "2026-12-01T10:00:00.123Z",
+    "agent": {
+        "ephemeral_id": "0d8f6e2a-5c1f-4b7e-9d2a-3f4e5a6b7c8d",
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "name": "docker-fleet-agent",
+        "type": "filebeat",
+        "version": "9.1.0"
+    },
+    "azure_sql": {
+        "audit": {
+            "category": "SQLSecurityAuditEvents",
+            "operation_name": "AuditEvent",
+            "properties": {
+                "class_type": "DB",
+                "class_type_description": "DATABASE",
+                "database_name": "salesdb",
+                "database_principal_id": 1,
+                "database_principal_name": "dbo",
+                "event_time": "2026-12-01T10:00:00.1234567Z",
+                "is_column_permission": "false",
+                "is_server_level_audit": "false",
+                "securable_class_type": "DATABASE",
+                "sequence_number": 1,
+                "server_principal_id": 1,
+                "session_id": 64,
+                "session_server_principal_name": "sqladmin",
+                "succeeded": "true"
+            },
+            "resource_id": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444444444444/RESOURCEGROUPS/RG-DATA/PROVIDERS/MICROSOFT.SQL/SERVERS/SQL-PRD-01/DATABASES/SALESDB",
+            "time": "2026-12-01T10:00:00.1234567Z"
+        }
+    },
+    "cloud": {
+        "account": {
+            "id": "00000000-1111-2222-3333-444444444444"
+        },
+        "instance": {
+            "name": "sql-prd-01"
+        },
+        "provider": "azure"
+    },
+    "data_stream": {
+        "dataset": "azure_sql.audit",
+        "namespace": "default",
+        "type": "logs"
+    },
+    "ecs": {
+        "version": "8.17.0"
+    },
+    "elastic_agent": {
+        "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "snapshot": false,
+        "version": "9.1.0"
+    },
+    "event": {
+        "action": "DATABASE AUTHENTICATION SUCCEEDED",
+        "category": [
+            "database",
+            "authentication"
+        ],
+        "code": "LGIS",
+        "dataset": "azure_sql.audit",
+        "id": "c0ffee00-0000-4000-8000-000000000001",
+        "kind": "event",
+        "module": "azure_sql",
+        "type": [
+            "start"
+        ]
+    },
+    "input": {
+        "type": "azure-eventhub"
+    },
+    "related": {
+        "hosts": [
+            "WS-0042"
+        ],
+        "ip": [
+            "10.1.2.3"
+        ],
+        "user": [
+            "sqladmin"
+        ]
+    },
+    "source": {
+        "domain": "WS-0042",
+        "ip": "10.1.2.3"
+    },
+    "tags": [
+        "forwarded",
+        "azure_sql-audit"
+    ],
+    "user": {
+        "name": "sqladmin"
+    },
+    "user_agent": {
+        "original": "Microsoft SQL Server Management Studio"
+    }
+}
+```
+
+**Exported fields**
+
+| Field | Description | Type |
+|---|---|---|
+| @timestamp | Date/time when the event originated. This is the date/time extracted from the event, typically representing when the event was generated by the source. If the event source has no original timestamp, this value is typically populated by the first time the event was received by the pipeline. Required field for all events. | date |
+| azure_sql.audit.category | Category as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.operation_name | Operation name as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.additional_information | Additional information as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.affected_rows | Affected rows as reported by Azure SQL Database. | long |
+| azure_sql.audit.properties.class_type | Class type as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.class_type_description | Class type description as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.database_name | Database name as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.database_principal_id | Database principal id as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.database_principal_name | Database principal name as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.duration_milliseconds | Duration milliseconds as reported by Azure SQL Database. | long |
+| azure_sql.audit.properties.event_time | Event time as reported by Azure SQL Database. | date |
+| azure_sql.audit.properties.is_column_permission | Is column permission as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.is_server_level_audit | Is server level audit as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.object_name | Object name as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.response_rows | Response rows as reported by Azure SQL Database. | long |
+| azure_sql.audit.properties.schema_name | Schema name as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.securable_class_type | Securable class type as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.sequence_number | Sequence number as reported by Azure SQL Database. | long |
+| azure_sql.audit.properties.server_principal_id | Server principal id as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.session_id | Session id as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.session_server_principal_name | Session server principal name as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.statement | Statement as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.properties.succeeded | Succeeded as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.resource_id | Resource id as reported by Azure SQL Database. | keyword |
+| azure_sql.audit.time | Time as reported by Azure SQL Database. | date |
+| data_stream.dataset | The field can contain anything that makes sense to signify the source of the data. Examples include `nginx.access`, `prometheus`, `endpoint` etc. For data streams that otherwise fit, but that do not have dataset set we use the value "generic" for the dataset value. `event.dataset` should have the same value as `data_stream.dataset`. Beyond the Elasticsearch data stream naming criteria noted above, the `dataset` value has additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.namespace | A user defined namespace. Namespaces are useful to allow grouping of data. Many users already organize their indices this way, and the data stream naming scheme now provides this best practice as a default. Many users will populate this field with `default`. If no value is used, it falls back to `default`. Beyond the Elasticsearch index naming criteria noted above, `namespace` value has the additional restrictions:   \* Must not contain `-`   \* No longer than 100 characters | constant_keyword |
+| data_stream.type | An overarching type for the data stream. Currently allowed values are "logs" and "metrics". We expect to also add "traces" and "synthetics" in the near future. | constant_keyword |
+| event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
+| event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
+| input.type | Type of filebeat input. | keyword |
+
