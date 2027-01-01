@@ -164,12 +164,20 @@ processors:
         // Shared address and URL validation (pipelines/painless/net.painless, inlined by gen_pipelines.py).
         // A value accepted here is always accepted by an Elasticsearch ip field (field_check.py tests this on a
         // test stack); some values Elasticsearch would accept are rejected on purpose (leading zeros).
+        // ASCII only: Character.isDigit, isLetter and digit also accept other scripts' digits and letters
+        // (for example Arabic-Indic or fullwidth digits), which an Elasticsearch ip field rejects.
+        boolean adigit(char c) {
+          return c >= (char) '0' && c <= (char) '9';
+        }
+        boolean aletter(char c) {
+          return (c >= (char) 'a' && c <= (char) 'z') || (c >= (char) 'A' && c <= (char) 'Z');
+        }
         boolean digits(String v, int min, int max) {
           if (v.length() < min || v.length() > max) {
             return false;
           }
           for (int x = 0; x < v.length(); x++) {
-            if (!Character.isDigit(v.charAt(x))) {
+            if (!adigit(v.charAt(x))) {
               return false;
             }
           }
@@ -180,7 +188,8 @@ processors:
             return false;
           }
           for (int x = 0; x < v.length(); x++) {
-            if (Character.digit(v.charAt(x), 16) < 0) {
+            char c = v.charAt(x);
+            if (!adigit(c) && !(c >= (char) 'a' && c <= (char) 'f') && !(c >= (char) 'A' && c <= (char) 'F')) {
               return false;
             }
           }
@@ -244,7 +253,7 @@ processors:
         // valid IPv4 address, or a character that cannot appear in a host.
         String urlHost(String u) {
           int s = u.indexOf('://');
-          if (s < 1 || !Character.isLetter(u.charAt(0))) {
+          if (s < 1 || !aletter(u.charAt(0))) {
             return null;
           }
           for (int x = 0; x < u.length(); x++) {
@@ -253,7 +262,7 @@ processors:
             }
           }
           for (int x = 1; x < s; x++) {
-            if (!Character.isLetterOrDigit(u.charAt(x)) && '+-.'.indexOf(u.substring(x, x + 1)) < 0) {
+            if (!aletter(u.charAt(x)) && !adigit(u.charAt(x)) && '+-.'.indexOf(u.substring(x, x + 1)) < 0) {
               return null;
             }
           }
@@ -297,7 +306,7 @@ processors:
               if (bad.indexOf(h.substring(x, x + 1)) >= 0) {
                 return null;
               }
-              if (!Character.isDigit(h.charAt(x)) && h.substring(x, x + 1) != '.') {
+              if (!adigit(h.charAt(x)) && h.substring(x, x + 1) != '.') {
                 dotted = false;
               }
             }
@@ -633,13 +642,21 @@ processors:
   # URL indicators. One URL: uri_parts splits it into ECS url.* fields. Several URLs (OR alternatives):
   # only url.original and url.full are kept, because flattened url.domain/port/path arrays would mix
   # parts of different URLs. url.domain keeps the brackets of an IPv6 literal, as ECS requires.
+  # A URL OR'ed with domain-name comparisons is not split either: url.domain already holds those
+  # domains, and the URL's own host must not replace them.
+  - set:
+      tag: set_url_split_flag
+      description: Marks a URL that uri_parts splits, so that the cleanup below removes only parts uri_parts wrote.
+      field: _tmp_url_split
+      value: true
+      if: ctx.threat?.indicator?.url?.original instanceof String && ctx.threat.indicator.url.domain == null
   - uri_parts:
       tag: uri_parts_threat_indicator_url
       field: threat.indicator.url.original
       target_field: threat.indicator.url
       keep_original: true
       remove_if_successful: false
-      if: ctx.threat?.indicator?.url?.original instanceof String
+      if: ctx._tmp_url_split == true
       on_failure:
         - set:
             tag: set_url_full_on_uri_parts_failure
@@ -668,12 +685,20 @@ processors:
         // Shared address and URL validation (pipelines/painless/net.painless, inlined by gen_pipelines.py).
         // A value accepted here is always accepted by an Elasticsearch ip field (field_check.py tests this on a
         // test stack); some values Elasticsearch would accept are rejected on purpose (leading zeros).
+        // ASCII only: Character.isDigit, isLetter and digit also accept other scripts' digits and letters
+        // (for example Arabic-Indic or fullwidth digits), which an Elasticsearch ip field rejects.
+        boolean adigit(char c) {
+          return c >= (char) '0' && c <= (char) '9';
+        }
+        boolean aletter(char c) {
+          return (c >= (char) 'a' && c <= (char) 'z') || (c >= (char) 'A' && c <= (char) 'Z');
+        }
         boolean digits(String v, int min, int max) {
           if (v.length() < min || v.length() > max) {
             return false;
           }
           for (int x = 0; x < v.length(); x++) {
-            if (!Character.isDigit(v.charAt(x))) {
+            if (!adigit(v.charAt(x))) {
               return false;
             }
           }
@@ -684,7 +709,8 @@ processors:
             return false;
           }
           for (int x = 0; x < v.length(); x++) {
-            if (Character.digit(v.charAt(x), 16) < 0) {
+            char c = v.charAt(x);
+            if (!adigit(c) && !(c >= (char) 'a' && c <= (char) 'f') && !(c >= (char) 'A' && c <= (char) 'F')) {
               return false;
             }
           }
@@ -748,7 +774,7 @@ processors:
         // valid IPv4 address, or a character that cannot appear in a host.
         String urlHost(String u) {
           int s = u.indexOf('://');
-          if (s < 1 || !Character.isLetter(u.charAt(0))) {
+          if (s < 1 || !aletter(u.charAt(0))) {
             return null;
           }
           for (int x = 0; x < u.length(); x++) {
@@ -757,7 +783,7 @@ processors:
             }
           }
           for (int x = 1; x < s; x++) {
-            if (!Character.isLetterOrDigit(u.charAt(x)) && '+-.'.indexOf(u.substring(x, x + 1)) < 0) {
+            if (!aletter(u.charAt(x)) && !adigit(u.charAt(x)) && '+-.'.indexOf(u.substring(x, x + 1)) < 0) {
               return null;
             }
           }
@@ -801,7 +827,7 @@ processors:
               if (bad.indexOf(h.substring(x, x + 1)) >= 0) {
                 return null;
               }
-              if (!Character.isDigit(h.charAt(x)) && h.substring(x, x + 1) != '.') {
+              if (!adigit(h.charAt(x)) && h.substring(x, x + 1) != '.') {
                 dotted = false;
               }
             }
@@ -850,11 +876,15 @@ processors:
           if (full.size() > 0) {
             url.full = full;
           }
-        } else if (full.size() == 0) {
+        } else if (full.size() == 0 && ctx._tmp_url_split == true) {
           // A malformed URL is not split, even where uri_parts accepted it (a port out of range, a dotted
           // number that is not an address): its parts must not look like a valid domain or port.
           url.keySet().removeIf(k -> k != 'original' && k != 'full');
         }
+  - remove:
+      tag: remove_url_split_flag
+      field: _tmp_url_split
+      ignore_missing: true
 
   ###########################
   # Luminar extension data  #
@@ -900,7 +930,8 @@ processors:
       source: |
         boolean d(String v, int from, int to) {
           for (int x = from; x < to; x++) {
-            if (!Character.isDigit(v.charAt(x))) {
+            char c = v.charAt(x);
+            if (c < (char) '0' || c > (char) '9') {
               return false;
             }
           }

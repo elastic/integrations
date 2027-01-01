@@ -64,7 +64,7 @@ Luminar's custom STIX extension properties are kept under `luminar.extensions.*`
 Windows registry keys, autonomous systems and X.509 certificate serial numbers. Values are mapped also
 when comparisons are joined with `AND`, `OR` or `FOLLOWEDBY`, so analysts can search for them. Negated
 and other comparisons (`!=`, `NOT =`, `LIKE`, `MATCHES`, `<`, `>`, `IN`, ...) are not mapped, because
-their value is not itself an indicator. A CIDR range, a malformed address or an IPv4 address with leading zeros is not put in an IP field;
+their value is not itself an indicator. A CIDR range, a malformed address, an address written with non-ASCII digits or an IPv4 address with leading zeros is not put in an IP field;
 the same holds for IPv4 and IPv6 address objects outside indicators, which are added to `related.ip` only
 when their value is a single valid address (otherwise it stays in `luminar.value`). The
 full pattern is always kept in `luminar.pattern`. `threat.indicator.type` and `threat.indicator.name` come
@@ -111,7 +111,9 @@ address without brackets, or to `related.hosts` for a host name. An IP address i
 every URL is kept in `url.original`, and the well-formed ones in `url.full` and the `related.*` fields.
 The other URL parts are not set, so that parts of different URLs are not mixed. A malformed URL is kept in
 `url.original` (and, if it is the only one, in `url.full`) without being split, and its host is not added
-to `related.*`.
+to `related.*`. A URL `OR`'ed with a domain (an ineligible, mixed-type pattern) is not split either:
+`url.domain` keeps the domains of the domain comparisons, and the URL is kept in `url.original` and
+`url.full`.
 
 **Windows registry keys.** STIX registry keys include the hive. It is mapped to ECS as
 `threat.indicator.registry.hive` (abbreviated: `HKLM`, `HKCU`, `HKCR`, `HKU`, `HKCC`; full and abbreviated
@@ -173,7 +175,8 @@ indices accordingly.
 
 By default, the leaked password of each `user-account` is replaced with `REDACTED` on the Elastic Agent
 before it is sent to Elasticsearch. Disable **Redact Leaked Credentials** only if you need the password
-itself and your access controls allow it.
+itself and your access controls allow it. Only an explicit `false` turns redaction off: a policy that
+does not set the option (for example one created through the API) keeps it on.
 
 Redaction happens after the agent receives the API response. Do not enable request tracing on the Leaked
 Records data stream unless necessary: the trace files on the agent host contain the raw responses,
@@ -410,7 +413,9 @@ can also open the Threat Intelligence page in Elastic Security to see the Lumina
 - Documents that fail to parse are indexed with `event.kind: pipeline_error` and `error.message` set.
   They are not copied to the latest indices.
 - An error mentioning `unresolved relationship endpoints` means some relationship endpoints were not
-  returned; the page is retried on up to 3 later runs and then published without those summaries.
+  returned; the page is retried on up to 3 later runs and then published without those summaries. Its
+  code is `404` (with the response quoted) when the server answered that none of a batch's objects
+  exist, or `200` when a successful response left some out.
 - An error mentioning `relationship endpoint lookup` means the agent could not fetch the objects a page's
   relationships refer to. The page is collected again on the next run; persistent errors usually mean
   rate limiting or a Luminar service problem. `has more pages` in that error means the server returned

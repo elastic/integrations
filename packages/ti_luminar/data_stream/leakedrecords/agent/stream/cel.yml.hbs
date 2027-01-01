@@ -110,8 +110,9 @@ program: |
           resp.StatusCode == 200 ?
             bytes(resp.Body).decode_json().as(body,
               body.?objects.orValue([]).filter(o, !(o.?type.orValue("") in state.exclude_types)).map(o,
-                // Redact leaked passwords on the agent so they never leave the host.
-                state.redact_credentials && o.?type.orValue("") == "user-account" && has(o.credential) ?
+                // Redact leaked passwords on the agent so they never leave the host. Only an explicit false turns
+                // this off: a setting missing from the policy (rendered as null) keeps redaction on.
+                state.?redact_credentials.orValue(true) != false && o.?type.orValue("") == "user-account" && has(o.credential) ?
                   o.with({"credential": "REDACTED"})
                 :
                   o
@@ -169,11 +170,16 @@ program: |
                               "returned": size(b.?objects.orValue([])),
                             }
                           :
-                            {"objects": b.?objects.orValue([])}
+                            {"objects": b.?objects.orValue([]), "status": 200, "detail": ""}
                         )
                       : r.StatusCode == 404 ?
-                        // TAXII answers 404 when none of the requested objects exist.
-                        {"objects": dyn([])}
+                        // TAXII answers 404 when none of the requested objects exist. Keep the response for the
+                        // error reported if the endpoints stay unresolved.
+                        {
+                          "objects": dyn([]),
+                          "status": 404,
+                          "detail": size(r.Body) != 0 ? string(r.Body) : string(r.Status),
+                        }
                       :
                         {
                           "error": dyn({
@@ -218,19 +224,26 @@ program: |
                     : size(unresolved) > 0 && retries < 3 ?
                       // Some endpoints were not returned. Retry the page on later runs; after 3 retries,
                       // publish it with the summaries that were found so that collection is not blocked forever.
-                      {
+                      // The code is the lookup responses' HTTP status: 404 when the server answered that none of a
+                      // batch's IDs exist (its response is quoted), 200 when a successful response left IDs out.
+                      lookups.filter(l, !has(l.error) && l.status == 404).as(nf, {
                         "events": {"error": {
-                          "code": "404",
+                          "code": size(nf) > 0 ? "404" : "200",
                           "id": "unresolved relationship endpoints",
                           "message": "GET " + coll.collection_url + " (relationship endpoint lookup): " + string(size(unresolved)) +
-                            " of " + string(size(lk.missing)) + " endpoints were not returned; retry " + string(retries + 1) +
+                            " of " + string(size(lk.missing)) + " endpoints were not returned (" + (
+                              size(nf) > 0 ?
+                                "HTTP 404 for " + string(size(nf)) + " of " + string(size(lookups)) + " lookups: " + nf[0].detail
+                              :
+                                "HTTP 200 without them"
+                            ) + "); retry " + string(retries + 1) +
                             " of 3, after which the relationships are published without them",
                         }},
                         "collection_url": coll.collection_url,
                         "cursor": {"added_after": start},
                         "want_more": false,
                         "lookup_retries": retries + 1,
-                      }
+                      })
                     :
                       // Summary of each object that a relationship may refer to. Luminar's custom
                       // properties sit in property-extensions; merge them as the ingest pipeline does.
