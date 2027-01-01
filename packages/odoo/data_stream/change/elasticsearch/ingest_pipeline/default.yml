@@ -1,0 +1,236 @@
+---
+description: Pipeline for processing Odoo Record changes.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: odoo.change
+    if: ctx.event?.original != null
+    tag: json_event_original_7d64cb70
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_7d64cb70_fdfeaacf
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: odoo
+      ds: change
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- remove:
+    field: odoo.change.create_uid
+    ignore_missing: true
+    if: ctx.odoo?.change?.create_uid instanceof Boolean
+    tag: remove_odoo_change_create_uid_77c9c226
+- remove:
+    field: odoo.change.model
+    ignore_missing: true
+    if: ctx.odoo?.change?.model instanceof Boolean
+    tag: remove_odoo_change_model_9d67cfe0
+- remove:
+    field: odoo.change.res_id
+    ignore_missing: true
+    if: ctx.odoo?.change?.res_id instanceof Boolean
+    tag: remove_odoo_change_res_id_b0e7f465
+- remove:
+    field: odoo.change.record_name
+    ignore_missing: true
+    if: ctx.odoo?.change?.record_name instanceof Boolean
+    tag: remove_odoo_change_record_name_a53a6f3e
+- remove:
+    field: odoo.change.subtype_id
+    ignore_missing: true
+    if: ctx.odoo?.change?.subtype_id instanceof Boolean
+    tag: remove_odoo_change_subtype_id_a8c64ae5
+- date:
+    field: odoo.change.create_date
+    target_field: '@timestamp'
+    formats:
+    - yyyy-MM-dd HH:mm:ss
+    if: ctx.odoo?.change?.create_date != null
+    tag: date_odoo_change_create_date_b995935f
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_odoo_change_create_date_b995935f_ec3f3516
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    tag: append_event_category_196b2653
+- append:
+    field: event.type
+    value: change
+    allow_duplicates: false
+    tag: append_event_type_55a3a656
+- set:
+    field: event.id
+    copy_from: odoo.change.id
+    ignore_empty_value: true
+    if: ctx.odoo?.change?.id != null
+    tag: set_event_id_fe0ea244
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: user.id
+    value: '{{{odoo.change.create_uid.0}}}'
+    ignore_empty_value: true
+    if: ctx.odoo?.change?.create_uid != null
+    tag: set_user_id_fcbd69ca
+- set:
+    field: user.full_name
+    value: '{{{odoo.change.create_uid.1}}}'
+    ignore_empty_value: true
+    if: ctx.odoo?.change?.create_uid != null
+    tag: set_user_full_name_9df769dc
+- set:
+    field: odoo.change.subtype
+    value: '{{{odoo.change.subtype_id.1}}}'
+    ignore_empty_value: true
+    if: ctx.odoo?.change?.subtype_id != null
+    tag: set_odoo_change_subtype_221fdd0a
+- remove:
+    field: odoo.change.subtype_id
+    ignore_missing: true
+    tag: remove_odoo_change_subtype_id_f9df2afd
+- remove:
+    field: odoo.change.create_uid
+    ignore_missing: true
+    tag: remove_odoo_change_create_uid_4e7968b9
+- fingerprint:
+    fields:
+    - event.id
+    - odoo.change.create_date
+    - user.id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_event_id_odoo_change_create_date_user_id_b6ef3262
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.user
+    value: '{{{user.full_name}}}'
+    allow_duplicates: false
+    if: ctx.user?.full_name != null
+    tag: append_related_user_7ab43234
+- remove:
+    field:
+    - odoo.change.id
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_change
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_change
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_change_4d11d41b
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_change_439e42bc
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_change_2f95da4e
