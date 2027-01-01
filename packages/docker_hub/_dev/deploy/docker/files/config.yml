@@ -1,0 +1,51 @@
+rules:
+- path: /v2/auth/token
+  methods:
+  - POST
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"tok-abc123\"\n}"
+- path: /v2/auditlogs/example
+  methods:
+  - GET
+  query_params:
+    page: '3'
+    page_size: '2'
+  request_headers: &id001
+    Authorization:
+    - Bearer tok-abc123
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"logs\": []\n}"
+- path: /v2/auditlogs/example
+  methods:
+  - GET
+  query_params:
+    page: '2'
+    page_size: '2'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"logs\": [\n    {\n      \"account\": \"example\",\n      \"action\": \"repo.delete\",\n      \"name\": \"example/old\",\n      \"actor\": \"sam\",\n      \"data\": {},\n      \"timestamp\": \"2026-12-01T10:00:00Z\",\n      \"action_description\": \"deleted the repository example/old\"\n    }\n  ]\n}"
+- path: /v2/auditlogs/example
+  methods:
+  - GET
+  query_params:
+    page: '1'
+    page_size: '2'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"logs\": [\n    {\n      \"account\": \"example\",\n      \"action\": \"repo.tag.push\",\n      \"name\": \"example/web\",\n      \"actor\": \"jdoe\",\n      \"data\": {\n        \"digest\": \"sha256:c1ae9c435032a276f80220c7d9b40f76266bbe79243d34f9cda30b76fe114dfa\",\n        \"tag\": \"latest\"\n      },\n      \"timestamp\": \"2026-12-01T10:10:00Z\",\n      \"action_description\": \"pushed the tag latest with the digest sha256:c1ae9c435032 to the repository example/web\"\n    },\n    {\n      \"account\": \"example\",\n      \"action\": \"team.member.add\",\n      \"name\": \"sam\",\n      \"actor\": \"jdoe\",\n      \"data\": {\n        \"team\": \"owners\"\n      },\n      \"timestamp\": \"2026-12-01T10:05:00Z\",\n      \"action_description\": \"added sam to the team owners\"\n    }\n  ]\n}"
