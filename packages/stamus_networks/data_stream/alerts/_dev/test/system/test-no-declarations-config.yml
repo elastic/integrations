@@ -1,0 +1,21 @@
+wait_for_data_timeout: 3m
+input: cel
+service: stamus_networks-alerts-no-declarations-mock
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  api_token: test-token
+data_stream:
+  vars:
+    interval: 2s
+    initial_interval: 24h
+    page_size: 2
+    collect_declarations: false
+# The stateful mock (files/cursor-mock) runs with EXPECT_DECLARATIONS=false:
+# it serves the same cold-start failure, recovery, and progression scenario as
+# the cursor-progression test, but answers any declarations-phase request with
+# a persistent 409. With declaration collection disabled each window must
+# complete after its alert phase and the next window must start at the prior
+# to_date. Three documents are expected: the indexed error, the recovery
+# alert, and the progression alert.
+assert:
+  hit_count: 3
