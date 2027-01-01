@@ -1,0 +1,368 @@
+---
+description: Pipeline for processing Salesforce Marketing Cloud Security events.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: salesforce_marketing_cloud.security
+    if: ctx.event?.original != null
+    tag: json_event_original_aa4007a7
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_aa4007a7_79ca5675
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: salesforce_marketing_cloud
+      ds: security
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: authentication
+    allow_duplicates: false
+    tag: append_event_category_f037693d
+- set:
+    field: event.id
+    copy_from: salesforce_marketing_cloud.security.id
+    ignore_empty_value: true
+    if: ctx.salesforce_marketing_cloud?.security?.id != null
+    tag: set_event_id_b1d7c08b
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: user.id
+    copy_from: salesforce_marketing_cloud.security.employee.id
+    ignore_empty_value: true
+    if: ctx.salesforce_marketing_cloud?.security?.employee?.id != null
+    tag: set_user_id_2db47af4
+- convert:
+    field: user.id
+    type: string
+    ignore_missing: true
+    tag: convert_user_id_3b2f7f38
+    on_failure:
+    - remove:
+        field: user.id
+        ignore_missing: true
+        tag: remove_bad_user_id_763d370f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_id_3b2f7f38_3d5840f8
+- set:
+    field: user.name
+    copy_from: salesforce_marketing_cloud.security.employee.user_name
+    ignore_empty_value: true
+    if: ctx.salesforce_marketing_cloud?.security?.employee?.user_name != null
+    tag: set_user_name_15ed1e5c
+- convert:
+    field: user.name
+    type: string
+    ignore_missing: true
+    tag: convert_user_name_62031e4d
+    on_failure:
+    - remove:
+        field: user.name
+        ignore_missing: true
+        tag: remove_bad_user_name_7e565ed4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_name_62031e4d_ab46ac0a
+- set:
+    field: user.full_name
+    copy_from: salesforce_marketing_cloud.security.employee.employee_name
+    ignore_empty_value: true
+    if: ctx.salesforce_marketing_cloud?.security?.employee?.employee_name != null
+    tag: set_user_full_name_4c10ae63
+- convert:
+    field: user.full_name
+    type: string
+    ignore_missing: true
+    tag: convert_user_full_name_644a36ca
+    on_failure:
+    - remove:
+        field: user.full_name
+        ignore_missing: true
+        tag: remove_bad_user_full_name_30371dd4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_full_name_644a36ca_450b583c
+- set:
+    field: organization.id
+    copy_from: salesforce_marketing_cloud.security.enterprise_id
+    ignore_empty_value: true
+    if: ctx.salesforce_marketing_cloud?.security?.enterprise_id != null
+    tag: set_organization_id_09a50b62
+- convert:
+    field: organization.id
+    type: string
+    ignore_missing: true
+    tag: convert_organization_id_d72b90d9
+    on_failure:
+    - remove:
+        field: organization.id
+        ignore_missing: true
+        tag: remove_bad_organization_id_6c85ffd5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_organization_id_d72b90d9_bca9becd
+- set:
+    field: source.ip
+    copy_from: salesforce_marketing_cloud.security.ip_address
+    ignore_empty_value: true
+    if: ctx.salesforce_marketing_cloud?.security?.ip_address != null
+    tag: set_source_ip_08e818f4
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: event.action
+    copy_from: salesforce_marketing_cloud.security.event_type.name
+    ignore_empty_value: true
+    if: ctx.salesforce_marketing_cloud?.security?.event_type?.name != null
+    tag: set_event_action_4c721d58
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- date:
+    field: salesforce_marketing_cloud.security.created_date
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    timezone: -06:00
+    if: ctx.salesforce_marketing_cloud?.security?.created_date != null
+    tag: date_salesforce_marketing_cloud_security_created_date_c60e5464
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_salesforce_marketing_cloud_security_create_e46e3416
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.salesforce_marketing_cloud?.security?.login_status?.name != null
+    tag: set_event_outcome_f84a8ffc
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.salesforce_marketing_cloud?.security?.login_status?.name != null && (ctx.salesforce_marketing_cloud.security.login_status.name.contains('Success') || ctx.salesforce_marketing_cloud.security.login_status.name.contains('success'))
+    tag: set_event_outcome_1dbfca93
+- append:
+    field: event.type
+    value: start
+    if: ctx.event?.action == 'Login'
+    tag: append_event_type_f072bbf5
+- append:
+    field: event.type
+    value: end
+    if: ctx.event?.action == 'Logout'
+    tag: append_event_type_f6cf8df8
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_caa7934d
+- fingerprint:
+    fields:
+    - event.id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_event_id_e6a0717e
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- append:
+    field: related.user
+    value: '{{{user.full_name}}}'
+    allow_duplicates: false
+    if: ctx.user?.full_name != null
+    tag: append_related_user_7ab43234
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- geoip:
+    field: source.ip
+    target_field: source.geo
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_39d43dd0
+- geoip:
+    database_file: GeoLite2-ASN.mmdb
+    field: source.ip
+    target_field: source.as
+    properties:
+    - asn
+    - organization_name
+    ignore_missing: true
+    if: ctx.source?.ip != null
+    tag: geoip_source_ip_dc3fa927
+- rename:
+    field: source.as.asn
+    target_field: source.as.number
+    ignore_missing: true
+    tag: rename_source_as_asn_9227ffd0
+- rename:
+    field: source.as.organization_name
+    target_field: source.as.organization.name
+    ignore_missing: true
+    tag: rename_source_as_organization_name_f3d1f985
+- remove:
+    field:
+    - salesforce_marketing_cloud.security.employee.employee_name
+    - salesforce_marketing_cloud.security.employee.id
+    - salesforce_marketing_cloud.security.employee.user_name
+    - salesforce_marketing_cloud.security.enterprise_id
+    - salesforce_marketing_cloud.security.event_type.name
+    - salesforce_marketing_cloud.security.id
+    - salesforce_marketing_cloud.security.ip_address
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_security
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_security
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_security_a9c81dfa
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_security_25e361fb
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_security_8552c73f

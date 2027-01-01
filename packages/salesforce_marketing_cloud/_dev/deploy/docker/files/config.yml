@@ -1,0 +1,99 @@
+rules:
+- path: /v2/token
+  methods:
+  - POST
+  request_body: /.*"client_id":"test-client-id".*/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"tok-abc123\",\n  \"token_type\": \"Bearer\",\n  \"expires_in\": 1079\n}"
+- path: /data/v1/audit/securityEvents
+  methods:
+  - GET
+  query_params:
+    $page: '1'
+    $pagesize: '2'
+    $orderBy: createdDate asc
+  request_headers: &id001
+    Authorization:
+    - Bearer tok-abc123
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"page\": 1,\n  \"pageSize\": 2,\n  \"count\": 3,\n  \"items\": [\n    {\n      \"id\": 3784335848,\n      \"createdDate\": \"2026-12-01T04:00:00.667\",\n      \"memberId\": 100200,\n      \"enterpriseId\": 100200,\n      \"employee\": {\n        \"id\": 7201,\n        \"employeeName\": \"Jane Doe\",\n        \"userName\": \"jane.doe\"\n      },\n      \"ipAddress\": \"203.0.113.10\",\n      \"eventType\": {\n        \"id\": 1,\n        \"name\": \"Login\"\n      },\n      \"loginStatus\": {\n        \"id\": 0,\n        \"name\": \"Login Successful\"\n      },\n      \"eventSource\": {\n        \"id\": 1,\n        \"name\": \"Marketing Cloud UI\"\n      }\n    },\n    {\n      \"id\": 3784335849,\n      \"createdDate\": \"2026-12-01T04:05:00.12\",\n      \"memberId\": 100200,\n      \"enterpriseId\": 100200,\n      \"employee\": {\n        \"id\": 7201,\n        \"employeeName\": \"Jane Doe\",\n        \"userName\": \"jane.doe\"\n      },\n      \"ipAddress\": \"198.51.100.20\"\
+      ,\n      \"eventType\": {\n        \"id\": 1,\n        \"name\": \"Login\"\n      },\n      \"loginStatus\": {\n        \"id\": 3,\n        \"name\": \"Login Failed\"\n      },\n      \"eventSource\": {\n        \"id\": 1,\n        \"name\": \"Marketing Cloud UI\"\n      }\n    }\n  ]\n}"
+- path: /data/v1/audit/securityEvents
+  methods:
+  - GET
+  query_params:
+    $page: '2'
+    $pagesize: '2'
+    $orderBy: createdDate asc
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"page\": 2,\n  \"pageSize\": 2,\n  \"count\": 3,\n  \"items\": [\n    {\n      \"id\": 3784335850,\n      \"createdDate\": \"2026-12-01T04:09:00\",\n      \"memberId\": 100200,\n      \"enterpriseId\": 100200,\n      \"employee\": {\n        \"id\": 7201,\n        \"employeeName\": \"Jane Doe\",\n        \"userName\": \"jane.doe\"\n      },\n      \"ipAddress\": \"203.0.113.10\",\n      \"eventType\": {\n        \"id\": 2,\n        \"name\": \"Logout\"\n      }\n    }\n  ]\n}"
+- path: /data/v1/audit/securityEvents
+  methods:
+  - GET
+  query_params:
+    $page: '3'
+    $pagesize: '2'
+    $orderBy: createdDate asc
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"page\": 3,\n  \"pageSize\": 2,\n  \"count\": 3,\n  \"items\": []\n}"
+- path: /data/v1/audit/auditEvents
+  methods:
+  - GET
+  query_params:
+    $page: '1'
+    $pagesize: '2'
+    $orderBy: createdDate asc
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"page\": 1,\n  \"pageSize\": 2,\n  \"count\": 3,\n  \"items\": [\n    {\n      \"id\": 9001,\n      \"createdDate\": \"2026-12-01T04:00:00.667\",\n      \"memberId\": 100200,\n      \"enterpriseId\": 100200,\n      \"employee\": {\n        \"id\": 7201,\n        \"employeeName\": \"Jane Doe\",\n        \"userName\": \"jane.doe\"\n      },\n      \"objectType\": {\n        \"id\": 11,\n        \"name\": \"Data Extension\"\n      },\n      \"operation\": {\n        \"id\": 1,\n        \"name\": \"Create\"\n      },\n      \"object\": {\n        \"id\": \"o1\",\n        \"name\": \"Customers\"\n      },\n      \"transactionId\": \"5b1f6f0e-0d1f-4a50-9a57-6f3fdf2d1c11\"\n    },\n    {\n      \"id\": 9002,\n      \"createdDate\": \"2026-12-01T04:05:00.12\",\n      \"memberId\": 100200,\n      \"enterpriseId\": 100200,\n      \"employee\": {\n        \"id\": 7201,\n        \"employeeName\": \"Jane Doe\",\n        \"userName\": \"jane.doe\"\n      },\n      \"objectType\": {\n\
+      \        \"id\": 12,\n        \"name\": \"User\"\n      },\n      \"operation\": {\n        \"id\": 2,\n        \"name\": \"Update\"\n      },\n      \"object\": {\n        \"id\": \"o2\",\n        \"name\": \"sam.smith\"\n      },\n      \"transactionId\": \"5b1f6f0e-0d1f-4a50-9a57-6f3fdf2d1c12\"\n    }\n  ]\n}"
+- path: /data/v1/audit/auditEvents
+  methods:
+  - GET
+  query_params:
+    $page: '2'
+    $pagesize: '2'
+    $orderBy: createdDate asc
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"page\": 2,\n  \"pageSize\": 2,\n  \"count\": 3,\n  \"items\": [\n    {\n      \"id\": 9003,\n      \"createdDate\": \"2026-12-01T04:09:00\",\n      \"memberId\": 100200,\n      \"enterpriseId\": 100200,\n      \"employee\": {\n        \"id\": 7201,\n        \"employeeName\": \"Jane Doe\",\n        \"userName\": \"jane.doe\"\n      },\n      \"objectType\": {\n        \"id\": 11,\n        \"name\": \"Data Extension\"\n      },\n      \"operation\": {\n        \"id\": 3,\n        \"name\": \"Delete\"\n      },\n      \"object\": {\n        \"id\": \"o1\",\n        \"name\": \"Customers\"\n      },\n      \"transactionId\": \"5b1f6f0e-0d1f-4a50-9a57-6f3fdf2d1c13\"\n    }\n  ]\n}"
+- path: /data/v1/audit/auditEvents
+  methods:
+  - GET
+  query_params:
+    $page: '3'
+    $pagesize: '2'
+    $orderBy: createdDate asc
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"page\": 3,\n  \"pageSize\": 2,\n  \"count\": 3,\n  \"items\": []\n}"
