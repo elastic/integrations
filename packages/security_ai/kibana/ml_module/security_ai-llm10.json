@@ -1,0 +1,163 @@
+{
+    "attributes": {
+        "id": "security_ai-llm10",
+        "title": "Security for AI: LLM token volume",
+        "description": "Detects unusual LLM token or call volume per caller (OWASP LLM10) in any data stream with user.id and ECS gen_ai.usage fields, such as LiteLLM spend tracking or AWS Bedrock invocation logs.",
+        "type": "security_ai",
+        "logo": {
+            "icon": "machineLearningApp"
+        },
+        "query": {
+            "bool": {
+                "filter": [
+                    {
+                        "range": {
+                            "gen_ai.usage.input_tokens": {
+                                "gt": 0
+                            }
+                        }
+                    },
+                    {
+                        "exists": {
+                            "field": "gen_ai.usage.output_tokens"
+                        }
+                    },
+                    {
+                        "exists": {
+                            "field": "user.id"
+                        }
+                    }
+                ],
+                "must_not": {
+                    "terms": {
+                        "_tier": [
+                            "data_frozen",
+                            "data_cold"
+                        ]
+                    }
+                }
+            }
+        },
+        "jobs": [
+            {
+                "id": "security_ai_genai_llm10_token_volume",
+                "config": {
+                    "description": "OWASP LLM10 - Unusual LLM token volume, call volume or prompt size per caller in 15 minutes, from ECS gen_ai.usage fields. Denial of wallet and cost harvesting (MITRE ATLAS AML.T0034).",
+                    "groups": [
+                        "security",
+                        "security_ai",
+                        "genai",
+                        "llm10"
+                    ],
+                    "analysis_config": {
+                        "bucket_span": "15m",
+                        "detectors": [
+                            {
+                                "function": "high_sum",
+                                "field_name": "gen_ai.usage.input_tokens",
+                                "partition_field_name": "user.id",
+                                "detector_description": "High input tokens per 15m per caller"
+                            },
+                            {
+                                "function": "high_sum",
+                                "field_name": "gen_ai.usage.output_tokens",
+                                "partition_field_name": "user.id",
+                                "detector_description": "High output tokens per 15m per caller"
+                            },
+                            {
+                                "function": "high_count",
+                                "partition_field_name": "user.id",
+                                "detector_description": "High number of LLM calls per 15m per caller"
+                            },
+                            {
+                                "function": "high_mean",
+                                "field_name": "gen_ai.usage.input_tokens",
+                                "partition_field_name": "user.id",
+                                "detector_description": "High mean input tokens per call per caller (prompt stuffing)"
+                            }
+                        ],
+                        "influencers": [
+                            "user.id",
+                            "security_ai.llm10.request_model",
+                            "security_ai.llm10.conversation_id"
+                        ]
+                    },
+                    "analysis_limits": {
+                        "model_memory_limit": "128mb"
+                    },
+                    "data_description": {
+                        "time_field": "@timestamp",
+                        "time_format": "epoch_ms"
+                    },
+                    "model_plot_config": {
+                        "enabled": false
+                    },
+                    "custom_settings": {
+                        "created_by": "ml-module-security_ai"
+                    }
+                }
+            }
+        ],
+        "datafeeds": [
+            {
+                "id": "datafeed-security_ai_genai_llm10_token_volume",
+                "job_id": "security_ai_genai_llm10_token_volume",
+                "config": {
+                    "job_id": "security_ai_genai_llm10_token_volume",
+                    "indices": [
+                        "INDEX_PATTERN_NAME"
+                    ],
+                    "frequency": "5m",
+                    "query_delay": "5m",
+                    "query": {
+                        "bool": {
+                            "filter": [
+                                {
+                                    "exists": {
+                                        "field": "@timestamp"
+                                    }
+                                },
+                                {
+                                    "exists": {
+                                        "field": "user.id"
+                                    }
+                                },
+                                {
+                                    "range": {
+                                        "gen_ai.usage.input_tokens": {
+                                            "gt": 0
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "runtime_mappings": {
+                        "security_ai.llm10.request_model": {
+                            "type": "keyword",
+                            "script": {
+                                "source": "for (String f : ['gen_ai.request.model', 'aws_bedrock.invocation.model_id', 'gen_ai.request.model.id']) { if (doc.containsKey(f) && doc[f].size() > 0) { emit(doc[f].value.toString()); return; } }"
+                            }
+                        },
+                        "security_ai.llm10.conversation_id": {
+                            "type": "keyword",
+                            "script": {
+                                "source": "if (doc.containsKey('gen_ai.conversation.id') && doc['gen_ai.conversation.id'].size() > 0) { emit(doc['gen_ai.conversation.id'].value.toString()); }"
+                            }
+                        }
+                    },
+                    "delayed_data_check_config": {
+                        "enabled": true
+                    },
+                    "scroll_size": 1000
+                }
+            }
+        ]
+    },
+    "id": "security_ai-llm10",
+    "migrationVersion": {
+        "search": "7.16.0"
+    },
+    "references": [],
+    "type": "ml-module"
+}

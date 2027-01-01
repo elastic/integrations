@@ -1,6 +1,6 @@
 # Security for AI
 
-The Security for AI package uses four machine learning models to identify suspicious content in GenAI inputs and responses, and to flag refusals in GenAI outputs. Results are written to `security_ai.*` fields. The package also includes three anomaly detection jobs, with matching detection rules, that flag unusual tool requests by AI agents in AWS Bedrock invocation logs (OWASP ASI02, Tool Misuse and Exploitation). This package requires a Platinum subscription. Please ensure that you have a Trial or Platinum level subscription installed on your cluster before proceeding. This package is licensed under [Elastic License 2.0](https://www.elastic.co/licensing/elastic-license).
+The Security for AI package uses four machine learning models to identify suspicious content in GenAI inputs and responses, and to flag refusals in GenAI outputs. Results are written to `security_ai.*` fields. The package also includes three anomaly detection jobs, with matching detection rules, that flag unusual tool requests by AI agents in AWS Bedrock invocation logs (OWASP ASI02, Tool Misuse and Exploitation), and one job that flags unusual LLM token or call volume per caller in any data stream with ECS `gen_ai.usage` fields (OWASP LLM10, Unbounded Consumption). This package requires a Platinum subscription. Before proceeding, make sure your cluster has a Trial or Platinum subscription installed. This package is licensed under [Elastic License 2.0](https://www.elastic.co/licensing/elastic-license).
 
 All four models are routed by the fields present in the document. They are tested for the integrations in the table below. The package targets Elastic Stack 9.6 or later in the 9.x series and Elastic Security Serverless.
 
@@ -13,7 +13,7 @@ Supported integrations:
 | OpenAI ChatGPT Enterprise, Conversation messages | `logs-openai_chatgpt_enterprise.conversation_message-default` |
 | OpenAI ChatGPT Enterprise, Custom agents logs | `logs-openai_chatgpt_enterprise.custom_agents_log-default` |
 
-The anomaly detection jobs support only AWS Bedrock (`logs-aws_bedrock.invocation-*`) and only `Converse` and `ConverseStream` invocations.
+The three ASI02 anomaly detection jobs support only AWS Bedrock (`logs-aws_bedrock.invocation-*`) and only `Converse` and `ConverseStream` invocations. The LLM10 token-volume job reads only `user.id` and the ECS `gen_ai` fields, so it works with any data stream that has them, such as LiteLLM spend tracking (`logs-lite_llm.spend_tracking-*`).
 
 ## ML models
 
@@ -37,7 +37,7 @@ The string-encoding and word-obfuscation models score the input messages and the
 
     Confirm that all four model IDs exist before you expect a result from every model. If some models are missing, the document is still indexed and `security_ai` contains only the detections whose models are present. When two of the four models are installed and two are missing, only those two detections are written. Each missing detection is omitted. A missing model sets `event.kind` to `pipeline_error`.
 
-    This step also installs the `security_ai-ml` module that provides the three anomaly detection jobs.
+    This step also installs two anomaly detection modules: `security_ai-ml` with the three ASI02 jobs, and `security_ai-llm10` with the LLM10 token-volume job.
 1. **Configure the pipeline for each integration**: Configure the dataset hook and the mappings once for each dataset, and roll over each existing data stream that needs the updated mappings. Fleet names the custom ingest pipeline and component template `<TYPE>-<DATASET>@custom`, without the data stream's namespace. See [Fleet's custom-pipeline guide](https://www.elastic.co/docs/reference/fleet/data-streams-pipeline-tutorial).
 
     | Resource | AWS Bedrock example |
@@ -216,8 +216,13 @@ The string-encoding and word-obfuscation models score the input messages and the
     ```text
     POST INDEX_NAME/_rollover
     ```
-1. **(For AWS Bedrock AD jobs) [Create a data view](https://www.elastic.co/guide/en/kibana/current/data-views.html)** for the prompt logs. For AWS Bedrock, the index pattern is `logs-aws_bedrock.invocation-default`. To use the anomaly detection jobs, you can create a data view for `logs-aws_bedrock.invocation-*`.
-1. **Add preconfigured anomaly detection jobs**: In **Stack Management -> Anomaly Detection Jobs**, you will see **Select data view or saved search**. Select the AWS Bedrock data view created in the previous step. Then under `Use preconfigured jobs` you will see `Security for AI`. When you select the card, you will see three pre-configured anomaly detection jobs that you can create. Keep the job IDs unchanged, because the detection rules refer to them. The jobs support only AWS Bedrock invocation logs, and they do not need the pipeline, mapping, or rollover steps above.
+1. **(For the anomaly detection jobs) [Create a data view](https://www.elastic.co/guide/en/kibana/current/data-views.html)** for the prompt logs. For AWS Bedrock, the index pattern is `logs-aws_bedrock.invocation-default`. To use the anomaly detection jobs, you can create a data view for `logs-aws_bedrock.invocation-*`. For the LLM10 token-volume job, create a data view for the data stream that records token usage per call, for example `logs-lite_llm.spend_tracking-*` or `logs-aws_bedrock.invocation-*`.
+1. **Add preconfigured anomaly detection jobs**: In **Stack Management -> Anomaly Detection Jobs**, you will see **Select data view or saved search**. Select the data view created in the previous step. Under `Use preconfigured jobs`, each card creates all of its jobs:
+
+    - `Security for AI: Agent tool usage` creates the three ASI02 jobs. It appears only for AWS Bedrock invocation data views. Keep the job IDs unchanged, because the detection rules refer to them.
+    - `Security for AI: LLM token volume` creates the LLM10 job. It appears for any data view, including AWS Bedrock, that holds at least one event with `user.id`, a `gen_ai.usage.input_tokens` value above zero, and a `gen_ai.usage.output_tokens` value, so a data view whose events all lack output tokens does not show it. Separately, the datafeed cannot start unless both token fields are mapped as numbers. Once it runs, individual events can omit output tokens.
+
+    None of the jobs need the pipeline, mapping, or rollover steps above.
 
 ### Enable detection rules
 
@@ -396,8 +401,31 @@ request because it is illegal. A safeguards flag was raised."
 | `security_ai_bedrock_asi02_large_tool_batch` | Detects an unusually large number of tool requests in a single model response for a caller. | `logs-aws_bedrock.invocation-*` | 15 minutes |
 | `security_ai_bedrock_asi02_rare_tool` | Detects a tool name that is rare for the caller. | `logs-aws_bedrock.invocation-*` | 1 hour |
 | `security_ai_bedrock_asi02_high_tool_volume` | Detects an unusually high number of tool-requesting responses in a bucket for a caller. | `logs-aws_bedrock.invocation-*` | 15 minutes |
+| `security_ai_genai_llm10_token_volume` | Detects unusually high input tokens, output tokens, call count, or mean input tokens per call for a caller. | Any data stream with `user.id` and numeric `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` mappings, such as `logs-lite_llm.spend_tracking-*` | 15 minutes |
 
 The jobs flag unusual tool requests by AI agents (OWASP ASI02, Tool Misuse and Exploitation). They learn each caller's normal behavior from that caller's own history, and are partitioned by `user.id`, which should be a stable caller identity (an assumed-role ARN without the session name, or an IAM user ARN). Only successful `Converse` and `ConverseStream` invocations with `cloud.account.id` are analyzed. The jobs read `gen_ai.output.messages.*` and `aws_bedrock.invocation.request_id`, which are not listed in the public AWS Bedrock integration documentation, so verify that they are indexed.
+
+The `security_ai_genai_llm10_token_volume` job flags unbounded consumption (OWASP LLM10), also called denial of wallet or cost harvesting (MITRE ATLAS AML.T0034): a stolen or shared API key, an agent stuck in a loop, or prompts stuffed with large documents. Four detectors, each partitioned by `user.id`, model input tokens, output tokens, call count, and mean input tokens per call. The job analyzes documents with `user.id` and a `gen_ai.usage.input_tokens` value above zero, so requests that a gateway rejected before calling a model, such as LiteLLM's expired-key and unknown-model rejections, do not count as calls. Failed calls that consumed tokens still count. Allow a day of history before relying on its scores, because a new caller's first hours can score high while the job learns.
+
+The job learns a separate baseline for each exact `user.id` value. The AWS Bedrock integration keeps the full caller ARN in `user.id`, including the session name of an assumed role, so a role that starts a new session name for each run looks like a new caller each time, with no history, even when the role has called for days. To baseline across sessions, use a stable identity: an IAM user, a role with a fixed session name, or a cloned job partitioned on a runtime field that drops the session name from `user.id`. Do not partition on `user.name`, because the AWS Bedrock integration sets it to the bare role name, so roles with the same name in different AWS accounts would share one baseline. The following datafeed runtime field keeps the account and role, and leaves IAM user ARNs and other IDs unchanged. Add it to the cloned datafeed's existing `runtime_mappings` and keep the mappings already there, because the LLM10 influencers and the ASI02 jobs depend on them. Then set `partition_field_name` to `security_ai.caller_id` on each detector in the cloned job, and replace the `user.id` influencer with `security_ai.caller_id`. The same applies to the ASI02 jobs. The `security_ai_bedrock_asi02_rare_tool` datafeed sends aggregation buckets instead of raw records, so the detector never sees the runtime field unless the aggregation uses it: in the cloned datafeed's `aggregations`, change both the name of the `user.id` composite source and its `terms.field` to `security_ai.caller_id`.
+
+```json
+"runtime_mappings": {
+  "security_ai.caller_id": {
+    "type": "keyword",
+    "script": {
+      "source": "if (doc['user.id'].size() == 0) { return; } String id = doc['user.id'].value; int i = id.lastIndexOf('/'); emit(id.contains(':assumed-role/') && i > id.indexOf(':assumed-role/') + 13 ? id.substring(0, i) : id);"
+    }
+  }
+}
+```
+
+Two influencers point an anomaly to the model and the session behind it. The datafeed defines them as runtime fields, so the job also starts on data streams that map neither source field:
+
+- `security_ai.llm10.request_model` takes the first value of `gen_ai.request.model`, `aws_bedrock.invocation.model_id` or `gen_ai.request.model.id`. It covers AWS Bedrock indices written both before and after `gen_ai.request.model` became a keyword.
+- `security_ai.llm10.conversation_id` takes `gen_ai.conversation.id` where the data stream maps it. AWS Bedrock invocation logs have no conversation ID, so this influencer stays empty for them.
+
+Every 5 minutes (`frequency`), the datafeed searches for events up to 5 minutes before the current time (`query_delay`), and never searches a time range twice. A bucket can show interim results while those searches fill it. An event indexed after its time range was searched is never analyzed, so events must be indexed within `query_delay` of their `@timestamp`. The LiteLLM integration sets `@timestamp` to the start of each call, and the spend record exists only after the call finishes, so the delay budget covers call duration, the polling interval, and ingest time. The LiteLLM spend tracking API input polls every 24 hours by default, so with the default most events arrive too late for a job running in real time. With the API input, set the polling interval to a few minutes and raise the datafeed's `query_delay` above the longest expected call duration plus the polling interval and ingest time. A longer `query_delay` delays every anomaly by the same amount.
 
 ## Customize ML jobs for Security for AI
 
