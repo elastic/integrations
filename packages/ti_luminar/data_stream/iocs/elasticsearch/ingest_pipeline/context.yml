@@ -1,0 +1,337 @@
+---
+description: Map Luminar STIX 2.1 context objects (SDOs, SCOs and relationships) to ECS where ECS has a matching field.
+processors:
+  ################
+  # threat-actor #
+  ################
+  - set:
+      tag: set_threat_group_id
+      field: threat.group.id
+      copy_from: luminar.id
+      if: ctx.luminar?.type == 'threat-actor' || ctx.luminar?.type == 'intrusion-set'
+  - set:
+      tag: set_threat_group_name
+      field: threat.group.name
+      copy_from: luminar.name
+      if: (ctx.luminar?.type == 'threat-actor' || ctx.luminar?.type == 'intrusion-set') && ctx.luminar?.name != null
+  - set:
+      tag: set_threat_group_alias
+      field: threat.group.alias
+      copy_from: luminar.aliases
+      if: (ctx.luminar?.type == 'threat-actor' || ctx.luminar?.type == 'intrusion-set') && ctx.luminar?.aliases != null
+
+  ###################
+  # malware / tool  #
+  ###################
+  - set:
+      tag: set_threat_software_id
+      field: threat.software.id
+      copy_from: luminar.id
+      if: ctx.luminar?.type == 'malware' || ctx.luminar?.type == 'tool'
+  - set:
+      tag: set_threat_software_name
+      field: threat.software.name
+      copy_from: luminar.name
+      if: (ctx.luminar?.type == 'malware' || ctx.luminar?.type == 'tool') && ctx.luminar?.name != null
+  - set:
+      tag: set_threat_software_alias
+      field: threat.software.alias
+      copy_from: luminar.aliases
+      if: (ctx.luminar?.type == 'malware' || ctx.luminar?.type == 'tool') && ctx.luminar?.aliases != null
+  - set:
+      tag: set_threat_software_type_malware
+      field: threat.software.type
+      value: Malware
+      if: ctx.luminar?.type == 'malware'
+  - set:
+      tag: set_threat_software_type_tool
+      field: threat.software.type
+      value: Tool
+      if: ctx.luminar?.type == 'tool'
+
+  #################
+  # vulnerability #
+  #################
+  - set:
+      tag: set_vulnerability_event_category
+      field: event.category
+      value: [vulnerability]
+      if: ctx.luminar?.type == 'vulnerability'
+  - set:
+      tag: set_vulnerability_event_type
+      field: event.type
+      value: [info]
+      if: ctx.luminar?.type == 'vulnerability'
+  - script:
+      tag: script_vulnerability
+      lang: painless
+      description: Map vulnerability objects (CVEs) and their CVSS data to ECS vulnerability fields.
+      if: ctx.luminar?.type == 'vulnerability'
+      source: |
+        Map v = new HashMap();
+        String name = ctx.luminar.name;
+        if (name != null) {
+          v.id = name;
+          if (name.startsWith('CVE-')) {
+            v.enumeration = 'CVE';
+          }
+        }
+        if (ctx.luminar.description != null) {
+          v.description = ctx.luminar.description;
+        }
+        if (ctx.luminar.external_references instanceof List) {
+          for (def ref : ctx.luminar.external_references) {
+            if (ref instanceof Map && ref.url != null) {
+              v.reference = ref.url;
+              break;
+            }
+          }
+        }
+        def cvss = ctx.luminar.extensions?.x_cvss;
+        if (cvss instanceof Map) {
+          for (String ver : ['V4_0', 'V3_1', 'V3_0', 'V2_0']) {
+            def c = cvss.get(ver);
+            if (c instanceof Map && c.baseScore != null) {
+              Map score = new HashMap();
+              score.base = Float.parseFloat(c.baseScore.toString());
+              score.version = ver.substring(1).replace('_', '.');
+              v.score = score;
+              if (c.baseSeverity != null) {
+                String s = c.baseSeverity.toString().toLowerCase();
+                v.severity = s.substring(0, 1).toUpperCase() + s.substring(1);
+              }
+              v.classification = 'CVSS';
+              break;
+            }
+          }
+        }
+        if (v.size() > 0) {
+          ctx.vulnerability = v;
+        }
+
+  ################
+  # user-account #
+  ################
+  - set:
+      tag: set_user_id
+      field: user.id
+      copy_from: luminar.user_id
+      if: ctx.luminar?.type == 'user-account' && ctx.luminar?.user_id != null
+  - set:
+      tag: set_user_name
+      field: user.name
+      copy_from: luminar.account_login
+      if: ctx.luminar?.type == 'user-account' && ctx.luminar?.account_login != null
+  - set:
+      tag: set_user_email
+      field: user.email
+      copy_from: luminar.account_login
+      if: ctx.luminar?.type == 'user-account' && ctx.luminar?.account_login instanceof String && ctx.luminar.account_login.contains('@')
+  - set:
+      tag: set_user_full_name
+      field: user.full_name
+      copy_from: luminar.display_name
+      if: ctx.luminar?.type == 'user-account' && ctx.luminar?.display_name != null && ctx.luminar.display_name != ctx.luminar.account_login
+  - append:
+      tag: append_related_user
+      field: related.user
+      value: '{{{luminar.account_login}}}'
+      allow_duplicates: false
+      if: ctx.luminar?.type == 'user-account' && ctx.luminar?.account_login != null
+
+  ############
+  # incident #
+  ############
+  - convert:
+      tag: convert_incident_threat_score
+      field: luminar.extensions.luminar_threat_score
+      target_field: event.risk_score
+      type: float
+      ignore_missing: true
+      if: ctx.luminar?.type == 'incident'
+
+  ###########################
+  # observables (SCO) #
+  ###########################
+  - script:
+      tag: script_related_ip
+      lang: painless
+      description: >-
+        Add the value of an ipv4-addr or ipv6-addr observable to related.ip only when it is a single valid
+        address. STIX allows CIDR blocks here; those and malformed values stay in luminar.value only,
+        because an ip field would reject the whole document.
+      if: (ctx.luminar?.type == 'ipv4-addr' || ctx.luminar?.type == 'ipv6-addr') && ctx.luminar?.value instanceof String
+      source: |
+        // Shared address and URL validation (pipelines/painless/net.painless, inlined by gen_pipelines.py).
+        // A value accepted here is always accepted by an Elasticsearch ip field (field_check.py tests this on a
+        // test stack); some values Elasticsearch would accept are rejected on purpose (leading zeros).
+        // ASCII only: Character.isDigit, isLetter and digit also accept other scripts' digits and letters
+        // (for example Arabic-Indic or fullwidth digits), which an Elasticsearch ip field rejects.
+        boolean adigit(char c) {
+          return c >= (char) '0' && c <= (char) '9';
+        }
+        boolean aletter(char c) {
+          return (c >= (char) 'a' && c <= (char) 'z') || (c >= (char) 'A' && c <= (char) 'Z');
+        }
+        boolean digits(String v, int min, int max) {
+          if (v.length() < min || v.length() > max) {
+            return false;
+          }
+          for (int x = 0; x < v.length(); x++) {
+            if (!adigit(v.charAt(x))) {
+              return false;
+            }
+          }
+          return true;
+        }
+        boolean hex(String v) {
+          if (v.length() == 0) {
+            return false;
+          }
+          for (int x = 0; x < v.length(); x++) {
+            char c = v.charAt(x);
+            if (!adigit(c) && !(c >= (char) 'a' && c <= (char) 'f') && !(c >= (char) 'A' && c <= (char) 'F')) {
+              return false;
+            }
+          }
+          return true;
+        }
+        // Dotted-quad IPv4: four decimal octets 0-255. An octet with a leading zero is rejected because
+        // parsers disagree on it (some read it as octal), so the indicator value would be ambiguous.
+        boolean ip4(String v) {
+          String[] o = v.splitOnToken('.');
+          if (o.length != 4) {
+            return false;
+          }
+          for (String x : o) {
+            if (!digits(x, 1, 3) || (x.length() > 1 && x.startsWith('0')) || Integer.parseInt(x) > 255) {
+              return false;
+            }
+          }
+          return true;
+        }
+        // IPv6 without a zone index: hex groups of up to four digits, at most one '::', and an optional
+        // embedded IPv4 address (validated as above) as the last group.
+        boolean ip6(String v) {
+          if (v.length() < 2 || v.length() > 45 || v.indexOf(':') < 0) {
+            return false;
+          }
+          int dc = v.indexOf('::');
+          if (dc >= 0 && v.indexOf('::', dc + 1) >= 0) {
+            return false;
+          }
+          if ((v.startsWith(':') && !v.startsWith('::')) || (v.endsWith(':') && !v.endsWith('::'))) {
+            return false;
+          }
+          String[] g = v.splitOnToken(':');
+          int groups = 0;
+          for (int x = 0; x < g.length; x++) {
+            if (g[x] == '') {
+              continue;
+            }
+            if (x == g.length - 1 && g[x].indexOf('.') >= 0) {
+              if (!ip4(g[x])) {
+                return false;
+              }
+              groups += 2;
+            } else if (g[x].length() > 4 || !hex(g[x])) {
+              return false;
+            } else {
+              groups++;
+            }
+          }
+          // Elasticsearch's ip field rejects a leading '::' that stands for a single zero group of an
+          // all-hex address ('::2:3:4:5:6:7:8'), although it accepts the same in the middle or at the end,
+          // and with an embedded IPv4 part ('::2:3:4:5:6:192.0.2.1').
+          if (v.startsWith('::') && groups == 7 && v.indexOf('.') < 0) {
+            return false;
+          }
+          return dc >= 0 ? groups < 8 : groups == 8;
+        }
+        // Host of scheme://[userinfo@]host[:port][/path][?query][#fragment] as written: a bracketed IPv6
+        // literal with a valid address, a valid IPv4 address or a host name. null when the URL is malformed:
+        // no scheme, whitespace, an unclosed or invalid IPv6 literal, a bad port, a dotted number that is not a
+        // valid IPv4 address, or a character that cannot appear in a host.
+        String urlHost(String u) {
+          int s = u.indexOf('://');
+          if (s < 1 || !aletter(u.charAt(0))) {
+            return null;
+          }
+          for (int x = 0; x < u.length(); x++) {
+            if (Character.isWhitespace(u.charAt(x))) {
+              return null;
+            }
+          }
+          for (int x = 1; x < s; x++) {
+            if (!aletter(u.charAt(x)) && !adigit(u.charAt(x)) && '+-.'.indexOf(u.substring(x, x + 1)) < 0) {
+              return null;
+            }
+          }
+          String a = u.substring(s + 3);
+          int end = a.length();
+          for (String c : ['/', '?', '#']) {
+            int k = a.indexOf(c);
+            if (k >= 0 && k < end) {
+              end = k;
+            }
+          }
+          a = a.substring(0, end);
+          int at = a.lastIndexOf('@');
+          if (at >= 0) {
+            a = a.substring(at + 1);
+          }
+          String h;
+          String rest;
+          if (a.startsWith('[')) {
+            int e = a.indexOf(']');
+            if (e < 0 || !ip6(a.substring(1, e))) {
+              return null;
+            }
+            h = a.substring(0, e + 1);
+            rest = a.substring(e + 1);
+          } else {
+            int c = a.indexOf(':');
+            h = c < 0 ? a : a.substring(0, c);
+            rest = c < 0 ? '' : a.substring(c);
+          }
+          if (rest != '' && !(rest.startsWith(':') && digits(rest.substring(1), 1, 5) && Integer.parseInt(rest.substring(1)) <= 65535)) {
+            return null;
+          }
+          if (h == '') {
+            return null;
+          }
+          if (!h.startsWith('[')) {
+            String bad = '<>"\\{}|^%[]';
+            boolean dotted = true;
+            for (int x = 0; x < h.length(); x++) {
+              if (bad.indexOf(h.substring(x, x + 1)) >= 0) {
+                return null;
+              }
+              if (!adigit(h.charAt(x)) && h.substring(x, x + 1) != '.') {
+                dotted = false;
+              }
+            }
+            if (dotted && !ip4(h)) {
+              return null;
+            }
+          }
+          return h;
+        }
+        String v = ctx.luminar.value;
+        if (ctx.luminar.type == 'ipv4-addr' ? ip4(v) : ip6(v)) {
+          if (!(ctx.related instanceof Map)) {
+            ctx.related = new HashMap();
+          }
+          if (!(ctx.related.ip instanceof List)) {
+            ctx.related.ip = new ArrayList();
+          }
+          if (!ctx.related.ip.contains(v)) {
+            ctx.related.ip.add(v);
+          }
+        }
+  - append:
+      tag: append_related_hosts
+      field: related.hosts
+      value: '{{{luminar.value}}}'
+      allow_duplicates: false
+      if: ctx.luminar?.type == 'domain-name' && ctx.luminar?.value != null

@@ -1,0 +1,274 @@
+---
+description: Pipeline for Luminar Cyber Feeds STIX 2.1 objects.
+processors:
+  - terminate:
+      tag: terminate_data_collection_error
+      if: ctx.error?.message != null
+      description: error message set and no data to process.
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: 8.17.0
+  - rename:
+      tag: rename_message_to_event_original
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+  - remove:
+      tag: remove_message
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      description: The `message` field is no longer required if the document has an `event.original` field.
+  - json:
+      tag: json_event_original
+      field: event.original
+      target_field: luminar
+  - fingerprint:
+      tag: fingerprint_luminar_object
+      description: >-
+        One document per STIX object version. SDOs/SROs change `modified` when updated;
+        SCOs have no `modified`, so the content is included as well.
+      fields:
+        - luminar.id
+        - luminar.modified
+        - event.original
+      target_field: _id
+      ignore_missing: true
+  - remove:
+      tag: remove_spec_version
+      field: luminar.spec_version
+      ignore_missing: true
+
+  ##################
+  # STIX extensions #
+  ##################
+  - script:
+      tag: script_flatten_extensions
+      lang: painless
+      description: >-
+        Luminar puts its custom properties in property-extensions keyed by an
+        extension-definition id. Merge them into `luminar.extensions` keyed by property name.
+      if: ctx.luminar?.extensions instanceof Map
+      source: |
+        Map merged = new HashMap();
+        for (def entry : ctx.luminar.extensions.entrySet()) {
+          if (entry.getValue() instanceof Map) {
+            for (def prop : ((Map) entry.getValue()).entrySet()) {
+              String key = prop.getKey();
+              if (key == 'extension_type' || key == 'luminar_tenant_id') {
+                continue;
+              }
+              merged.put(key, prop.getValue());
+            }
+          }
+        }
+        ctx.luminar.extensions = merged;
+
+  ##############
+  # Timestamps #
+  ##############
+  - date:
+      tag: date_luminar_modified
+      field: luminar.modified
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      if: ctx.luminar?.modified != null
+  - date:
+      tag: date_luminar_created
+      field: luminar.created
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      if: ctx.luminar?.modified == null && ctx.luminar?.created != null
+
+  ##############
+  # ECS fields #
+  ##############
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: enrichment
+  - set:
+      tag: set_event_category
+      field: event.category
+      value: [threat]
+  - set:
+      tag: set_event_id
+      field: event.id
+      copy_from: luminar.id
+      ignore_empty_value: true
+  - set:
+      tag: set_threat_feed_name
+      field: threat.feed.name
+      value: Luminar Cyber Feeds
+  - set:
+      tag: set_threat_feed_description
+      field: threat.feed.description
+      value: Indicators and threat context from the Luminar Cyber Feeds collection.
+  - set:
+      tag: set_threat_feed_reference
+      field: threat.feed.reference
+      value: https://www.cognyte.com/solutions/external-threat-intelligence/
+  - set:
+      tag: set_threat_feed_dashboard_id
+      field: threat.feed.dashboard_id
+      value: ti_luminar-46b5b459-6dc6-480d-a857-59cdf5b0b745
+  - pipeline:
+      tag: pipeline_indicator
+      name: '{{ IngestPipeline "indicator" }}'
+      if: ctx.luminar?.type == 'indicator'
+  - pipeline:
+      tag: pipeline_context
+      name: '{{ IngestPipeline "context" }}'
+      if: ctx.luminar?.type != 'indicator'
+
+  ##############
+  # Expiration #
+  ##############
+  - script:
+      tag: script_expiration
+      lang: painless
+      description: >-
+        Set luminar.ioc_expiration_date, which the latest transform uses to remove objects. Indicators use
+        valid_until, otherwise valid_from (or created) plus the IOC Expiration Duration. Relationships to an
+        indicator expire with that indicator.
+      if: ctx._conf?.ioc_expiration_duration instanceof String && (ctx.luminar?.type == 'indicator' || ctx.luminar?.type == 'relationship')
+      source: |
+        long minutes(String name, String dur) {
+          String v = dur.trim();
+          String unit = v.length() > 1 ? v.substring(v.length() - 1) : '';
+          long n = -1;
+          if (unit == 'd' || unit == 'h' || unit == 'm') {
+            try {
+              n = Long.parseLong(v.substring(0, v.length() - 1));
+            } catch (NumberFormatException e) {
+              n = -1;
+            }
+          }
+          if (n < 0) {
+            throw new IllegalArgumentException('invalid ' + name + ' "' + dur + '": use a whole number of days, hours or minutes, for example 30d');
+          }
+          return unit == 'd' ? n * 1440 : (unit == 'h' ? n * 60 : n);
+        }
+        ZonedDateTime date(def v) {
+          return v == null ? null : ZonedDateTime.parse(v.toString());
+        }
+        Map l = ctx.luminar;
+        String d = ctx._conf.ioc_expiration_duration;
+        long mins = minutes('IOC Expiration Duration', d);
+        ZonedDateTime exp = null;
+        String reason = null;
+        String dur = null;
+        if (l.type == 'indicator') {
+          if (l.valid_until != null) {
+            exp = date(l.valid_until);
+            reason = 'Expiration set from the valid_until field of the indicator';
+          } else {
+            def start = l.valid_from != null ? l.valid_from : l.created;
+            if (start == null) {
+              return;
+            }
+            exp = date(start).plusMinutes(mins);
+            dur = d;
+            reason = 'Expiration set by Elastic from the integration\'s parameter `IOC Expiration Duration`';
+          }
+        }
+        if (l.type == 'relationship') {
+          for (String end : new String[] {'source', 'target'}) {
+            def ref = l[end + '_ref'];
+            if (!(ref instanceof String) || !ref.startsWith('indicator--')) {
+              continue;
+            }
+            def obj = l[end + '_object'];
+            ZonedDateTime e;
+            String r;
+            String used = null;
+            if (obj instanceof Map && obj.valid_until != null) {
+              e = date(obj.valid_until);
+              r = 'Relationship to an indicator; expires with the indicator (its valid_until)';
+            } else if (obj instanceof Map && (obj.valid_from != null || obj.created != null)) {
+              e = date(obj.valid_from != null ? obj.valid_from : obj.created).plusMinutes(mins);
+              r = 'Relationship to an indicator; expires with the indicator (its valid_from plus the integration\'s parameter `IOC Expiration Duration`)';
+              used = d;
+            } else if (l.modified != null) {
+              e = date(l.modified).plusMinutes(mins);
+              r = 'Relationship to an unresolved indicator; modified plus the integration\'s parameter `IOC Expiration Duration`';
+              used = d;
+            } else {
+              continue;
+            }
+            if (exp == null || e.isBefore(exp)) {
+              exp = e;
+              reason = r;
+              dur = used;
+            }
+          }
+        }
+        if (exp == null) {
+          return;
+        }
+        l.ioc_expiration_date = exp.toString();
+        l.ioc_expiration_reason = reason;
+        if (dur != null) {
+          l.ioc_expiration_duration = dur;
+        }
+  - date:
+      tag: date_ioc_expiration_date
+      field: luminar.ioc_expiration_date
+      target_field: luminar.ioc_expiration_date
+      formats:
+        - ISO8601
+      if: ctx.luminar?.ioc_expiration_date != null
+
+  ###########
+  # Cleanup #
+  ###########
+  - remove:
+      tag: remove_conf
+      field: _conf
+      ignore_missing: true
+  - script:
+      tag: script_drop_null_empty_values
+      lang: painless
+      description: Drops null/empty values recursively.
+      source: |
+        boolean drop(Object o) {
+          if (o == null || o == '') {
+            return true;
+          } else if (o instanceof Map) {
+            ((Map) o).values().removeIf(v -> drop(v));
+            return (((Map) o).size() == 0);
+          } else if (o instanceof List) {
+            ((List) o).removeIf(v -> drop(v));
+            return (((List) o).size() == 0);
+          }
+          return false;
+        }
+        drop(ctx);
+  - remove:
+      tag: remove_event_original
+      field: event.original
+      ignore_missing: true
+      if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+on_failure:
+  - append:
+      tag: append_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      tag: set_pipeline_error_event_kind
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: append_preserve_original_event_tag
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

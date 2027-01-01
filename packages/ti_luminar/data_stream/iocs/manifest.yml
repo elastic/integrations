@@ -1,0 +1,92 @@
+title: Luminar IOCs
+type: logs
+ilm_policy: logs-ti_luminar.iocs-default_policy
+streams:
+  - input: cel
+    title: Luminar IOCs
+    description: Collect indicators of compromise from the Luminar IOCs collection.
+    template_path: cel.yml.hbs
+    vars:
+      - name: interval
+        type: text
+        title: Interval
+        description: How often to poll the Luminar TAXII collection for new objects. Supported units for this parameter are h/m/s.
+        default: 1h
+        multi: false
+        required: true
+        show_user: true
+      - name: initial_interval
+        type: text
+        title: Initial Interval
+        description: How far back to collect objects the first time the integration runs. Supported units for this parameter are h/m/s.
+        default: 24h
+        multi: false
+        required: true
+        show_user: true
+      - name: page_size
+        type: integer
+        title: Page Size
+        description: Number of STIX objects to request per page (1-1000). Values above 1000 are treated as 1000.
+        default: 1000
+        multi: false
+        required: true
+        show_user: false
+      - name: ioc_expiration_duration
+        type: text
+        title: IOC Expiration Duration
+        description: >-
+          Indicators without a `valid_until` date expire this long after their `valid_from` date
+          and are then removed from the latest index. Use [Elasticsearch time units](https://www.elastic.co/guide/en/elasticsearch/reference/current/api-conventions.html#time-units)
+          in days, hours, or minutes (for example 10d).
+        default: "30d"
+        multi: false
+        required: true
+        show_user: true
+      - name: http_client_timeout
+        type: text
+        title: HTTP Client Timeout
+        description: Duration before declaring that the HTTP client connection has timed out. Supported time units are ns, us, ms, s, m, h.
+        default: 60s
+        multi: false
+        required: false
+        show_user: false
+      - name: enable_request_tracer
+        type: bool
+        title: Enable request tracing
+        description: >-
+          The request tracer logs requests and responses to the agent's local file-system for debugging configurations.
+          Enabling this request tracing compromises security and should only be used for debugging. Disabling the request
+          tracer will delete any stored traces.
+          See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/filebeat-input-cel.html#_resource_tracer_enable)
+          for details.
+        default: false
+        multi: false
+        required: false
+        show_user: false
+      - name: tags
+        type: text
+        title: Tags
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - luminar-iocs
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        default: false
+        multi: false
+        required: true
+        show_user: true
+      - name: processors
+        type: yaml
+        title: Processors
+        multi: false
+        required: false
+        show_user: false
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata.
+          This executes in the agent before the logs are parsed.
+          See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.

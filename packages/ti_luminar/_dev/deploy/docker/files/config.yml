@@ -1,0 +1,199 @@
+rules:
+- path: /externalApi/v2/realm/test-account/token
+  methods:
+  - POST
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: '{"access_token": "luminar-system-test-token", "expires_in": 300, "token_type": "Bearer", "scope": "externalAPI/stix.readonly"}'
+- path: /externalApi/taxii/collections/
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer luminar-system-test-token
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/taxii+json;version=2.1;charset=UTF-8
+    body: '{"collections": [{"id": "d078c83e-da9c-4b82-be51-e7af4693bc7f", "title": "IOCs", "alias": "iocs", "can_read": true, "can_write": false, "media_types": ["application/stix+json;version=2.1"]}, {"id": "3e6bd19d-cd50-4ced-baf9-6335a3edc3ff", "title": "Cyber Feeds", "alias": "cyberfeeds", "can_read": true, "can_write": false, "media_types": ["application/stix+json;version=2.1"]}, {"id": "849a4652-807c-48e6-bb53-93b219c29a5f", "title": "Leaked Records", "alias": "leakedrecords", "can_read": true, "can_write": false, "media_types": ["application/stix+json;version=2.1"]}, {"id": "f6f28de2-3637-4ca8-9a7f-285d7c18decf", "title": "Vulnerabilities", "alias": "vulnerabilities", "can_read": true, "can_write": false, "media_types": ["application/stix+json;version=2.1"]}]}'
+- path: /externalApi/taxii/collections/d078c83e-da9c-4b82-be51-e7af4693bc7f/objects/
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer luminar-system-test-token
+  query_params:
+    match[id]: '{ids:.*}'
+    limit: '100'
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/taxii+json;version=2.1;charset=UTF-8
+      X-TAXII-Date-Added-First:
+      - '2026-12-07T05:00:22.491908Z'
+      X-TAXII-Date-Added-Last:
+      - '2026-12-07T05:00:46.105018Z'
+    body: '{"objects": []}'
+- path: /externalApi/taxii/collections/d078c83e-da9c-4b82-be51-e7af4693bc7f/objects/
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer luminar-system-test-token
+  query_params:
+    next: iocs-page-2
+    limit: '2'
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/taxii+json;version=2.1;charset=UTF-8
+      X-TAXII-Date-Added-First:
+      - '2026-12-07T05:00:22.491908Z'
+      X-TAXII-Date-Added-Last:
+      - '2026-12-07T05:00:46.105018Z'
+    body: '{"objects": [{"type": "threat-actor", "spec_version": "2.1", "id": "threat-actor--00000000-0000-5000-8000-000000000018", "created": "2026-12-06T00:00:00.000Z", "modified": "2026-12-07T03:02:08.696Z", "extensions": {"extension-definition--ddd2bf71-3c91-5f4d-8251-10cd685737c3": {"extension_type": "property-extension", "luminar_tenant_id": "00000000-0000-0000-0000-000000000000"}}, "name": "Example Spider", "aliases": ["Example Group", "EXAMPLE-01"]}]}'
+- path: /externalApi/taxii/collections/d078c83e-da9c-4b82-be51-e7af4693bc7f/objects/
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer luminar-system-test-token
+  query_params:
+    added_after: '{added_after:.*}'
+    limit: '2'
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/taxii+json;version=2.1;charset=UTF-8
+      X-TAXII-Date-Added-First:
+      - '2026-12-07T05:00:22.491908Z'
+      X-TAXII-Date-Added-Last:
+      - '2026-12-07T05:00:38.100137Z'
+    body: '{"more": true, "next": "iocs-page-2", "objects": [{"type": "indicator", "spec_version": "2.1", "id": "indicator--00000000-0000-5000-8000-000000000001", "created": "2026-12-06T00:00:00.000Z", "modified": "2026-12-07T03:01:05.677Z", "extensions": {"extension-definition--ddd2bf71-3c91-5f4d-8251-10cd685737c3": {"extension_type": "property-extension", "luminar_tenant_id": "00000000-0000-0000-0000-000000000000", "score": 52, "asn": 64500, "collection_date": "2026-12-07T03:00:02.976Z", "cloud_provider": false, "country": "US", "resolving_domains": ["phish.example.com", "login.example.net"]}}, "labels": ["phishing"], "confidence": 70, "pattern": "[ipv4-addr:value = ''192.0.2.10'']", "created_by_ref": "identity--5bf1ac35-8d08-509e-b31a-044cb09b4199", "pattern_type": "stix", "indicator_types": ["malicious-activity"], "valid_from": "2026-12-06T00:00:00.000Z", "valid_until": "2026-12-13T00:00:00.000Z"}, {"type": "indicator", "spec_version": "2.1", "id": "indicator--00000000-0000-5000-8000-000000000002",
+      "created": "2026-12-06T00:00:00.000Z", "modified": "2026-12-07T03:01:05.677Z", "extensions": {"extension-definition--ddd2bf71-3c91-5f4d-8251-10cd685737c3": {"extension_type": "property-extension", "luminar_tenant_id": "00000000-0000-0000-0000-000000000000", "score": 67, "asn": 64501, "collection_date": "2026-12-07T03:00:03.701Z", "cloud_provider": false, "conviction_reasons": ["bad_reputation"], "malware_names": ["sality"], "threat_actors": ["Example Spider"], "threat_types": ["authbypass"], "protocols": ["http"], "targeted_industries": ["Technology"], "targeted_locations": ["US"], "targeted_system_names": ["Win10"], "targeted_system_types": ["Endpoint"], "targeted_system_versions": ["10.0.19045"]}}, "labels": ["malware", "SplitHost"], "confidence": 95, "pattern": "[url:value = ''https://phish.example.com:8443/secure/login.php?id=1#top'']", "created_by_ref": "identity--5bf1ac35-8d08-509e-b31a-044cb09b4199", "pattern_type": "stix", "indicator_types": ["malicious-activity"], "valid_from":
+      "2026-12-06T00:00:00.000Z", "valid_until": "2026-12-13T00:00:00.000Z", "external_references": [{"source_name": "mitre-attack", "external_id": "T1071"}, {"source_name": "mitre-attack", "external_id": "T1095"}, {"source_name": "mitre-attack", "external_id": "T1071"}]}]}'
+- path: /externalApi/taxii/collections/3e6bd19d-cd50-4ced-baf9-6335a3edc3ff/objects/
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer luminar-system-test-token
+  query_params:
+    match[id]: '{ids:.*}'
+    limit: '100'
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/taxii+json;version=2.1;charset=UTF-8
+      X-TAXII-Date-Added-First:
+      - '2026-12-07T05:00:22.491908Z'
+      X-TAXII-Date-Added-Last:
+      - '2026-12-07T05:00:46.105018Z'
+    body: '{"objects": []}'
+- path: /externalApi/taxii/collections/3e6bd19d-cd50-4ced-baf9-6335a3edc3ff/objects/
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer luminar-system-test-token
+  query_params:
+    next: cyberfeeds-page-2
+    limit: '2'
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/taxii+json;version=2.1;charset=UTF-8
+      X-TAXII-Date-Added-First:
+      - '2026-12-07T05:00:22.491908Z'
+      X-TAXII-Date-Added-Last:
+      - '2026-12-07T05:00:46.105018Z'
+    body: '{"objects": [{"type": "vulnerability", "spec_version": "2.1", "id": "vulnerability--00000000-0000-5000-8000-000000000110", "created": "2017-09-13T01:29:12.193Z", "modified": "2026-12-07T00:16:42.417Z", "extensions": {"extension-definition--974e348d-15ea-4911-a37a-a822f4ccfc08": {"extension_type": "property-extension", "luminar_tenant_id": "00000000-0000-0000-0000-000000000000", "luminar_is_exploitable": true, "luminar_patching_priority_score": 7.3, "luminar_patching_priority": 2, "luminar_is_dark_web_exploit": false, "luminar_is_exploit_in_the_wild": true, "luminar_is_exploit_published": false, "luminar_is_linked_to_malware": false, "x_cvss": {"V3_1": {"baseSeverity": "HIGH", "baseScore": "7.8", "vectorString": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H"}}}}, "name": "CVE-2017-8759", "description": "Example remote code execution vulnerability.", "external_references": [{"source_name": "cve", "external_id": "CVE-2017-8759"}, {"source_name": "nvd", "url": "https://nvd.nist.gov/vuln/detail/CVE-2017-8759",
+      "description": "Third Party Advisory"}], "created_by_ref": "identity--5bf1ac35-8d08-509e-b31a-044cb09b4199"}]}'
+- path: /externalApi/taxii/collections/3e6bd19d-cd50-4ced-baf9-6335a3edc3ff/objects/
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer luminar-system-test-token
+  query_params:
+    added_after: '{added_after:.*}'
+    limit: '2'
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/taxii+json;version=2.1;charset=UTF-8
+      X-TAXII-Date-Added-First:
+      - '2026-12-07T05:00:22.491908Z'
+      X-TAXII-Date-Added-Last:
+      - '2026-12-07T05:00:38.100137Z'
+    body: '{"more": true, "next": "cyberfeeds-page-2", "objects": [{"type": "indicator", "spec_version": "2.1", "id": "indicator--00000000-0000-5000-8000-000000000101", "created": "2026-12-06T00:00:00.000Z", "modified": "2026-12-07T03:01:05.677Z", "extensions": {"extension-definition--ddd2bf71-3c91-5f4d-8251-10cd685737c3": {"extension_type": "property-extension", "luminar_tenant_id": "00000000-0000-0000-0000-000000000000"}}, "pattern": "[domain-name:value = ''cracked.example.com'']", "pattern_type": "stix", "indicator_types": ["malicious-activity"], "valid_from": "2026-12-06T00:00:00.000Z"}, {"type": "report", "spec_version": "2.1", "id": "report--00000000-0000-5000-8000-000000000105", "created": "2026-12-06T00:00:00.000Z", "modified": "2026-12-07T03:02:08.696Z", "extensions": {"extension-definition--ddd2bf71-3c91-5f4d-8251-10cd685737c3": {"extension_type": "property-extension", "luminar_tenant_id": "00000000-0000-0000-0000-000000000000"}}, "name": "Example Corp Breach Disrupts Customer
+      Services", "description": "Example Corp suffered a security breach and took its systems offline.", "published": "2026-12-07T00:00:00.000Z", "report_types": ["identity", "threat-actor"], "object_refs": ["identity--00000000-0000-5000-8000-000000000108", "threat-actor--00000000-0000-5000-8000-000000000106"]}]}'
+- path: /externalApi/taxii/collections/849a4652-807c-48e6-bb53-93b219c29a5f/objects/
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer luminar-system-test-token
+  query_params:
+    match[id]: '{ids:.*}'
+    limit: '100'
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/taxii+json;version=2.1;charset=UTF-8
+      X-TAXII-Date-Added-First:
+      - '2026-12-07T05:00:22.491908Z'
+      X-TAXII-Date-Added-Last:
+      - '2026-12-07T05:00:46.105018Z'
+    body: '{"objects": [{"type": "incident", "spec_version": "2.1", "id": "incident--00000000-0000-5000-8000-000000000201", "created": "2026-11-15T00:00:00.000Z", "modified": "2026-12-07T04:38:29.585Z", "extensions": {"extension-definition--ddd2bf71-3c91-5f4d-8251-10cd685737c3": {"extension_type": "property-extension", "luminar_tenant_id": "00000000-0000-0000-0000-000000000000", "luminar_threat_score": 71, "collection_date": "2026-11-17T19:07:23.222Z"}}, "name": "Example_ULP_11-14-2026.txt", "description": "The following credentials were shared on Telegram by an example actor on 2026-11-15.", "created_by_ref": "identity--5bf1ac35-8d08-509e-b31a-044cb09b4199"}, {"type": "user-account", "spec_version": "2.1", "id": "user-account--00000000-0000-5000-8000-000000000203", "extensions": {"extension-definition--ddd2bf71-3c91-5f4d-8251-10cd685737c3": {"extension_type": "property-extension", "luminar_tenant_id": "00000000-0000-0000-0000-000000000000", "url": "example.com/login", "source": "telegram",
+      "monitoring_plan_terms": ["example.com"], "credential_is_fresh": true}}, "credential": "REDACTED", "account_login": "jane.doe@example.com", "display_name": "jane.doe@example.com"}]}'
+- path: /externalApi/taxii/collections/849a4652-807c-48e6-bb53-93b219c29a5f/objects/
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer luminar-system-test-token
+  query_params:
+    next: leakedrecords-page-2
+    limit: '2'
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/taxii+json;version=2.1;charset=UTF-8
+      X-TAXII-Date-Added-First:
+      - '2026-12-07T05:00:22.491908Z'
+      X-TAXII-Date-Added-Last:
+      - '2026-12-07T05:00:46.105018Z'
+    body: '{"objects": [{"type": "relationship", "spec_version": "2.1", "id": "relationship--00000000-0000-5000-8000-000000000209", "created": "2026-12-06T00:00:00.000Z", "modified": "2026-12-07T03:02:08.696Z", "extensions": {"extension-definition--ddd2bf71-3c91-5f4d-8251-10cd685737c3": {"extension_type": "property-extension", "luminar_tenant_id": "00000000-0000-0000-0000-000000000000"}}, "relationship_type": "related-to", "source_ref": "user-account--00000000-0000-5000-8000-000000000203", "target_ref": "incident--00000000-0000-5000-8000-000000000201"}]}'
+- path: /externalApi/taxii/collections/849a4652-807c-48e6-bb53-93b219c29a5f/objects/
+  methods:
+  - GET
+  request_headers:
+    Authorization:
+    - Bearer luminar-system-test-token
+  query_params:
+    added_after: '{added_after:.*}'
+    limit: '2'
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/taxii+json;version=2.1;charset=UTF-8
+      X-TAXII-Date-Added-First:
+      - '2026-12-07T05:00:22.491908Z'
+      X-TAXII-Date-Added-Last:
+      - '2026-12-07T05:00:38.100137Z'
+    body: '{"more": true, "next": "leakedrecords-page-2", "objects": [{"type": "incident", "spec_version": "2.1", "id": "incident--00000000-0000-5000-8000-000000000201", "created": "2026-11-15T00:00:00.000Z", "modified": "2026-12-07T04:38:29.585Z", "extensions": {"extension-definition--ddd2bf71-3c91-5f4d-8251-10cd685737c3": {"extension_type": "property-extension", "luminar_tenant_id": "00000000-0000-0000-0000-000000000000", "luminar_threat_score": 71, "collection_date": "2026-11-17T19:07:23.222Z"}}, "name": "Example_ULP_11-14-2026.txt", "description": "The following credentials were shared on Telegram by an example actor on 2026-11-15.", "created_by_ref": "identity--5bf1ac35-8d08-509e-b31a-044cb09b4199"}, {"type": "user-account", "spec_version": "2.1", "id": "user-account--00000000-0000-5000-8000-000000000204", "extensions": {"extension-definition--ddd2bf71-3c91-5f4d-8251-10cd685737c3": {"extension_type": "property-extension", "luminar_tenant_id": "00000000-0000-0000-0000-000000000000",
+      "url": "portal.example.com", "source": "ATO feed", "monitoring_plan_terms": ["example.com"], "status": "none"}}, "credential": "not-a-real-password", "account_login": "jdoe", "display_name": "John Doe"}]}'

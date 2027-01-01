@@ -1,0 +1,224 @@
+---
+description: Pipeline for Luminar Leaked Records STIX 2.1 objects.
+processors:
+  - terminate:
+      tag: terminate_data_collection_error
+      if: ctx.error?.message != null
+      description: error message set and no data to process.
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: 8.17.0
+  - rename:
+      tag: rename_message_to_event_original
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+  - remove:
+      tag: remove_message
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+      description: The `message` field is no longer required if the document has an `event.original` field.
+  - json:
+      tag: json_event_original
+      field: event.original
+      target_field: luminar
+  - fingerprint:
+      tag: fingerprint_luminar_object
+      description: >-
+        One document per STIX object version. SDOs/SROs change `modified` when updated;
+        SCOs have no `modified`, so the content is included as well.
+      fields:
+        - luminar.id
+        - luminar.modified
+        - event.original
+      target_field: _id
+      ignore_missing: true
+  - remove:
+      tag: remove_spec_version
+      field: luminar.spec_version
+      ignore_missing: true
+
+  ##################
+  # STIX extensions #
+  ##################
+  - script:
+      tag: script_flatten_extensions
+      lang: painless
+      description: >-
+        Luminar puts its custom properties in property-extensions keyed by an
+        extension-definition id. Merge them into `luminar.extensions` keyed by property name.
+      if: ctx.luminar?.extensions instanceof Map
+      source: |
+        Map merged = new HashMap();
+        for (def entry : ctx.luminar.extensions.entrySet()) {
+          if (entry.getValue() instanceof Map) {
+            for (def prop : ((Map) entry.getValue()).entrySet()) {
+              String key = prop.getKey();
+              if (key == 'extension_type' || key == 'luminar_tenant_id') {
+                continue;
+              }
+              merged.put(key, prop.getValue());
+            }
+          }
+        }
+        ctx.luminar.extensions = merged;
+
+  ##############
+  # Timestamps #
+  ##############
+  - date:
+      tag: date_luminar_modified
+      field: luminar.modified
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      if: ctx.luminar?.modified != null
+  - date:
+      tag: date_luminar_created
+      field: luminar.created
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      if: ctx.luminar?.modified == null && ctx.luminar?.created != null
+
+  ##############
+  # ECS fields #
+  ##############
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: enrichment
+  - set:
+      tag: set_event_category
+      field: event.category
+      value: [threat]
+  - set:
+      tag: set_event_id
+      field: event.id
+      copy_from: luminar.id
+      ignore_empty_value: true
+  - set:
+      tag: set_threat_feed_name
+      field: threat.feed.name
+      value: Luminar Leaked Records
+  - set:
+      tag: set_threat_feed_description
+      field: threat.feed.description
+      value: Leaked credentials and related incidents from the Luminar Leaked Records collection.
+  - set:
+      tag: set_threat_feed_reference
+      field: threat.feed.reference
+      value: https://www.cognyte.com/solutions/external-threat-intelligence/
+  - set:
+      tag: set_threat_feed_dashboard_id
+      field: threat.feed.dashboard_id
+      value: ti_luminar-6880a511-8f1d-41d1-b2a0-0b44dc254eed
+  - pipeline:
+      tag: pipeline_context
+      name: '{{ IngestPipeline "context" }}'
+
+  ##############
+  # Expiration #
+  ##############
+  - script:
+      tag: script_expiration
+      lang: painless
+      description: >-
+        Set luminar.ioc_expiration_date, which the latest transform uses to remove objects. Every object
+        expires the Leaked Record Retention after its collection date (or created date, or the time the
+        agent collected it).
+      if: ctx._conf?.retention_duration instanceof String && ctx.luminar instanceof Map
+      source: |
+        long minutes(String name, String dur) {
+          String v = dur.trim();
+          String unit = v.length() > 1 ? v.substring(v.length() - 1) : '';
+          long n = -1;
+          if (unit == 'd' || unit == 'h' || unit == 'm') {
+            try {
+              n = Long.parseLong(v.substring(0, v.length() - 1));
+            } catch (NumberFormatException e) {
+              n = -1;
+            }
+          }
+          if (n < 0) {
+            throw new IllegalArgumentException('invalid ' + name + ' "' + dur + '": use a whole number of days, hours or minutes, for example 30d');
+          }
+          return unit == 'd' ? n * 1440 : (unit == 'h' ? n * 60 : n);
+        }
+        ZonedDateTime date(def v) {
+          return v == null ? null : ZonedDateTime.parse(v.toString());
+        }
+        Map l = ctx.luminar;
+        String dur = ctx._conf.retention_duration;
+        long mins = minutes('Leaked Record Retention', dur);
+        def start = l.extensions instanceof Map && l.extensions.collection_date != null ? l.extensions.collection_date : (l.created != null ? l.created : l.modified);
+        if (start == null) {
+          // STIX observables such as user accounts carry no dates; use the time the agent collected them.
+          start = ctx['@timestamp'];
+        }
+        if (start == null) {
+          return;
+        }
+        l.ioc_expiration_date = date(start).plusMinutes(mins).toString();
+        l.ioc_expiration_reason = 'Leaked record retention: collection date (or created date, or the time the agent collected it) plus the integration\'s `Leaked Record Retention` parameter';
+        l.ioc_expiration_duration = dur;
+  - date:
+      tag: date_ioc_expiration_date
+      field: luminar.ioc_expiration_date
+      target_field: luminar.ioc_expiration_date
+      formats:
+        - ISO8601
+      if: ctx.luminar?.ioc_expiration_date != null
+
+  ###########
+  # Cleanup #
+  ###########
+  - remove:
+      tag: remove_conf
+      field: _conf
+      ignore_missing: true
+  - script:
+      tag: script_drop_null_empty_values
+      lang: painless
+      description: Drops null/empty values recursively.
+      source: |
+        boolean drop(Object o) {
+          if (o == null || o == '') {
+            return true;
+          } else if (o instanceof Map) {
+            ((Map) o).values().removeIf(v -> drop(v));
+            return (((Map) o).size() == 0);
+          } else if (o instanceof List) {
+            ((List) o).removeIf(v -> drop(v));
+            return (((List) o).size() == 0);
+          }
+          return false;
+        }
+        drop(ctx);
+  - remove:
+      tag: remove_event_original
+      field: event.original
+      ignore_missing: true
+      if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+on_failure:
+  - append:
+      tag: append_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      tag: set_pipeline_error_event_kind
+      field: event.kind
+      value: pipeline_error
+  - append:
+      tag: append_preserve_original_event_tag
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

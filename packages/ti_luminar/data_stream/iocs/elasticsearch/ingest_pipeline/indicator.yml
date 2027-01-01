@@ -1,0 +1,980 @@
+---
+description: Map Luminar STIX 2.1 indicator objects to ECS threat.indicator fields.
+processors:
+  - set:
+      tag: set_event_type_indicator
+      field: event.type
+      value: [indicator]
+  - set:
+      tag: set_threat_indicator_provider
+      field: threat.indicator.provider
+      value: Cognyte Luminar
+  - script:
+      tag: script_threat_indicator_id
+      lang: painless
+      description: The STIX indicator identifier, shared by every version of the indicator.
+      if: ctx.luminar?.id instanceof String && ctx.luminar.id.startsWith('indicator--')
+      source: |
+        ctx.threat.indicator.id = [ctx.luminar.id];
+  - script:
+      tag: script_event_risk_score
+      lang: painless
+      description: >-
+        The Luminar IOC score, as given (ECS: the original value of the source system). Not normalized:
+        Luminar does not document its scale. A numeric string becomes a number; a non-numeric score is
+        removed (it would fail the long mapping of luminar.extensions.score) and stays in event.original.
+      if: ctx.luminar?.extensions?.score != null
+      source: |
+        def s = ctx.luminar.extensions.score;
+        double d;
+        if (s instanceof Number) {
+          d = ((Number) s).doubleValue();
+        } else if (s instanceof String) {
+          try {
+            d = Double.parseDouble(s.trim());
+          } catch (NumberFormatException e) {
+            ctx.luminar.extensions.remove('score');
+            return;
+          }
+          if (!Double.isNaN(d) && !Double.isInfinite(d)) {
+            if (d == Math.rint(d) && Math.abs(d) < 1e15) {
+              ctx.luminar.extensions.score = (long) d;
+            } else {
+              ctx.luminar.extensions.score = d;
+            }
+          }
+        } else {
+          ctx.luminar.extensions.remove('score');
+          return;
+        }
+        if (Double.isNaN(d) || Double.isInfinite(d)) {
+          ctx.luminar.extensions.remove('score');
+          return;
+        }
+        if (!(ctx.event instanceof Map)) {
+          ctx.event = new HashMap();
+        }
+        ctx.event.risk_score = d;
+  # first_seen/last_seen are approximations: Luminar sends no sighting times. valid_from equals created
+  # (when Luminar first reported the indicator) and collection_date is when Luminar collected it (IOCs
+  # only). modified is an edit, not a sighting, so it never sets last_seen.
+  - date:
+      tag: date_valid_from_to_first_seen
+      description: Approximation; valid_from equals the time Luminar first reported the indicator.
+      field: luminar.valid_from
+      target_field: threat.indicator.first_seen
+      formats:
+        - ISO8601
+      if: ctx.luminar?.valid_from != null
+  - date:
+      tag: date_modified_to_modified_at
+      field: luminar.modified
+      target_field: threat.indicator.modified_at
+      formats:
+        - ISO8601
+      if: ctx.luminar?.modified != null
+  - date:
+      tag: date_collection_date_to_last_seen
+      description: Approximation; the time Luminar collected the indicator. Left unset without collection_date.
+      field: luminar.extensions.collection_date
+      target_field: threat.indicator.last_seen
+      formats:
+        - ISO8601
+      if: ctx.luminar?.extensions?.collection_date != null
+  - set:
+      tag: set_threat_indicator_description
+      field: threat.indicator.description
+      copy_from: luminar.description
+      ignore_empty_value: true
+  - script:
+      tag: script_threat_indicator_confidence
+      lang: painless
+      description: Map the STIX 0-100 confidence to the ECS None/Low/Medium/High scale (STIX 2.1 Appendix A).
+      if: ctx.luminar?.confidence instanceof Number
+      source: |
+        int c = ((Number) ctx.luminar.confidence).intValue();
+        String v;
+        if (c == 0) {
+          v = 'None';
+        } else if (c >= 1 && c <= 29) {
+          v = 'Low';
+        } else if (c >= 30 && c <= 69) {
+          v = 'Medium';
+        } else if (c >= 70 && c <= 100) {
+          v = 'High';
+        } else {
+          v = 'Not Specified';
+        }
+        ctx.threat.indicator.confidence = v;
+
+  ##################
+  # STIX pattern   #
+  ##################
+  - script:
+      tag: script_parse_stix_pattern
+      lang: painless
+      description: >-
+        Map the positive equality comparisons of a STIX pattern ([object:path = 'value'], joined with
+        AND/OR/FOLLOWEDBY) to ECS threat.indicator fields, and set luminar.indicator_match_eligible: true
+        only when the pattern is an OR of positive equality comparisons on one indicator type, each with a
+        valid value in a dedicated ECS field, so that matching any one extracted value is equivalent to
+        the whole pattern.
+      if: ctx.luminar?.pattern_type == 'stix' && ctx.luminar?.pattern instanceof String
+      source: |
+        void add(Map m, String k, def v) {
+          def cur = m.get(k);
+          if (cur == null) {
+            m.put(k, v);
+          } else if (cur instanceof List) {
+            if (!cur.contains(v)) {
+              cur.add(v);
+            }
+          } else if (cur != v) {
+            List l = new ArrayList();
+            l.add(cur);
+            l.add(v);
+            m.put(k, l);
+          }
+        }
+        Map sub(Map m, String k) {
+          if (!(m.get(k) instanceof Map)) {
+            m.put(k, new HashMap());
+          }
+          return m.get(k);
+        }
+        void rel(Map doc, String k, String v) {
+          if (!(doc.get('related') instanceof Map)) {
+            doc.put('related', new HashMap());
+          }
+          Map r = doc.get('related');
+          if (!(r.get(k) instanceof List)) {
+            r.put(k, new ArrayList());
+          }
+          if (!r.get(k).contains(v)) {
+            r.get(k).add(v);
+          }
+        }
+        long num(String v) {
+          try {
+            return Long.parseLong(v);
+          } catch (NumberFormatException e) {
+            return -1;
+          }
+        }
+        // Shared address and URL validation (pipelines/painless/net.painless, inlined by gen_pipelines.py).
+        // A value accepted here is always accepted by an Elasticsearch ip field (field_check.py tests this on a
+        // test stack); some values Elasticsearch would accept are rejected on purpose (leading zeros).
+        // ASCII only: Character.isDigit, isLetter and digit also accept other scripts' digits and letters
+        // (for example Arabic-Indic or fullwidth digits), which an Elasticsearch ip field rejects.
+        boolean adigit(char c) {
+          return c >= (char) '0' && c <= (char) '9';
+        }
+        boolean aletter(char c) {
+          return (c >= (char) 'a' && c <= (char) 'z') || (c >= (char) 'A' && c <= (char) 'Z');
+        }
+        boolean digits(String v, int min, int max) {
+          if (v.length() < min || v.length() > max) {
+            return false;
+          }
+          for (int x = 0; x < v.length(); x++) {
+            if (!adigit(v.charAt(x))) {
+              return false;
+            }
+          }
+          return true;
+        }
+        boolean hex(String v) {
+          if (v.length() == 0) {
+            return false;
+          }
+          for (int x = 0; x < v.length(); x++) {
+            char c = v.charAt(x);
+            if (!adigit(c) && !(c >= (char) 'a' && c <= (char) 'f') && !(c >= (char) 'A' && c <= (char) 'F')) {
+              return false;
+            }
+          }
+          return true;
+        }
+        // Dotted-quad IPv4: four decimal octets 0-255. An octet with a leading zero is rejected because
+        // parsers disagree on it (some read it as octal), so the indicator value would be ambiguous.
+        boolean ip4(String v) {
+          String[] o = v.splitOnToken('.');
+          if (o.length != 4) {
+            return false;
+          }
+          for (String x : o) {
+            if (!digits(x, 1, 3) || (x.length() > 1 && x.startsWith('0')) || Integer.parseInt(x) > 255) {
+              return false;
+            }
+          }
+          return true;
+        }
+        // IPv6 without a zone index: hex groups of up to four digits, at most one '::', and an optional
+        // embedded IPv4 address (validated as above) as the last group.
+        boolean ip6(String v) {
+          if (v.length() < 2 || v.length() > 45 || v.indexOf(':') < 0) {
+            return false;
+          }
+          int dc = v.indexOf('::');
+          if (dc >= 0 && v.indexOf('::', dc + 1) >= 0) {
+            return false;
+          }
+          if ((v.startsWith(':') && !v.startsWith('::')) || (v.endsWith(':') && !v.endsWith('::'))) {
+            return false;
+          }
+          String[] g = v.splitOnToken(':');
+          int groups = 0;
+          for (int x = 0; x < g.length; x++) {
+            if (g[x] == '') {
+              continue;
+            }
+            if (x == g.length - 1 && g[x].indexOf('.') >= 0) {
+              if (!ip4(g[x])) {
+                return false;
+              }
+              groups += 2;
+            } else if (g[x].length() > 4 || !hex(g[x])) {
+              return false;
+            } else {
+              groups++;
+            }
+          }
+          // Elasticsearch's ip field rejects a leading '::' that stands for a single zero group of an
+          // all-hex address ('::2:3:4:5:6:7:8'), although it accepts the same in the middle or at the end,
+          // and with an embedded IPv4 part ('::2:3:4:5:6:192.0.2.1').
+          if (v.startsWith('::') && groups == 7 && v.indexOf('.') < 0) {
+            return false;
+          }
+          return dc >= 0 ? groups < 8 : groups == 8;
+        }
+        // Host of scheme://[userinfo@]host[:port][/path][?query][#fragment] as written: a bracketed IPv6
+        // literal with a valid address, a valid IPv4 address or a host name. null when the URL is malformed:
+        // no scheme, whitespace, an unclosed or invalid IPv6 literal, a bad port, a dotted number that is not a
+        // valid IPv4 address, or a character that cannot appear in a host.
+        String urlHost(String u) {
+          int s = u.indexOf('://');
+          if (s < 1 || !aletter(u.charAt(0))) {
+            return null;
+          }
+          for (int x = 0; x < u.length(); x++) {
+            if (Character.isWhitespace(u.charAt(x))) {
+              return null;
+            }
+          }
+          for (int x = 1; x < s; x++) {
+            if (!aletter(u.charAt(x)) && !adigit(u.charAt(x)) && '+-.'.indexOf(u.substring(x, x + 1)) < 0) {
+              return null;
+            }
+          }
+          String a = u.substring(s + 3);
+          int end = a.length();
+          for (String c : ['/', '?', '#']) {
+            int k = a.indexOf(c);
+            if (k >= 0 && k < end) {
+              end = k;
+            }
+          }
+          a = a.substring(0, end);
+          int at = a.lastIndexOf('@');
+          if (at >= 0) {
+            a = a.substring(at + 1);
+          }
+          String h;
+          String rest;
+          if (a.startsWith('[')) {
+            int e = a.indexOf(']');
+            if (e < 0 || !ip6(a.substring(1, e))) {
+              return null;
+            }
+            h = a.substring(0, e + 1);
+            rest = a.substring(e + 1);
+          } else {
+            int c = a.indexOf(':');
+            h = c < 0 ? a : a.substring(0, c);
+            rest = c < 0 ? '' : a.substring(c);
+          }
+          if (rest != '' && !(rest.startsWith(':') && digits(rest.substring(1), 1, 5) && Integer.parseInt(rest.substring(1)) <= 65535)) {
+            return null;
+          }
+          if (h == '') {
+            return null;
+          }
+          if (!h.startsWith('[')) {
+            String bad = '<>"\\{}|^%[]';
+            boolean dotted = true;
+            for (int x = 0; x < h.length(); x++) {
+              if (bad.indexOf(h.substring(x, x + 1)) >= 0) {
+                return null;
+              }
+              if (!adigit(h.charAt(x)) && h.substring(x, x + 1) != '.') {
+                dotted = false;
+              }
+            }
+            if (dotted && !ip4(h)) {
+              return null;
+            }
+          }
+          return h;
+        }
+        String hive(String h) {
+          String u = h.toUpperCase();
+          if (u == 'HKEY_LOCAL_MACHINE' || u == 'HKLM') {
+            return 'HKLM';
+          } else if (u == 'HKEY_CURRENT_USER' || u == 'HKCU') {
+            return 'HKCU';
+          } else if (u == 'HKEY_CLASSES_ROOT' || u == 'HKCR') {
+            return 'HKCR';
+          } else if (u == 'HKEY_USERS' || u == 'HKU') {
+            return 'HKU';
+          } else if (u == 'HKEY_CURRENT_CONFIG' || u == 'HKCC') {
+            return 'HKCC';
+          }
+          return null;
+        }
+        Map ind = ctx.threat.indicator;
+        String p = ctx.luminar.pattern;
+        // Pull out quoted literals first ('\'' and '\\' are the STIX escapes) so that keywords,
+        // brackets or operators inside a value cannot be mistaken for pattern syntax.
+        List lits = new ArrayList();
+        StringBuilder masked = new StringBuilder();
+        int i = 0;
+        int n = p.length();
+        boolean malformed = false;
+        while (i < n) {
+          String c = p.substring(i, i + 1);
+          if (c != "'") {
+            masked.append(c);
+            i++;
+            continue;
+          }
+          StringBuilder q = new StringBuilder();
+          i++;
+          while (i < n) {
+            String d = p.substring(i, i + 1);
+            if (d == '\\' && i + 1 < n) {
+              String e = p.substring(i + 1, i + 2);
+              if (e != "'" && e != '\\') {
+                // STIX defines only these two escapes. Keep any other sequence as written, so the value
+                // is not changed into a different one, and make the pattern ineligible.
+                q.append(d);
+                malformed = true;
+              }
+              q.append(e);
+              i += 2;
+              continue;
+            }
+            if (d == "'") {
+              break;
+            }
+            q.append(d);
+            i++;
+          }
+          if (i >= n) {
+            malformed = true;
+          }
+          i++;
+          masked.append("'#").append(lits.size()).append("'");
+          lits.add(q.toString());
+        }
+        // Tokenize what is left: whitespace separates tokens; brackets, parentheses and comparison
+        // operators are tokens of their own. st keeps the brackets and parentheses (for the shape check),
+        // toks leaves them out (for value extraction).
+        List st = new ArrayList();
+        StringBuilder cur = new StringBuilder();
+        String ms = masked.toString();
+        int mn = ms.length();
+        for (int j = 0; j < mn; j++) {
+          String c = ms.substring(j, j + 1);
+          boolean br = c == '[' || c == ']' || c == '(' || c == ')';
+          boolean sep = c.trim() == '' || br;
+          boolean opc = c == '=' || c == '!' || c == '<' || c == '>';
+          if (sep || opc) {
+            if (cur.length() > 0) {
+              st.add(cur.toString());
+              cur = new StringBuilder();
+            }
+          }
+          if (opc) {
+            String op = c;
+            if (j + 1 < mn) {
+              String nx = ms.substring(j + 1, j + 2);
+              if (nx == '=' || (c == '<' && nx == '>')) {
+                op = c + nx;
+                j++;
+              }
+            }
+            st.add(op);
+          } else if (br) {
+            st.add(c);
+          } else if (!sep) {
+            cur.append(c);
+          }
+        }
+        if (cur.length() > 0) {
+          st.add(cur.toString());
+        }
+        List toks = new ArrayList();
+        for (String tk : st) {
+          if (tk != '[' && tk != ']' && tk != '(' && tk != ')') {
+            toks.add(tk);
+          }
+        }
+        // Eligibility shape: [c (OR c)*] (OR [c (OR c)*])*, where c is object:path = literal. This is not
+        // a STIX grammar: anything else (AND, FOLLOWEDBY, qualifiers, NOT, other operators, parentheses,
+        // an incomplete OR, a missing bracket or trailing tokens) is simply not eligible. Literals are
+        // masked, so keywords and brackets inside values are not seen here.
+        boolean shape = !malformed;
+        List compTypes = new ArrayList();
+        int t0 = 0;
+        int stn = st.size();
+        boolean moreObs = shape;
+        while (moreObs) {
+          moreObs = false;
+          if (t0 >= stn || st.get(t0) != '[') {
+            shape = false;
+            break;
+          }
+          t0++;
+          boolean moreCmp = true;
+          while (moreCmp) {
+            moreCmp = false;
+            // object:path = literal, then OR or ']'
+            if (t0 + 3 >= stn) {
+              shape = false;
+              break;
+            }
+            String lhs = st.get(t0);
+            String val = st.get(t0 + 2);
+            // A bare number is a literal only for the numeric properties mapped to ECS; a string property
+            // compared with a number is not a comparison a string-valued indicator represents.
+            boolean lit = (val.startsWith("'#") && val.endsWith("'") && val.length() > 3)
+                || (digits(val, 1, 18) && (lhs == 'autonomous-system:number' || lhs == 'file:size'));
+            if (lhs.indexOf(':') < 1 || lhs.startsWith("'") || st.get(t0 + 1) != '=' || !lit) {
+              shape = false;
+              break;
+            }
+            compTypes.add(lhs.substring(0, lhs.indexOf(':')));
+            t0 += 3;
+            if (st.get(t0) == 'OR') {
+              t0++;
+              moreCmp = true;
+            } else if (st.get(t0) == ']') {
+              t0++;
+            } else {
+              shape = false;
+            }
+          }
+          if (shape && t0 < stn) {
+            if (st.get(t0) == 'OR' && t0 + 1 < stn) {
+              t0++;
+              moreObs = true;
+            } else {
+              shape = false;
+            }
+          }
+        }
+        // One indicator type (IPv4 and IPv6 addresses count as one): a type-specific indicator match rule
+        // can then cover every alternative. A URL OR'ed with a domain, for example, is not eligible.
+        String family = null;
+        boolean mixed = false;
+        for (String o : compTypes) {
+          String f = o == 'ipv6-addr' ? 'ipv4-addr' : o;
+          if (family == null) {
+            family = f;
+          } else if (family != f) {
+            mixed = true;
+          }
+        }
+        int matchable = 0;
+        // Comparison expressions are <object-type>:<path> [NOT] <operator> <value>. Only positive
+        // equality is mapped to ECS: negated and other comparisons (!=, LIKE, MATCHES, <, >, IN, ...)
+        // do not name a value that is itself an indicator. The full pattern stays in luminar.pattern.
+        for (int t = 0; t + 2 < toks.size(); t++) {
+          String lhs = toks.get(t);
+          int colon = lhs.indexOf(':');
+          if (colon < 1) {
+            continue;
+          }
+          int j = t + 1;
+          boolean negated = false;
+          if (toks.get(j) == 'NOT') {
+            negated = true;
+            j++;
+          }
+          if (j + 1 >= toks.size() || toks.get(j) != '=' || negated) {
+            continue;
+          }
+          String obj = lhs.substring(0, colon);
+          String path = lhs.substring(colon + 1);
+          String value = toks.get(j + 1);
+          if (value.startsWith("'#") && value.endsWith("'")) {
+            value = lits.get(Integer.parseInt(value.substring(2, value.length() - 1)));
+          } else if (value.startsWith("'") || value.indexOf(':') >= 0) {
+            continue;
+          } else if (digits(value, 1, 18) && !((obj == 'autonomous-system' && path == 'number') || (obj == 'file' && path == 'size'))) {
+            // A plain number compared with a text property is not a text value: it is not mapped.
+            continue;
+          }
+          int k = path.indexOf("'#");
+          while (k >= 0) {
+            int e = path.indexOf("'", k + 2);
+            path = path.substring(0, k) + "'" + lits.get(Integer.parseInt(path.substring(k + 2, e))) + "'" + path.substring(e + 1);
+            k = path.indexOf("'#", k + 1);
+          }
+          if (value == '') {
+            continue;
+          }
+          // Only a comparison that maps to an ECS field names the indicator, so
+          // threat.indicator.type is always one of the object types handled here.
+          boolean names = false;
+          if (obj == 'ipv4-addr' || obj == 'ipv6-addr') {
+            if (path == 'value') {
+              names = true;
+              // A CIDR range, or anything that is not a valid address, cannot be stored in an ip field;
+              // it stays in threat.indicator.name (and luminar.pattern) only and is not matchable.
+              if (obj == 'ipv4-addr' ? ip4(value) : ip6(value)) {
+                add(ind, 'ip', value);
+                rel(ctx, 'ip', value);
+                matchable++;
+              }
+            }
+          } else if (obj == 'domain-name' && path == 'value') {
+            names = true;
+            matchable++;
+            add(sub(ind, 'url'), 'domain', value);
+            rel(ctx, 'hosts', value);
+          } else if (obj == 'url' && path == 'value') {
+            // Every URL is kept for investigation; only a well-formed URL is matchable.
+            names = true;
+            if (urlHost(value) != null) {
+              matchable++;
+            }
+            add(sub(ind, 'url'), 'original', value);
+          } else if (obj == 'email-addr' && path == 'value') {
+            names = true;
+            matchable++;
+            add(sub(ind, 'email'), 'address', value);
+          } else if (obj == 'file') {
+            if (path.startsWith('hashes.')) {
+              String alg = path.substring(7).replace("'", '').replace('-', '').toLowerCase();
+              if (alg == 'md5' || alg == 'sha1' || alg == 'sha256' || alg == 'sha512' || alg == 'ssdeep' || alg == 'tlsh') {
+                names = true;
+                matchable++;
+                // Hex digests are case-insensitive and normalized to lower case; SSDEEP digests are
+                // base64 and case-sensitive, so they are kept as given.
+                String h = alg == 'ssdeep' ? value : value.toLowerCase();
+                add(sub(sub(ind, 'file'), 'hash'), alg, h);
+                rel(ctx, 'hash', h);
+              }
+            } else if (path == 'name') {
+              names = true;
+              matchable++;
+              add(sub(ind, 'file'), 'name', value);
+            } else if (path == 'size' && num(value) >= 0) {
+              // A size describes a file but does not identify it.
+              add(sub(ind, 'file'), 'size', num(value));
+            }
+          } else if (obj == 'directory' && path == 'path') {
+            names = true;
+            matchable++;
+            add(sub(ind, 'file'), 'directory', value);
+          } else if (obj == 'windows-registry-key' && path == 'key') {
+            // STIX keys include the hive. ECS: registry.hive is the abbreviated hive, registry.key the
+            // hive-relative path and registry.path the full path. An unrecognized hive keeps the whole
+            // value in registry.path only. STIX escapes are already decoded, so each backslash here
+            // is a key separator.
+            names = true;
+            matchable++;
+            Map reg = sub(ind, 'registry');
+            String v = value;
+            while (v.endsWith('\\') && v.length() > 1) {
+              v = v.substring(0, v.length() - 1);
+            }
+            int bs = v.indexOf('\\');
+            String h = hive(bs < 0 ? v : v.substring(0, bs));
+            if (h == null) {
+              add(reg, 'path', v);
+            } else {
+              String rest = bs < 0 ? '' : v.substring(bs + 1);
+              add(reg, 'hive', h);
+              if (rest != '') {
+                add(reg, 'key', rest);
+              }
+              add(reg, 'path', rest == '' ? h : h + '\\' + rest);
+            }
+          } else if (obj == 'autonomous-system' && path == 'number' && num(value) >= 0) {
+            names = true;
+            matchable++;
+            add(sub(ind, 'as'), 'number', num(value));
+          } else if (obj == 'x509-certificate' && path == 'serial_number') {
+            // ECS: base 16, without colons, upper case. A serial that is not hex is kept as the name only.
+            names = true;
+            String sn = value.replace(':', '').replace(' ', '').toUpperCase();
+            if (hex(sn)) {
+              matchable++;
+              add(sub(ind, 'x509'), 'serial_number', sn);
+            }
+          } else if ((obj == 'mutex' && path == 'name') || (obj == 'mac-addr' && path == 'value')
+              || (obj == 'software' && path == 'name')
+              || (obj == 'user-account' && (path == 'account_login' || path == 'user_id'))
+              || (obj == 'x509-certificate' && path.startsWith('hashes.'))) {
+            // ECS indicator types without a dedicated threat.indicator field: name only.
+            names = true;
+          }
+          if (names && ind.type == null) {
+            ind.type = obj;
+            ind.name = value;
+          }
+        }
+        // Several registry keys (OR alternatives): keep the full paths, not hive/key lists that no longer
+        // say which key belongs to which hive.
+        if (ind.registry instanceof Map && ind.registry.path instanceof List) {
+          ind.registry.remove('hive');
+          ind.registry.remove('key');
+        }
+        ctx.luminar.indicator_match_eligible = shape && !mixed && compTypes.size() > 0 && matchable == compTypes.size();
+  - set:
+      tag: set_indicator_match_eligible_false
+      description: A pattern that is not a STIX string was not evaluated, so it is not eligible.
+      field: luminar.indicator_match_eligible
+      value: false
+      if: ctx.luminar?.indicator_match_eligible == null
+  # URL indicators. One URL: uri_parts splits it into ECS url.* fields. Several URLs (OR alternatives):
+  # only url.original and url.full are kept, because flattened url.domain/port/path arrays would mix
+  # parts of different URLs. url.domain keeps the brackets of an IPv6 literal, as ECS requires.
+  # A URL OR'ed with domain-name comparisons is not split either: url.domain already holds those
+  # domains, and the URL's own host must not replace them.
+  - set:
+      tag: set_url_split_flag
+      description: Marks a URL that uri_parts splits, so that the cleanup below removes only parts uri_parts wrote.
+      field: _tmp_url_split
+      value: true
+      if: ctx.threat?.indicator?.url?.original instanceof String && ctx.threat.indicator.url.domain == null
+  - uri_parts:
+      tag: uri_parts_threat_indicator_url
+      field: threat.indicator.url.original
+      target_field: threat.indicator.url
+      keep_original: true
+      remove_if_successful: false
+      if: ctx._tmp_url_split == true
+      on_failure:
+        - set:
+            tag: set_url_full_on_uri_parts_failure
+            field: threat.indicator.url.full
+            copy_from: threat.indicator.url.original
+  - remove:
+      tag: remove_threat_indicator_url_user_info
+      description: uri_parts also writes user_info, which is not an ECS field; ECS url.username and url.password hold it.
+      field: threat.indicator.url.user_info
+      ignore_missing: true
+  - set:
+      tag: set_threat_indicator_url_full
+      field: threat.indicator.url.full
+      copy_from: threat.indicator.url.original
+      if: ctx.threat?.indicator?.url?.original instanceof String && ctx.threat.indicator.url.full == null
+  - script:
+      tag: script_url_related
+      lang: painless
+      description: >-
+        Add the host of every URL to related.ip (bare IPv4/IPv6 address) or related.hosts (host name),
+        keep the well-formed URLs of a multi-URL indicator in url.full, and keep only url.original and
+        url.full for a single malformed URL. The URL host never sets
+        threat.indicator.ip: the indicator is the URL, not the address.
+      if: ctx.threat?.indicator?.url?.original != null
+      source: |
+        // Shared address and URL validation (pipelines/painless/net.painless, inlined by gen_pipelines.py).
+        // A value accepted here is always accepted by an Elasticsearch ip field (field_check.py tests this on a
+        // test stack); some values Elasticsearch would accept are rejected on purpose (leading zeros).
+        // ASCII only: Character.isDigit, isLetter and digit also accept other scripts' digits and letters
+        // (for example Arabic-Indic or fullwidth digits), which an Elasticsearch ip field rejects.
+        boolean adigit(char c) {
+          return c >= (char) '0' && c <= (char) '9';
+        }
+        boolean aletter(char c) {
+          return (c >= (char) 'a' && c <= (char) 'z') || (c >= (char) 'A' && c <= (char) 'Z');
+        }
+        boolean digits(String v, int min, int max) {
+          if (v.length() < min || v.length() > max) {
+            return false;
+          }
+          for (int x = 0; x < v.length(); x++) {
+            if (!adigit(v.charAt(x))) {
+              return false;
+            }
+          }
+          return true;
+        }
+        boolean hex(String v) {
+          if (v.length() == 0) {
+            return false;
+          }
+          for (int x = 0; x < v.length(); x++) {
+            char c = v.charAt(x);
+            if (!adigit(c) && !(c >= (char) 'a' && c <= (char) 'f') && !(c >= (char) 'A' && c <= (char) 'F')) {
+              return false;
+            }
+          }
+          return true;
+        }
+        // Dotted-quad IPv4: four decimal octets 0-255. An octet with a leading zero is rejected because
+        // parsers disagree on it (some read it as octal), so the indicator value would be ambiguous.
+        boolean ip4(String v) {
+          String[] o = v.splitOnToken('.');
+          if (o.length != 4) {
+            return false;
+          }
+          for (String x : o) {
+            if (!digits(x, 1, 3) || (x.length() > 1 && x.startsWith('0')) || Integer.parseInt(x) > 255) {
+              return false;
+            }
+          }
+          return true;
+        }
+        // IPv6 without a zone index: hex groups of up to four digits, at most one '::', and an optional
+        // embedded IPv4 address (validated as above) as the last group.
+        boolean ip6(String v) {
+          if (v.length() < 2 || v.length() > 45 || v.indexOf(':') < 0) {
+            return false;
+          }
+          int dc = v.indexOf('::');
+          if (dc >= 0 && v.indexOf('::', dc + 1) >= 0) {
+            return false;
+          }
+          if ((v.startsWith(':') && !v.startsWith('::')) || (v.endsWith(':') && !v.endsWith('::'))) {
+            return false;
+          }
+          String[] g = v.splitOnToken(':');
+          int groups = 0;
+          for (int x = 0; x < g.length; x++) {
+            if (g[x] == '') {
+              continue;
+            }
+            if (x == g.length - 1 && g[x].indexOf('.') >= 0) {
+              if (!ip4(g[x])) {
+                return false;
+              }
+              groups += 2;
+            } else if (g[x].length() > 4 || !hex(g[x])) {
+              return false;
+            } else {
+              groups++;
+            }
+          }
+          // Elasticsearch's ip field rejects a leading '::' that stands for a single zero group of an
+          // all-hex address ('::2:3:4:5:6:7:8'), although it accepts the same in the middle or at the end,
+          // and with an embedded IPv4 part ('::2:3:4:5:6:192.0.2.1').
+          if (v.startsWith('::') && groups == 7 && v.indexOf('.') < 0) {
+            return false;
+          }
+          return dc >= 0 ? groups < 8 : groups == 8;
+        }
+        // Host of scheme://[userinfo@]host[:port][/path][?query][#fragment] as written: a bracketed IPv6
+        // literal with a valid address, a valid IPv4 address or a host name. null when the URL is malformed:
+        // no scheme, whitespace, an unclosed or invalid IPv6 literal, a bad port, a dotted number that is not a
+        // valid IPv4 address, or a character that cannot appear in a host.
+        String urlHost(String u) {
+          int s = u.indexOf('://');
+          if (s < 1 || !aletter(u.charAt(0))) {
+            return null;
+          }
+          for (int x = 0; x < u.length(); x++) {
+            if (Character.isWhitespace(u.charAt(x))) {
+              return null;
+            }
+          }
+          for (int x = 1; x < s; x++) {
+            if (!aletter(u.charAt(x)) && !adigit(u.charAt(x)) && '+-.'.indexOf(u.substring(x, x + 1)) < 0) {
+              return null;
+            }
+          }
+          String a = u.substring(s + 3);
+          int end = a.length();
+          for (String c : ['/', '?', '#']) {
+            int k = a.indexOf(c);
+            if (k >= 0 && k < end) {
+              end = k;
+            }
+          }
+          a = a.substring(0, end);
+          int at = a.lastIndexOf('@');
+          if (at >= 0) {
+            a = a.substring(at + 1);
+          }
+          String h;
+          String rest;
+          if (a.startsWith('[')) {
+            int e = a.indexOf(']');
+            if (e < 0 || !ip6(a.substring(1, e))) {
+              return null;
+            }
+            h = a.substring(0, e + 1);
+            rest = a.substring(e + 1);
+          } else {
+            int c = a.indexOf(':');
+            h = c < 0 ? a : a.substring(0, c);
+            rest = c < 0 ? '' : a.substring(c);
+          }
+          if (rest != '' && !(rest.startsWith(':') && digits(rest.substring(1), 1, 5) && Integer.parseInt(rest.substring(1)) <= 65535)) {
+            return null;
+          }
+          if (h == '') {
+            return null;
+          }
+          if (!h.startsWith('[')) {
+            String bad = '<>"\\{}|^%[]';
+            boolean dotted = true;
+            for (int x = 0; x < h.length(); x++) {
+              if (bad.indexOf(h.substring(x, x + 1)) >= 0) {
+                return null;
+              }
+              if (!adigit(h.charAt(x)) && h.substring(x, x + 1) != '.') {
+                dotted = false;
+              }
+            }
+            if (dotted && !ip4(h)) {
+              return null;
+            }
+          }
+          return h;
+        }
+        void rel(Map doc, String k, String v) {
+          if (!(doc.get('related') instanceof Map)) {
+            doc.put('related', new HashMap());
+          }
+          Map r = doc.get('related');
+          if (!(r.get(k) instanceof List)) {
+            r.put(k, new ArrayList());
+          }
+          if (!r.get(k).contains(v)) {
+            r.get(k).add(v);
+          }
+        }
+        Map url = ctx.threat.indicator.url;
+        def orig = url.original;
+        List urls = orig instanceof List ? orig : [orig];
+        List full = new ArrayList();
+        for (def u : urls) {
+          if (!(u instanceof String)) {
+            continue;
+          }
+          String h = urlHost(u);
+          if (h == null) {
+            continue;
+          }
+          if (!full.contains(u)) {
+            full.add(u);
+          }
+          if (h.startsWith('[')) {
+            rel(ctx, 'ip', h.substring(1, h.length() - 1));
+          } else if (ip4(h)) {
+            rel(ctx, 'ip', h);
+          } else {
+            rel(ctx, 'hosts', h);
+          }
+        }
+        if (orig instanceof List) {
+          if (full.size() > 0) {
+            url.full = full;
+          }
+        } else if (full.size() == 0 && ctx._tmp_url_split == true) {
+          // A malformed URL is not split, even where uri_parts accepted it (a port out of range, a dotted
+          // number that is not an address): its parts must not look like a valid domain or port.
+          url.keySet().removeIf(k -> k != 'original' && k != 'full');
+        }
+  - remove:
+      tag: remove_url_split_flag
+      field: _tmp_url_split
+      ignore_missing: true
+
+  ###########################
+  # Luminar extension data  #
+  ###########################
+  - set:
+      tag: set_threat_indicator_as_number
+      field: threat.indicator.as.number
+      copy_from: luminar.extensions.asn
+      if: ctx.luminar?.extensions?.asn != null && ctx.threat.indicator.as?.number == null
+  - set:
+      tag: set_threat_indicator_geo_country_iso_code
+      field: threat.indicator.geo.country_iso_code
+      copy_from: luminar.extensions.country
+      ignore_empty_value: true
+  - foreach:
+      tag: foreach_resolving_domains
+      field: luminar.extensions.resolving_domains
+      if: ctx.luminar?.extensions?.resolving_domains instanceof List
+      processor:
+        append:
+          tag: append_related_hosts_resolving_domain
+          field: related.hosts
+          value: '{{{_ingest._value}}}'
+          allow_duplicates: false
+  - set:
+      tag: set_threat_software_name
+      field: threat.software.name
+      copy_from: luminar.extensions.malware_names
+      if: ctx.luminar?.extensions?.malware_names != null
+  - set:
+      tag: set_threat_group_name
+      field: threat.group.name
+      copy_from: luminar.extensions.threat_actors
+      if: ctx.luminar?.extensions?.threat_actors != null
+  - script:
+      tag: script_threat_mitre_attack
+      lang: painless
+      description: >-
+        Classify MITRE ATT&CK IDs from external references: T#### to threat.technique.id, T####.### to
+        threat.technique.subtechnique.id (with its parent technique in threat.technique.id, as Elastic
+        Security does) and TA#### to threat.tactic.id. Other IDs are left in luminar.external_references.
+      if: ctx.luminar?.external_references instanceof List
+      source: |
+        boolean d(String v, int from, int to) {
+          for (int x = from; x < to; x++) {
+            char c = v.charAt(x);
+            if (c < (char) '0' || c > (char) '9') {
+              return false;
+            }
+          }
+          return true;
+        }
+        void add(List l, String v) {
+          if (!l.contains(v)) {
+            l.add(v);
+          }
+        }
+        List tech = new ArrayList();
+        List subt = new ArrayList();
+        List tac = new ArrayList();
+        for (def ref : ctx.luminar.external_references) {
+          if (!(ref instanceof Map) || ref.source_name != 'mitre-attack' || !(ref.external_id instanceof String)) {
+            continue;
+          }
+          String id = ref.external_id.trim();
+          int n = id.length();
+          if (n == 5 && id.startsWith('T') && d(id, 1, 5)) {
+            add(tech, id);
+          } else if (n == 9 && id.startsWith('T') && d(id, 1, 5) && id.charAt(5) == (char) '.' && d(id, 6, 9)) {
+            add(subt, id);
+            add(tech, id.substring(0, 5));
+          } else if (n == 6 && id.startsWith('TA') && d(id, 2, 6)) {
+            add(tac, id);
+          }
+        }
+        if (tech.size() + tac.size() == 0) {
+          return;
+        }
+        if (!(ctx.threat instanceof Map)) {
+          ctx.threat = new HashMap();
+        }
+        ctx.threat.framework = 'MITRE ATT&CK';
+        if (tech.size() > 0) {
+          Map t = new HashMap();
+          t.id = tech;
+          if (subt.size() > 0) {
+            t.subtechnique = ['id': subt];
+          }
+          ctx.threat.technique = t;
+        }
+        if (tac.size() > 0) {
+          ctx.threat.tactic = ['id': tac];
+        }
