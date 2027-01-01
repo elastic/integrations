@@ -1,0 +1,50 @@
+---
+description: >-
+  Set _id to event.id so a later version of the same insight replaces the
+  document in autoops-insights.
+processors:
+  - script:
+      lang: painless
+      tag: restore_arrays_from_logsdb
+      description: >-
+        The logs data stream stores the arrays under autoops as JSON text.
+        Restore them before indexing autoops-insights.
+      if: ctx.autoops instanceof Map
+      source: |-
+        void restoreLists(Map source) {
+          for (def key : new ArrayList(source.keySet())) {
+            def value = source.get(key);
+            if (value instanceof String && value.startsWith("[")) {
+              try {
+                def parsed = Json.load(value);
+                if (parsed instanceof List) {
+                  source.put(key, parsed);
+                }
+              } catch (Exception e) {
+                // A scalar that happens to start with "[" stays a string.
+              }
+            } else if (value instanceof Map) {
+              restoreLists(value);
+            }
+          }
+        }
+        restoreLists(ctx.autoops);
+  - set:
+      field: _id
+      tag: set_document_id
+      value: "{{{event.id}}}"
+      description: A later version of the same insight replaces this document.
+      if: ctx.event?.id != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error

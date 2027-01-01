@@ -1,0 +1,124 @@
+title: "AutoOps Insights"
+type: logs
+ilm_policy: logs-autoops.insights-default_policy
+streams:
+  - input: cel
+    title: "AutoOps Insights"
+    description: |-
+      Collect AutoOps insights from the Elastic Cloud Monitoring API.
+    template_path: cel.yml.hbs
+    vars:
+      - name: condition
+        type: text
+        title: Condition
+        description: Condition to filter when to collect this input. See [Dynamic Input Configuration](https://www.elastic.co/docs/reference/fleet/dynamic-input-configuration) for details.
+        multi: false
+        required: false
+        show_user: false
+      - name: url
+        type: url
+        title: Elastic Cloud URL
+        description: Base URL of the Elastic Cloud API, including the scheme and with no path. Used for resource listing and insight search.
+        multi: false
+        required: true
+        show_user: true
+        default: https://api.elastic-cloud.com
+      - name: api_key
+        type: password
+        title: Elastic Cloud API Key
+        description: Organization API key sent in the Authorization header using the ApiKey scheme. The collector reads whatever this key can list and skips calls it is forbidden to make.
+        multi: false
+        required: true
+        show_user: true
+        secret: true
+      - name: interval
+        type: text
+        title: Interval
+        description: How often to poll after the first run. Use a Go duration such as `5m` or `1h`. Values under `1m` are rejected. Insights refresh about once a minute.
+        multi: false
+        required: true
+        show_user: true
+        default: 5m
+      - name: initial_interval
+        type: text
+        title: Initial Lookback Window
+        description: How far back the first poll of each resource looks, as a Go duration. `d` is accepted (for example `10d`). Closed insights are kept for about 10 days.
+        multi: false
+        required: true
+        show_user: true
+        default: 10d
+      - name: deployment_ids
+        type: text
+        title: Deployment IDs
+        description: Hosted deployments to search (`resourceType` `deployments`). Leave empty to discover every deployment this API key can see. A non-empty list searches only those IDs.
+        multi: true
+        required: false
+        show_user: true
+      - name: project_ids
+        type: text
+        title: Project IDs
+        description: Serverless projects to search (`resourceType` `projects`). Leave empty to discover Elasticsearch, Observability, Security, and VectorDB projects this key can list. A forbidden project list is skipped. A non-empty list searches only those IDs.
+        multi: true
+        required: false
+        show_user: true
+      - name: cluster_ids
+        type: text
+        title: Cluster IDs
+        description: Cloud Connect clusters to search (`resourceType` `clusters`). Leave empty to discover clusters with AutoOps enabled. A non-empty list searches only those IDs. Use the Cloud Connect cluster ID, not the self-managed cluster ID.
+        multi: true
+        required: false
+        show_user: true
+      - name: batch_size
+        type: integer
+        title: Batch Size
+        description: Page size sent as the search body `size`. The API caps each page at 5000.
+        multi: false
+        required: true
+        show_user: false
+        default: 1000
+      - name: http_client_timeout
+        type: text
+        title: HTTP Client Timeout
+        description: Duration before declaring that the HTTP client connection has timed out. Supported units are ns, us, ms, s, m, and h.
+        multi: false
+        required: false
+        show_user: false
+        default: 30s
+      - name: proxy_url
+        type: url
+        title: Proxy URL
+        description: Proxy for connections to the Elastic Cloud API, in the form `http[s]://<user>:<password>@<host>:<port>`.
+        multi: false
+        required: false
+        show_user: false
+      - name: ssl
+        type: yaml
+        title: SSL Configuration
+        description: TLS options for the Elastic Cloud API connection. See [SSL configuration](https://www.elastic.co/docs/reference/beats/filebeat/configuration-ssl) for details.
+        multi: false
+        required: false
+        show_user: false
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to add to each published event.
+        multi: true
+        required: true
+        show_user: true
+        default:
+          - forwarded
+      - name: processors
+        type: yaml
+        title: Processors
+        description: Processors to apply to events before they are shipped. See [Processors](https://www.elastic.co/docs/reference/beats/filebeat/filtering-and-enhancing-data) for details.
+        multi: false
+        required: false
+        show_user: false
+      - name: enable_request_tracer
+        type: bool
+        title: Enable Request Tracer
+        description: Log HTTP requests and responses on the agent for debugging. Leave this turned off except while debugging, because the trace can contain credentials. See [request tracer](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-cel) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: false
