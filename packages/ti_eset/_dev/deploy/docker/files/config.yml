@@ -1100,7 +1100,7 @@ rules:
           Content-Type: "application/taxii+json;version=2.1"
         body: |-
           {
-              "more": true,
+              "more": false,
               "objects": [
                 {
                   "confidence": 85,
@@ -1158,7 +1158,7 @@ rules:
           Content-Type: "application/taxii+json;version=2.1"
         body: |-
           {
-              "more": true,
+              "more": false,
               "objects": [
                 {
                     "type": "indicator",
@@ -1211,7 +1211,7 @@ rules:
           Content-Type: "application/taxii+json;version=2.1"
         body: |-
           {
-              "more": true,
+              "more": false,
               "objects": [
                 {
                   "type": "indicator",
@@ -1264,7 +1264,7 @@ rules:
           Content-Type: "application/taxii+json;version=2.1"
         body: |-
           {
-              "more": true,
+              "more": false,
               "objects": [
                 {
                   "type": "indicator",
@@ -1302,6 +1302,53 @@ rules:
           Content-Type: "application/taxii+json;version=2.1"
         body: |-
           {}
+  - path: /taxii2/643f4eb5-f8b7-46a3-a606-6d61d5ce223a/collections/d0a6c0f962dd4dd2b3eeb96b18612584/objects/
+    # phishingurl - pagination continuation page, fetched via the "next" cursor
+    # returned by the previous response (validates the want_more/next session-paging fix).
+    # This rule must be listed before the catch-all added_after-only rule below, since
+    # the mock matches on listed query params only (ignoring extra ones), so the more
+    # specific "next"-bearing rule needs first-match priority over the catch-all.
+    methods: ["GET"]
+    request_headers:
+      Authorization:
+        - "Basic dGVzdDp0ZXN0"
+    query_params:
+      match[type]: "indicator"
+      added_after: "{added_after:.*}"
+      next: "MjAyMy0xMC0xOVQwMDoyMDoxMS44OTIyMzYrMDA6MDB8aW5kaWNhdG9yLS00Y2VmN2UyMC03ZTIyLTQxYjktOTdjYy0zM2NlMDIxYzRlOTQ="
+    responses:
+      - status_code: 200
+        headers:
+          X-TAXII-Date-Added-Last: "2022-03-02T12:44:27.839Z"
+          Content-Type: "application/taxii+json;version=2.1"
+        body: |-
+          {
+              "more": false,
+              "objects": [
+                {
+                  "confidence": 85,
+                  "created": "2025-08-20T11:52:31.000Z",
+                  "created_by_ref": "identity--55f6ea5e-51ac-4344-bc8c-4170950d210f",
+                  "description": "Host is known source of phishing or other fraudulent content.",
+                  "id": "indicator--d1b8e8a1-1a9b-4b6a-9f0a-3a2f6c9f0a11",
+                  "labels": [
+                      "phishing-activity"
+                  ],
+                  "modified": "2025-08-20T11:52:31.000Z",
+                  "name": "Phishing",
+                  "object_marking_refs": [
+                      "marking-definition--f88d31f6-486f-44da-b317-01333bde0b82"
+                  ],
+                  "pattern": "[url:value = 'http://example.org']",
+                  "pattern_type": "stix",
+                  "pattern_version": "2.1",
+                  "spec_version": "2.1",
+                  "type": "indicator",
+                  "valid_from": "2025-08-20T11:52:31Z",
+                  "valid_until": "2025-08-22T11:52:31Z"
+                }
+              ]
+          }
   - path: /taxii2/643f4eb5-f8b7-46a3-a606-6d61d5ce223a/collections/d0a6c0f962dd4dd2b3eeb96b18612584/objects/
     methods: ["GET"]
     request_headers:
@@ -1375,7 +1422,7 @@ rules:
           Content-Type: "application/taxii+json;version=2.1"
         body: |-
           {
-              "more": true,
+              "more": false,
               "objects": [
                 {
                   "confidence": 85,
@@ -1433,7 +1480,7 @@ rules:
           Content-Type: "application/taxii+json;version=2.1"
         body: |-
           {
-              "more": true,
+              "more": false,
               "objects": [
                 {
                   "confidence": 85,
