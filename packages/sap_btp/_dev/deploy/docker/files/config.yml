@@ -1,0 +1,51 @@
+rules:
+- path: /oauth/token
+  methods:
+  - POST
+  request_headers:
+    Authorization:
+    - Basic dGVzdC1jbGllbnQtaWQ6dGVzdC1jbGllbnQtc2VjcmV0
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"tok-abc123\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 3599\n}"
+- path: /auditlog/v2/auditlogrecords
+  methods:
+  - GET
+  query_params:
+    handle: 2026-12-01T10:03:00<<page2==
+  request_headers: &id001
+    Authorization:
+    - Bearer tok-abc123
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "[\n  {\n    \"message_uuid\": \"e3a533c1-57b3-42b5-b514-8934ec5b6004\",\n    \"time\": \"2026-12-01T10:03:00.000Z\",\n    \"tenant\": \"c6da83a8-dc72-4374-b8f7-42b37a990001\",\n    \"org_id\": \"82f1da92-e5b3-4cc5-8c90-964165af0001\",\n    \"space_id\": \"82f1da92-e5b3-4cc5-8c90-964165af0002\",\n    \"app_or_service_id\": \"5fb40c3a-d36a-42c7-adc8-e4abd83d0001\",\n    \"als_service_id\": \"c18f9b6d-a8af-431c-a187-749ebc590001\",\n    \"user\": \"sam@example.com\",\n    \"category\": \"audit.data-access\",\n    \"format_version\": \"\",\n    \"message\": {\n      \"uuid\": \"e3a533c1-57b3-42b5-b514-8934ec5b6004\",\n      \"user\": \"sam@example.com\",\n      \"time\": \"2026-12-01T10:03:00.000Z\",\n      \"object\": {\n        \"type\": \"data read event\",\n        \"id\": {\n          \"tenant_id\": \"c6da83a8-dc72-4374-b8f7-42b37a990001\"\n        }\n      },\n      \"data_subject\": {\n        \"type\": \"account\",\n        \"role\": \"account\",\n        \"id\": {\n     \
+      \     \"id\": \"c6da83a8-dc72-4374-b8f7-42b37a990001\"\n        }\n      },\n      \"attributes\": [\n        {\n          \"name\": \"data read event\",\n          \"successful\": true\n        }\n      ],\n      \"id\": \"cb046a0f-cc23-406b-a1d2-22ee6cf80004\",\n      \"category\": \"audit.data-access\",\n      \"tenant\": \"c6da83a8-dc72-4374-b8f7-42b37a990001\"\n    }\n  }\n]"
+- path: /auditlog/v2/auditlogrecords
+  methods:
+  - GET
+  query_params:
+    time_from: '{time_from:.+}'
+    time_to: '{time_to:.+}'
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+      Paging:
+      - handle=2026-12-01T10:03:00<<page2==
+    body: "[\n  {\n    \"message_uuid\": \"e3a533c1-57b3-42b5-b514-8934ec5b6001\",\n    \"time\": \"2026-12-01T10:00:00.239Z\",\n    \"tenant\": \"c6da83a8-dc72-4374-b8f7-42b37a990001\",\n    \"org_id\": \"82f1da92-e5b3-4cc5-8c90-964165af0001\",\n    \"space_id\": \"82f1da92-e5b3-4cc5-8c90-964165af0002\",\n    \"app_or_service_id\": \"5fb40c3a-d36a-42c7-adc8-e4abd83d0001\",\n    \"als_service_id\": \"c18f9b6d-a8af-431c-a187-749ebc590001\",\n    \"user\": \"sb-app!b3034\",\n    \"category\": \"audit.security-events\",\n    \"format_version\": \"\",\n    \"message\": {\n      \"uuid\": \"e3a533c1-57b3-42b5-b514-8934ec5b6001\",\n      \"user\": \"sb-app!b3034\",\n      \"time\": \"2026-12-01T10:00:00.239Z\",\n      \"ip\": \"10.0.0.15\",\n      \"data\": \"{\\\"level\\\":\\\"INFO\\\",\\\"origin\\\":null,\\\"msgNo\\\":1,\\\"msgId\\\":\\\"a2cf08ee-eedd-455b-bbd6-400d6b610001\\\",\\\"message\\\":\\\"ClientAuthenticationSuccess ('Client authentication success'): principal=sb-app!b3034, origin=[remoteAddress=203.0.113.10,\
+      \ clientId=sb-app!b3034], identityZoneId=[c6da83a8-dc72-4374-b8f7-42b37a990001]\\\",\\\"user\\\":null,\\\"version\\\":\\\"1.0\\\"}\",\n      \"id\": \"cb046a0f-cc23-406b-a1d2-22ee6cf80001\",\n      \"category\": \"audit.security-events\",\n      \"tenant\": \"c6da83a8-dc72-4374-b8f7-42b37a990001\"\n    }\n  },\n  {\n    \"message_uuid\": \"e3a533c1-57b3-42b5-b514-8934ec5b6002\",\n    \"time\": \"2026-12-01T10:01:00.100Z\",\n    \"tenant\": \"c6da83a8-dc72-4374-b8f7-42b37a990001\",\n    \"org_id\": \"82f1da92-e5b3-4cc5-8c90-964165af0001\",\n    \"space_id\": \"82f1da92-e5b3-4cc5-8c90-964165af0002\",\n    \"app_or_service_id\": \"5fb40c3a-d36a-42c7-adc8-e4abd83d0001\",\n    \"als_service_id\": \"c18f9b6d-a8af-431c-a187-749ebc590001\",\n    \"user\": \"jane@example.com\",\n    \"category\": \"audit.security-events\",\n    \"format_version\": \"\",\n    \"message\": {\n      \"uuid\": \"e3a533c1-57b3-42b5-b514-8934ec5b6002\",\n      \"user\": \"jane@example.com\",\n      \"time\": \"2026-12-01T10:01:00.100Z\"\
+      ,\n      \"ip\": \"203.0.113.11\",\n      \"data\": \"unsuccessful login event\",\n      \"id\": \"cb046a0f-cc23-406b-a1d2-22ee6cf80002\",\n      \"category\": \"audit.security-events\",\n      \"tenant\": \"c6da83a8-dc72-4374-b8f7-42b37a990001\"\n    }\n  },\n  {\n    \"message_uuid\": \"e3a533c1-57b3-42b5-b514-8934ec5b6003\",\n    \"time\": \"2026-12-01T10:02:00.500Z\",\n    \"tenant\": \"c6da83a8-dc72-4374-b8f7-42b37a990001\",\n    \"org_id\": \"82f1da92-e5b3-4cc5-8c90-964165af0001\",\n    \"space_id\": \"82f1da92-e5b3-4cc5-8c90-964165af0002\",\n    \"app_or_service_id\": \"5fb40c3a-d36a-42c7-adc8-e4abd83d0001\",\n    \"als_service_id\": \"c18f9b6d-a8af-431c-a187-749ebc590001\",\n    \"user\": \"sam@example.com\",\n    \"category\": \"audit.configuration\",\n    \"format_version\": \"\",\n    \"message\": {\n      \"uuid\": \"e3a533c1-57b3-42b5-b514-8934ec5b6003\",\n      \"user\": \"sam@example.com\",\n      \"time\": \"2026-12-01T10:02:00.500Z\",\n      \"object\": {\n       \
+      \ \"type\": \"xs_rolecollection2user\",\n        \"id\": {\n          \"crudType\": \"CREATE\",\n          \"rolecollection_name\": \"Subaccount Administrator\",\n          \"user_id\": \"5d1c0001\"\n        }\n      },\n      \"attributes\": [\n        {\n          \"name\": \"rolecollection\",\n          \"old\": \"\",\n          \"new\": \"Subaccount Administrator\"\n        }\n      ],\n      \"ip\": \"203.0.113.12\",\n      \"id\": \"cb046a0f-cc23-406b-a1d2-22ee6cf80003\",\n      \"category\": \"audit.configuration\",\n      \"tenant\": \"c6da83a8-dc72-4374-b8f7-42b37a990001\"\n    }\n  }\n]"
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: '[]'
