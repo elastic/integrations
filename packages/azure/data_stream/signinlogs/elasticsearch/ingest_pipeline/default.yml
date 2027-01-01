@@ -20,7 +20,7 @@ processors:
       field: message
       target_field: azure.signinlogs
   - script:
-      description: Convert Azure JSON keys to snake case.
+      description: Normalize Azure keys to snake case and decode JSON-encoded agent details.
       tag: azure_json_keys_to_snake_case_ffb87af5
       lang: painless
       source: |
@@ -51,10 +51,36 @@ processors:
         }
 
         ctx.azure['signinlogs'] = keysToSnakeCase(ctx.azure.signinlogs);
+
+        // Decode after normalization so Properties.Agent and properties.agent work alike.
+        def properties = ctx.azure.signinlogs.properties;
+        if (properties instanceof Map && properties.agent instanceof String && !properties.agent.isEmpty()) {
+          def decoded;
+          try {
+            decoded = Processors.json(properties.agent);
+          } catch (IllegalArgumentException e) {
+            // Keep the original value for invalid-agent tagging below.
+            return;
+          }
+          if (decoded instanceof Map) {
+            properties.agent = keysToSnakeCase(decoded);
+          }
+        }
   - drop:
       tag: drop_non_signinlogs_8d6904af
       description: Drop non-SignInLogs.
       if: ctx.azure?.signinlogs?.category == null || !ctx.azure.signinlogs.category.endsWith('SignInLogs')
+  - append:
+      tag: flag_invalid_azure_signinlogs_properties_agent
+      field: tags
+      value: azure_signin_invalid_agent
+      allow_duplicates: false
+      if: ctx.azure.signinlogs.properties?.agent != null && ctx.azure.signinlogs.properties.agent != '' && !(ctx.azure.signinlogs.properties.agent instanceof Map)
+  - remove:
+      tag: remove_invalid_azure_signinlogs_properties_agent
+      description: Prevent a non-object value from causing an indexing failure.
+      field: azure.signinlogs.properties.agent
+      if: ctx.azure.signinlogs.properties?.agent != null && !(ctx.azure.signinlogs.properties.agent instanceof Map)
     # Unfortunately, some Azure services generate logs with
     # `created_date_time` field instead of `time` field.
     #
