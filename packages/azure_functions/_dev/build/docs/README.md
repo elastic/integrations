@@ -343,6 +343,10 @@ Examples:
 * `https://login.microsoftonline.com` for Azure PublicCloud
 * `https://login.microsoftonline.us` for Azure USGovernmentCloud
 
+#### Limitations
+
+After an agent restart, the first metrics query can overlap a previous query. If it returns metric points that were already indexed, those points can be indexed again as duplicates.
+
 #### Metrics Reference
 
 {{event "metrics"}}
