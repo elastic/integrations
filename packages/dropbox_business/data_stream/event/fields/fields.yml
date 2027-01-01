@@ -1,0 +1,72 @@
+- name: dropbox_business
+  type: group
+  fields:
+  - name: event
+    type: group
+    fields:
+    - name: actor
+      type: group
+      fields:
+      - name: tag
+        type: keyword
+        description: Type of the actor, such as user, admin, app or reseller.
+      - name: user
+        type: group
+        fields:
+        - name: tag
+          type: keyword
+          description: Type of the user account, such as team_member or non_team_member.
+        - name: team_member_id
+          type: keyword
+          description: Identifier of the actor in the team.
+    - name: assets
+      type: flattened
+      description: Files and folders concerned by the event.
+    - name: context
+      type: flattened
+      description: 'Context of the event: the team, or the member on whose behalf the action was made.'
+    - name: details
+      type: flattened
+      description: Details of the event, which depend on its type.
+    - name: event_category
+      type: group
+      fields:
+      - name: tag
+        type: keyword
+        description: Category of the event, such as logins or sharing.
+    - name: involve_non_team_member
+      type: boolean
+      description: True if a person outside the team takes part in the event.
+    - name: origin
+      type: group
+      fields:
+      - name: access_method
+        type: group
+        fields:
+        - name: end_user
+          type: group
+          fields:
+          - name: session_id
+            type: keyword
+            description: Identifier of the session.
+          - name: tag
+            type: keyword
+            description: Type of the session, such as web, desktop or mobile.
+        - name: tag
+          type: keyword
+          description: How the actor reached Dropbox, such as end_user, api or admin_console.
+      - name: geo_location
+        type: group
+        fields:
+        - name: city
+          type: keyword
+          description: City that Dropbox deduces from the address.
+        - name: country
+          type: keyword
+          description: Country code that Dropbox deduces from the address.
+        - name: region
+          type: keyword
+          description: Region that Dropbox deduces from the address.
+    - name: timestamp
+      type: date
+      description: Time of the event.

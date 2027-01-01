@@ -1,0 +1,112 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  client_id: {{escape_string client_id}}
+  client_secret: {{escape_string client_secret}}
+  refresh_token: {{escape_string refresh_token}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - client_secret
+    - refresh_token
+    - token.value
+program: |-
+  (
+    (state.?token.value.orValue(null) != null && timestamp(state.token.expires) > now + duration("60s")) ?
+      state.token
+    :
+      request("POST", state.url.trim_right("/") + "/oauth2/token", {"grant_type": ["refresh_token"], "refresh_token": [state.refresh_token]}.format_query()).with({"Header": {"Content-Type": ["application/x-www-form-urlencoded"], "Accept": ["application/json"], "Authorization": ["Basic " + (state.client_id + ":" + state.client_secret).base64()]}}).do_request().as(tr, (tr.StatusCode >= 200 &&
+      tr.StatusCode < 300) ?
+        tr.Body.decode_json().as(t, {"value": t.access_token, "expires": string(now + duration("3h"))})
+      :
+        {"error": "POST /oauth2/token: " + string(tr.StatusCode) + " " + string(tr.Body)}
+      )
+  ).as(token, has(token.error) ?
+    state.with({"events": {"error": {"message": token.error}}, "want_more": false, "token": null})
+  :
+    state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
+      ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
+        (
+          (state.?next_page.orValue(null) != null) ?
+            (request("POST", state.url.trim_right("/") + "/2/team_log/get_events/continue", {"cursor": state.next_page}.encode_json()))
+          :
+            request(
+              "POST",
+              state.url.trim_right("/") + "/2/team_log/get_events",
+              {
+                "limit": int(state.page_size),
+                "time": {"start_time": timestamp(since).format("2006-01-02T15:04:05Z"), "end_time": timestamp(until).format("2006-01-02T15:04:05Z")},
+              }.encode_json()
+            )
+        ).with({"Header": {"Accept": ["application/json"], "Content-Type": ["application/json"], "Authorization": ["Bearer " + token.value]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+          resp.Body.decode_json().as(body,
+            body.?events.orValue([]).as(data,
+              ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
+                ((size(data) > 0) ? data.map(e, timestamp(e.timestamp)).max().as(m, (prev == "" ||
+                m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
+                  body.?has_more.orValue(false).as(more,
+                    state.with(
+                      {
+                        "token": token,
+                        "events": (size(data) == 0 && more) ? [{"message": "retry"}] : data.map(e, {"message": e.encode_json()}),
+                        "want_more": more,
+                        "next_page": more ? dyn(body.cursor) : null,
+                        "until": more ? until : null,
+                        "pending_since": more ? newest : null,
+                        "cursor": more ? state.?cursor.orValue({"since": since}) : ((newest == "") ? state.?cursor.orValue({"since": since}) : {"since": newest}),
+                      }
+                    )
+                  )
+                )
+              )
+            )
+          )
+        :
+          state.with(
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "POST /2/team_log/get_events: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                },
+              },
+              "want_more": false,
+              "next_page": null,
+              "until": null,
+              "pending_since": null,
+            }
+          )
+        )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

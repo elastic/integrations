@@ -1,0 +1,50 @@
+rules:
+- path: /oauth2/token
+  methods:
+  - POST
+  request_headers:
+    Authorization:
+    - Basic dGVzdC1jbGllbnQtaWQ6dGVzdC1jbGllbnQtc2VjcmV0
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"tok-abc123\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 14400\n}"
+- path: /2/team_log/get_events/continue
+  methods:
+  - POST
+  request_headers: &id001
+    Authorization:
+    - Bearer tok-abc123
+  request_body: /.*"cursor":"cur-2".*/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"events\": [],\n  \"cursor\": \"cur-3\",\n  \"has_more\": true\n}"
+- path: /2/team_log/get_events/continue
+  methods:
+  - POST
+  request_headers: *id001
+  request_body: /.*"cursor":"cur-3".*/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"events\": [\n    {\n      \"timestamp\": \"2026-12-01T10:09:00Z\",\n      \"event_category\": {\n        \".tag\": \"members\"\n      },\n      \"actor\": {\n        \".tag\": \"user\",\n        \"user\": {\n          \".tag\": \"team_member\",\n          \"account_id\": \"dbid:AAHgR8xsQP48a5DQUGPo\",\n          \"display_name\": \"Jane Doe\",\n          \"email\": \"jane@example.com\",\n          \"team_member_id\": \"dbmid:AAFoi-tmvRuQR0jU-3fN\"\n        }\n      },\n      \"origin\": {\n        \"geo_location\": {\n          \"city\": \"Paris\",\n          \"region\": \"Ile-de-France\",\n          \"country\": \"FR\",\n          \"ip_address\": \"198.51.100.20\"\n        },\n        \"access_method\": {\n          \".tag\": \"end_user\",\n          \"end_user\": {\n            \".tag\": \"web\",\n            \"session_id\": \"dbwsid:287237\"\n          }\n        }\n      },\n      \"involve_non_team_member\": false,\n      \"context\": {\n        \".tag\": \"team\"\n\
+      \      },\n      \"event_type\": {\n        \".tag\": \"member_change_admin_role\",\n        \"description\": \"Changed the administrator role of a member\"\n      },\n      \"details\": {\n        \".tag\": \"member_change_admin_role_details\"\n      }\n    }\n  ],\n  \"cursor\": \"cur-4\",\n  \"has_more\": false\n}"
+- path: /2/team_log/get_events
+  methods:
+  - POST
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"events\": [\n    {\n      \"timestamp\": \"2026-12-01T10:00:00Z\",\n      \"event_category\": {\n        \".tag\": \"logins\"\n      },\n      \"actor\": {\n        \".tag\": \"user\",\n        \"user\": {\n          \".tag\": \"team_member\",\n          \"account_id\": \"dbid:AAHgR8xsQP48a5DQUGPo\",\n          \"display_name\": \"Jane Doe\",\n          \"email\": \"jane@example.com\",\n          \"team_member_id\": \"dbmid:AAFoi-tmvRuQR0jU-3fN\"\n        }\n      },\n      \"origin\": {\n        \"geo_location\": {\n          \"city\": \"Paris\",\n          \"region\": \"Ile-de-France\",\n          \"country\": \"FR\",\n          \"ip_address\": \"203.0.113.10\"\n        },\n        \"access_method\": {\n          \".tag\": \"end_user\",\n          \"end_user\": {\n            \".tag\": \"web\",\n            \"session_id\": \"dbwsid:287237\"\n          }\n        }\n      },\n      \"involve_non_team_member\": false,\n      \"context\": {\n        \".tag\": \"team\"\n\
+      \      },\n      \"event_type\": {\n        \".tag\": \"login_fail\",\n        \"description\": \"Failed to sign in\"\n      },\n      \"details\": {\n        \".tag\": \"login_fail_details\"\n      }\n    },\n    {\n      \"timestamp\": \"2026-12-01T10:05:00Z\",\n      \"event_category\": {\n        \".tag\": \"sharing\"\n      },\n      \"actor\": {\n        \".tag\": \"user\",\n        \"user\": {\n          \".tag\": \"team_member\",\n          \"account_id\": \"dbid:AAHgR8xsQP48a5DQUGPo\",\n          \"display_name\": \"Jane Doe\",\n          \"email\": \"jane@example.com\",\n          \"team_member_id\": \"dbmid:AAFoi-tmvRuQR0jU-3fN\"\n        }\n      },\n      \"origin\": {\n        \"geo_location\": {\n          \"city\": \"Paris\",\n          \"region\": \"Ile-de-France\",\n          \"country\": \"FR\",\n          \"ip_address\": \"203.0.113.10\"\n        },\n        \"access_method\": {\n          \".tag\": \"end_user\",\n          \"end_user\": {\n            \".tag\"\
+      : \"web\",\n            \"session_id\": \"dbwsid:287237\"\n          }\n        }\n      },\n      \"involve_non_team_member\": false,\n      \"context\": {\n        \".tag\": \"team\"\n      },\n      \"event_type\": {\n        \".tag\": \"shared_link_create\",\n        \"description\": \"Created a shared link\"\n      },\n      \"details\": {\n        \".tag\": \"shared_link_create_details\"\n      },\n      \"assets\": [\n        {\n          \".tag\": \"file\",\n          \"path\": {\n            \"contextual\": \"/Finance/budget.xlsx\"\n          },\n          \"display_name\": \"budget.xlsx\",\n          \"file_id\": \"id:jQKLsZFQImAAAAAAEZAAQt\",\n          \"file_size\": 4\n        }\n      ]\n    }\n  ],\n  \"cursor\": \"cur-2\",\n  \"has_more\": true\n}"
