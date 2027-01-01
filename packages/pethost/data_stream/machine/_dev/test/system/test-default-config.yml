@@ -1,0 +1,17 @@
+wait_for_data_timeout: 60s
+input: cel
+service: pethost
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  api_token: pth_test-token
+data_stream:
+  vars:
+    interval: 5s
+    preserve_original_event: true
+assert:
+  min_count: 2
+  fields_present:
+    - pethost.machine.cpu.used.pct
+    - pethost.machine.memory.used.bytes
+    - pethost.machine.disk.used.pct
+    - pethost.workspace.id
