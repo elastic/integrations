@@ -1,0 +1,1440 @@
+---
+description: Pipeline for parsing Quad Miners Network Blackbox (NBB) CEF over syslog.
+# Only processors and Painless features available in Elasticsearch 7.17 are used,
+# so the same pipeline can be loaded on clusters without Kibana/Fleet.
+processors:
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: '8.17.0'
+  - rename:
+      tag: rename_message_to_event_original
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+  - remove:
+      tag: remove_message
+      description: The message field is no longer required if the document has an event.original field.
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+  - set:
+      tag: set_event_created
+      field: event.created
+      copy_from: '@timestamp'
+      ignore_empty_value: true
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: event
+
+  ##################
+  ## Syslog header ##
+  ##################
+  # Accepted shapes (relay header and NBB timestamp are both optional):
+  #   [<PRI>][Mmm dd hh:mm:ss <relay host> ][...] [<RFC3339 time> ]<device name> CEF:0|...
+  - grok:
+      tag: grok_syslog_header
+      field: event.original
+      patterns:
+        - '^(?:<%{NONNEGINT:log.syslog.priority:long}>)?(?:%{SYSLOGTIMESTAMP:_tmp.syslog_time} %{IPORHOST:log.syslog.hostname} )?(?:%{DATA} )??(?:%{TIMESTAMP_ISO8601:_tmp.nbb_time} )?%{NOTSPACE:_tmp.device_name} CEF:%{NONNEGINT:_tmp.cef_version}\|%{GREEDYDATA:_tmp.cef}$'
+      # NBB can emit truncated pieces of a long message without any header.
+      # They are kept (tagged, raw text in message) instead of being reported as pipeline errors.
+      on_failure:
+        - append:
+            tag: append_tag_fragment
+            field: tags
+            value: nbb_fragment
+            allow_duplicates: false
+        - set:
+            tag: set_message_fragment
+            field: message
+            copy_from: event.original
+  - dissect:
+      tag: dissect_cef_header
+      if: ctx._tmp?.cef != null
+      field: _tmp.cef
+      pattern: '%{_tmp.cef_vendor}|%{_tmp.cef_product}|%{_tmp.cef_device_version}|%{_tmp.cef_class_id}|%{_tmp.cef_name}|%{_tmp.cef_severity}|%{_tmp.cef_extension}'
+
+  ######################
+  ## CEF extension    ##
+  ######################
+  # NBB does not always follow CEF strictly:
+  #  - a key can be glued to the previous value ("dvc=192.0.2.1dvchost=nbb"),
+  #  - an empty value can be followed directly by the next key ("http_url=ids_packet_length=null"),
+  #  - values use "\=" escapes and may contain spaces.
+  # The parser below finds key boundaries without regular expressions so it does not depend on
+  # script.painless.regex.enabled, and recognises glued keys only from the known NBB key list.
+  - script:
+      tag: script_parse_cef_extension
+      description: Parse the CEF extension into quadminers_network_blackbox.log.*.
+      lang: painless
+      if: ctx._tmp?.cef_extension != null
+      params:
+        known_keys:
+          - app
+          - app_service_category
+          - bps
+          - category
+          - classtype
+          - cpu_system
+          - cpu_user
+          - disk_free
+          - disk_partition
+          - disk_total
+          - disk_use_per
+          - disk_used
+          - detect_type
+          - dmac
+          - dns_qtype
+          - dns_query
+          - dpt
+          - dst
+          - dst_ip
+          - dst_port
+          - duration
+          - dvc
+          - dvchost
+          - dvcid
+          - dvcport
+          - end
+          - end_datetime
+          - evidence_id
+          - flags
+          - ftp_cmd
+          - ftp_pass
+          - ftp_user
+          - hash
+          - http_method
+          - http_path
+          - http_url
+          - idle
+          - ids_packet_length
+          - ids_packet_offset
+          - imap_pass
+          - imap_user
+          - in
+          - in_pkt
+          - in_pkts
+          - iowait
+          - is_incompleted
+          - level
+          - mem_cached
+          - mem_free
+          - mem_total
+          - mem_type
+          - mem_use_per
+          - mem_used
+          - message
+          - msg
+          - out
+          - out_pkt
+          - out_pkts
+          - pkt_enc_data
+          - pkt_enc_len
+          - pop_pass
+          - pop_user
+          - pps
+          - priority
+          - proto
+          - ratio
+          - rebuild_detect
+          - req_agent
+          - req_ctype
+          - req_file
+          - req_method
+          - req_path
+          - req_query
+          - req_refer
+          - req_url
+          - res_clen
+          - res_ctype
+          - res_retcode
+          - res_server
+          - rt
+          - rule_gen_location
+          - rule_id
+          - rule_name
+          - rule_type
+          - scnr_id
+          - scnr_ip
+          - scnr_name
+          - sender_ip
+          - session_meta_uuid
+          - sid_rev
+          - signature_id
+          - signature_severity
+          - smac
+          - smtp_pass
+          - smtp_user
+          - spt
+          - src
+          - src_ip
+          - src_port
+          - ssh_chash
+          - ssh_csig
+          - ssh_shash
+          - ssh_ssig
+          - start
+          - start_datetime
+          - t_ratio
+          - tactics_id
+          - techniques_id
+          - telnet_request
+          - thread
+          - threat_score
+          - tls_cipher
+          - tls_ja4
+          - tls_sni
+          - tls_version
+          - torrent_dht_did
+          - user
+          - uuid
+      source: |
+        String s = ctx._tmp.cef_extension;
+        int n = s.length();
+        Set known = new HashSet(params.known_keys);
+
+        // 1. Find key boundaries: list of [keyStart, eqPos].
+        List keys = new ArrayList();
+        for (int j = 0; j < n; j++) {
+          if (s.charAt(j) != (char)'=') { continue; }
+          // escaped "\=" (odd number of backslashes) is part of a value
+          int bs = 0;
+          for (int b = j - 1; b >= 0 && s.charAt(b) == (char)'\\'; b--) { bs++; }
+          if (bs % 2 == 1) { continue; }
+          // word = characters back to the previous space or '='
+          int w = j;
+          while (w > 0 && s.charAt(w - 1) != (char)' ' && s.charAt(w - 1) != (char)'=') { w--; }
+          if (w == j) { continue; }
+          String word = s.substring(w, j);
+          boolean boundary = (w == 0 || s.charAt(w - 1) == (char)' ');
+          int keyStart = -1;
+          if (known.contains(word)) {
+            keyStart = w;
+          } else {
+            // Glued key: the longest known key that is a suffix of the word ("47dvchost", "contentout").
+            // Not inside base64 packet data, and not after '_' (which would cut a longer unknown key).
+            String prevKey = '';
+            if (!keys.isEmpty()) {
+              int[] last = (int[]) keys.get(keys.size() - 1);
+              prevKey = s.substring(last[0], last[1]);
+            }
+            char next = j + 1 < n ? s.charAt(j + 1) : (char)' ';
+            if (prevKey != 'pkt_enc_data' && next != (char)'=' && next != (char)'\\') {
+              for (int k = w + 1; k < j; k++) {
+                if (s.charAt(k - 1) != (char)'_' && known.contains(s.substring(k, j))) { keyStart = k; break; }
+              }
+            }
+            if (keyStart < 0 && boundary) {
+              // unknown key after a space: accept if it looks like an identifier
+              boolean ident = true;
+              for (int c = 0; c < word.length(); c++) {
+                char ch = word.charAt(c);
+                if (!(Character.isLetterOrDigit(ch) || ch == (char)'_')) { ident = false; break; }
+              }
+              if (ident) { keyStart = w; }
+            }
+          }
+          if (keyStart >= 0) { keys.add(new int[] {keyStart, j}); }
+        }
+
+        // 2. Slice values between keys, unescape and drop empty / "null" values.
+        Map out = new HashMap();
+        for (int i = 0; i < keys.size(); i++) {
+          int[] cur = (int[]) keys.get(i);
+          int valueEnd = i + 1 < keys.size() ? ((int[]) keys.get(i + 1))[0] : n;
+          String key = s.substring(cur[0], cur[1]);
+          String v = s.substring(cur[1] + 1, valueEnd).trim();
+          if (v.indexOf('\\') >= 0) {
+            StringBuilder sb = new StringBuilder();
+            for (int c = 0; c < v.length(); c++) {
+              char ch = v.charAt(c);
+              if (ch == (char)'\\' && c + 1 < v.length()) {
+                char nx = v.charAt(c + 1);
+                if (nx == (char)'=' || nx == (char)'\\' || nx == (char)'|') { sb.append(nx); c++; continue; }
+              }
+              sb.append(ch);
+            }
+            v = sb.toString().trim();
+          }
+          if (v.isEmpty() || v == 'null' || v == '-') { continue; }
+          out.put(key, v);
+        }
+        Map root = new HashMap();
+        root.put('log', out);
+        ctx.quadminers_network_blackbox = root;
+
+  - script:
+      tag: script_normalize_keys
+      description: >-
+        packet_rule uses different key names for the same data (in_pkt, req_*). Normalise them to the
+        signature_rule names so the rest of the pipeline maps both the same way.
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log != null
+      source: |
+        Map l = ctx.quadminers_network_blackbox.log;
+        if (l.containsKey('src_ip') && !l.containsKey('src')) { l.put('src', l.remove('src_ip')); }
+        if (l.containsKey('dst_ip') && !l.containsKey('dst')) { l.put('dst', l.remove('dst_ip')); }
+        if (l.containsKey('src_port') && !l.containsKey('spt')) { l.put('spt', l.remove('src_port')); }
+        if (l.containsKey('dst_port') && !l.containsKey('dpt')) { l.put('dpt', l.remove('dst_port')); }
+        if (l.containsKey('in_pkt') && !l.containsKey('in_pkts')) { l.put('in_pkts', l.remove('in_pkt')); }
+        if (l.containsKey('out_pkt') && !l.containsKey('out_pkts')) { l.put('out_pkts', l.remove('out_pkt')); }
+        if (l.containsKey('req_method') && !l.containsKey('http_method')) { l.put('http_method', l.remove('req_method')); }
+        if (l.containsKey('req_url') && !l.containsKey('http_url')) { l.put('http_url', l.remove('req_url')); }
+        if ((l.containsKey('req_path') || l.containsKey('req_file')) && !l.containsKey('http_path')) {
+          String path = l.containsKey('req_path') ? l.remove('req_path') : '/';
+          // req_path sometimes carries the host in front ("cdn.example.com/files/a.svg")
+          if (!path.startsWith('/')) {
+            int s = path.indexOf('/');
+            path = s >= 0 ? path.substring(s) : '/';
+          }
+          if (l.containsKey('req_file')) {
+            String file = l.remove('req_file');
+            if (!path.endsWith('/' + file)) {
+              path = path.endsWith('/') ? path + file : path + '/' + file;
+            }
+          }
+          if (l.containsKey('req_query')) { path = path + '?' + l.remove('req_query'); }
+          l.put('http_path', path);
+        }
+  - rename:
+      tag: rename_rule_id
+      field: quadminers_network_blackbox.log.rule_id
+      target_field: rule.id
+      ignore_missing: true
+  - convert:
+      tag: convert_is_incompleted
+      field: quadminers_network_blackbox.log.is_incompleted
+      type: boolean
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_is_incompleted_on_failure
+            field: quadminers_network_blackbox.log.is_incompleted
+            ignore_missing: true
+
+  ####################
+  ## CEF header     ##
+  ####################
+  - set:
+      tag: set_observer_vendor
+      field: observer.vendor
+      value: Quad Miners
+  - set:
+      tag: set_observer_product
+      field: observer.product
+      value: Network Blackbox
+  - set:
+      tag: set_observer_type
+      field: observer.type
+      value: sensor
+  - script:
+      tag: script_observer_version
+      description: Keep the version number without the leading "v".
+      lang: painless
+      if: ctx._tmp?.cef_device_version != null
+      source: |
+        String v = ctx._tmp.cef_device_version;
+        if (v.startsWith('v') || v.startsWith('V')) { v = v.substring(1); }
+        ctx.observer.version = v;
+  - rename:
+      tag: rename_cef_product_to_model
+      field: _tmp.cef_product
+      target_field: quadminers_network_blackbox.log.device_model
+      ignore_missing: true
+      if: ctx._tmp?.cef_product != 'Network Blackbox'
+  - rename:
+      tag: rename_cef_name
+      field: _tmp.cef_name
+      target_field: quadminers_network_blackbox.log.type
+      ignore_missing: true
+  - set:
+      tag: set_event_action
+      field: event.action
+      copy_from: quadminers_network_blackbox.log.type
+      ignore_empty_value: true
+  - rename:
+      tag: rename_cef_severity
+      field: _tmp.cef_severity
+      target_field: quadminers_network_blackbox.log.severity
+      ignore_missing: true
+  - script:
+      tag: script_event_severity
+      description: Map CEF severity (name or 0-10) to event.severity.
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log?.severity != null
+      params:
+        Unknown: 0
+        Low: 21
+        Medium: 47
+        High: 73
+        Very-High: 99
+      source: |
+        String sev = ctx.quadminers_network_blackbox.log.severity;
+        if (params.containsKey(sev)) {
+          ctx.event.severity = params.get(sev);
+        } else {
+          try { ctx.event.severity = Integer.parseInt(sev); } catch (NumberFormatException e) {}
+        }
+  - rename:
+      tag: rename_cef_class_id
+      field: _tmp.cef_class_id
+      target_field: event.code
+      ignore_missing: true
+      if: ctx._tmp?.cef_class_id != '0'
+
+  ###############
+  ## Timestamp ##
+  ###############
+  # NBB times are Korean local time (KST):
+  #  - rt / start / end in the CEF extension are KST without a zone.
+  #  - The RFC3339 header time is KST labelled "Z" for every type except session, where it is real UTC.
+  # So rt is used first; the header time (with "Z" dropped, read as KST) only when rt is missing.
+  # A real numeric offset (e.g. +09:00), if NBB ever sends one, is kept and takes precedence.
+  - date:
+      tag: date_rt
+      field: quadminers_network_blackbox.log.rt
+      target_field: '@timestamp'
+      formats:
+        - MMM dd yyyy HH:mm:ss
+        - MMM d yyyy HH:mm:ss
+      timezone: Asia/Seoul
+      if: ctx.quadminers_network_blackbox?.log?.rt != null
+      on_failure:
+        - remove:
+            tag: remove_rt_on_failure
+            field: quadminers_network_blackbox.log.rt
+            ignore_missing: true
+  # Fallback when the CEF payload has no `rt`. NBB writes the header timestamp in the
+  # appliance's local time (KST) but appends a `Z` anyway, for example
+  # `2026-12-16T14:22:49.000000Z` for an event at 14:22:49 KST. The `Z` is therefore
+  # dropped and the value is parsed as Asia/Seoul, the same way `rt` is parsed above.
+  - gsub:
+      tag: gsub_nbb_time_strip_z
+      field: _tmp.nbb_time
+      pattern: '[Zz]$'
+      replacement: ''
+      ignore_missing: true
+      if: ctx.quadminers_network_blackbox?.log?.rt == null
+  - date:
+      tag: date_nbb_time
+      field: _tmp.nbb_time
+      target_field: '@timestamp'
+      formats:
+        - ISO8601
+      timezone: Asia/Seoul
+      if: ctx._tmp?.nbb_time != null && ctx.quadminers_network_blackbox?.log?.rt == null
+  - date:
+      tag: date_start
+      field: quadminers_network_blackbox.log.start
+      target_field: event.start
+      formats:
+        - MMM dd yyyy HH:mm:ss
+        - MMM d yyyy HH:mm:ss
+      timezone: Asia/Seoul
+      if: ctx.quadminers_network_blackbox?.log?.start != null
+      on_failure:
+        - remove:
+            tag: remove_event_start_on_failure
+            field: event.start
+            ignore_missing: true
+  - date:
+      tag: date_end
+      field: quadminers_network_blackbox.log.end
+      target_field: event.end
+      formats:
+        - MMM dd yyyy HH:mm:ss
+        - MMM d yyyy HH:mm:ss
+      timezone: Asia/Seoul
+      if: ctx.quadminers_network_blackbox?.log?.end != null
+      on_failure:
+        - remove:
+            tag: remove_event_end_on_failure
+            field: event.end
+            ignore_missing: true
+  - script:
+      tag: script_event_duration
+      description: event.duration in nanoseconds from event.start and event.end.
+      lang: painless
+      if: ctx.event?.start != null && ctx.event?.end != null
+      source: |
+        ZonedDateTime s = ZonedDateTime.parse(ctx.event.start);
+        ZonedDateTime e = ZonedDateTime.parse(ctx.event.end);
+        long d = ChronoUnit.NANOS.between(s, e);
+        if (d >= 0) { ctx.event.duration = d; }
+  - remove:
+      tag: remove_start_end
+      field:
+        - quadminers_network_blackbox.log.start
+        - quadminers_network_blackbox.log.end
+      ignore_missing: true
+  - remove:
+      tag: remove_rt
+      field: quadminers_network_blackbox.log.rt
+      ignore_missing: true
+
+  ######################
+  ## Common ECS fields ##
+  ######################
+  - rename:
+      tag: rename_dvchost
+      field: quadminers_network_blackbox.log.dvchost
+      target_field: observer.hostname
+      ignore_missing: true
+  - rename:
+      tag: rename_device_name
+      field: _tmp.device_name
+      target_field: observer.hostname
+      ignore_missing: true
+      if: ctx.observer?.hostname == null
+  # A value that is not a valid IP/port (e.g. a message cut short by NBB) is left as the raw
+  # keyword in quadminers_network_blackbox.log.* instead of failing the event.
+  - convert:
+      tag: convert_dvc
+      field: quadminers_network_blackbox.log.dvc
+      target_field: _tmp.dvc
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_tmp_dvc_on_failure
+            field: _tmp.dvc
+            ignore_missing: true
+  - append:
+      tag: append_observer_ip
+      field: observer.ip
+      value: '{{{_tmp.dvc}}}'
+      allow_duplicates: false
+      if: ctx._tmp?.dvc != null
+  - remove:
+      tag: remove_dvc
+      field: quadminers_network_blackbox.log.dvc
+      ignore_missing: true
+      if: ctx._tmp?.dvc != null
+  - convert:
+      tag: convert_src
+      field: quadminers_network_blackbox.log.src
+      target_field: source.ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_source_ip_on_failure
+            field: source.ip
+            ignore_missing: true
+  - convert:
+      tag: convert_dst
+      field: quadminers_network_blackbox.log.dst
+      target_field: destination.ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_destination_ip_on_failure
+            field: destination.ip
+            ignore_missing: true
+  - convert:
+      tag: convert_spt
+      field: quadminers_network_blackbox.log.spt
+      target_field: source.port
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_source_port_on_failure
+            field: source.port
+            ignore_missing: true
+  - convert:
+      tag: convert_dpt
+      field: quadminers_network_blackbox.log.dpt
+      target_field: destination.port
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_destination_port_on_failure
+            field: destination.port
+            ignore_missing: true
+  - remove:
+      tag: remove_src
+      field: quadminers_network_blackbox.log.src
+      ignore_missing: true
+      if: ctx.source?.ip != null
+  - remove:
+      tag: remove_dst
+      field: quadminers_network_blackbox.log.dst
+      ignore_missing: true
+      if: ctx.destination?.ip != null
+  - remove:
+      tag: remove_spt
+      field: quadminers_network_blackbox.log.spt
+      ignore_missing: true
+      if: ctx.source?.port != null
+  - remove:
+      tag: remove_dpt
+      field: quadminers_network_blackbox.log.dpt
+      ignore_missing: true
+      if: ctx.destination?.port != null
+  - script:
+      tag: script_proto_number
+      description: scenario_rule sends the IANA protocol number (proto=6) instead of a name.
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log?.proto != null
+      params:
+        '1': ICMP
+        '6': TCP
+        '17': UDP
+        '58': IPV6-ICMP
+      source: |
+        String p = ctx.quadminers_network_blackbox.log.proto.toString();
+        if (params.containsKey(p)) { ctx.quadminers_network_blackbox.log.proto = params.get(p); }
+  - lowercase:
+      tag: lowercase_proto
+      field: quadminers_network_blackbox.log.proto
+      target_field: network.transport
+      ignore_missing: true
+  - remove:
+      tag: remove_proto
+      field: quadminers_network_blackbox.log.proto
+      ignore_missing: true
+  - set:
+      tag: set_network_iana_number_tcp
+      field: network.iana_number
+      value: '6'
+      if: ctx.network?.transport == 'tcp'
+  - set:
+      tag: set_network_iana_number_udp
+      field: network.iana_number
+      value: '17'
+      if: ctx.network?.transport == 'udp'
+  - set:
+      tag: set_network_iana_number_ipv6_icmp
+      field: network.iana_number
+      value: '58'
+      if: ctx.network?.transport == 'ipv6-icmp'
+  - set:
+      tag: set_network_iana_number_icmp
+      field: network.iana_number
+      value: '1'
+      if: ctx.network?.transport == 'icmp'
+  - community_id:
+      tag: community_id
+      ignore_failure: true
+  - rename:
+      tag: rename_uuid
+      field: quadminers_network_blackbox.log.uuid
+      target_field: event.id
+      ignore_missing: true
+  - rename:
+      tag: rename_msg
+      field: quadminers_network_blackbox.log.msg
+      target_field: message
+      ignore_missing: true
+  - rename:
+      tag: rename_message
+      field: quadminers_network_blackbox.log.message
+      target_field: message
+      ignore_missing: true
+      if: ctx.message == null
+  - script:
+      tag: script_network_protocol
+      description: NBB app is "<protocol>.<application>", e.g. DNS.DNS or HTTP.HTTP.
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log?.app != null
+      source: |
+        String app = ctx.quadminers_network_blackbox.log.app;
+        int dot = app.indexOf('.');
+        String proto = dot > 0 ? app.substring(0, dot) : app;
+        if (!proto.isEmpty() && !proto.equalsIgnoreCase('UNKNOWN')) {
+          if (ctx.network == null) { ctx.network = new HashMap(); }
+          ctx.network.protocol = proto.toLowerCase();
+        }
+
+  #########################
+  ## meta (DNS metadata) ##
+  #########################
+  - rename:
+      tag: rename_dns_query
+      field: quadminers_network_blackbox.log.dns_query
+      target_field: dns.question.name
+      ignore_missing: true
+  - rename:
+      tag: rename_dns_qtype
+      field: quadminers_network_blackbox.log.dns_qtype
+      target_field: dns.question.type
+      ignore_missing: true
+  - set:
+      tag: set_dns_type
+      field: dns.type
+      value: query
+      if: ctx.dns?.question?.name != null
+  - registered_domain:
+      tag: registered_domain_dns_question
+      field: dns.question.name
+      target_field: dns.question
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.dns?.question?.name != null
+  - remove:
+      tag: remove_dns_question_domain
+      description: registered_domain also writes dns.question.domain, which is not an ECS field.
+      field: dns.question.domain
+      ignore_missing: true
+  - script:
+      tag: script_dns_query_length
+      description: Length of the queried name, used to spot DNS tunneling (very long, encoded names).
+      lang: painless
+      if: ctx.dns?.question?.name != null
+      source: |
+        ctx.quadminers_network_blackbox.log.dns_query_length = ctx.dns.question.name.length();
+  - set:
+      tag: set_event_category_meta
+      field: event.category
+      value: [network]
+      if: ctx.quadminers_network_blackbox?.log?.type == 'meta'
+  - set:
+      tag: set_event_type_meta
+      field: event.type
+      value: [protocol]
+      if: ctx.quadminers_network_blackbox?.log?.type == 'meta'
+
+  ###########################################
+  ## Detection events (rules, scenarios)  ##
+  ###########################################
+  - set:
+      tag: set_event_kind_alert
+      field: event.kind
+      value: alert
+      if: "['signature_rule', 'packet_rule', 'scenario_rule'].contains(ctx.quadminers_network_blackbox?.log?.type)"
+  - set:
+      tag: set_event_category_alert
+      field: event.category
+      value: [network, intrusion_detection]
+      if: "['signature_rule', 'packet_rule', 'scenario_rule'].contains(ctx.quadminers_network_blackbox?.log?.type)"
+  - set:
+      tag: set_event_type_alert
+      field: event.type
+      value: [info]
+      if: "['signature_rule', 'packet_rule', 'scenario_rule'].contains(ctx.quadminers_network_blackbox?.log?.type)"
+  - set:
+      tag: set_rule_name
+      field: rule.name
+      copy_from: message
+      ignore_empty_value: true
+      if: ctx.event?.kind == 'alert'
+  - rename:
+      tag: rename_signature_id
+      field: quadminers_network_blackbox.log.signature_id
+      target_field: rule.id
+      ignore_missing: true
+  - rename:
+      tag: rename_sid_rev
+      field: quadminers_network_blackbox.log.sid_rev
+      target_field: rule.version
+      ignore_missing: true
+  - rename:
+      tag: rename_classtype
+      field: quadminers_network_blackbox.log.classtype
+      target_field: rule.category
+      ignore_missing: true
+  - rename:
+      tag: rename_rule_gen_location
+      field: quadminers_network_blackbox.log.rule_gen_location
+      target_field: rule.ruleset
+      ignore_missing: true
+  - append:
+      tag: append_threat_tactic_id
+      field: threat.tactic.id
+      value: '{{{quadminers_network_blackbox.log.tactics_id}}}'
+      # Only MITRE IDs (TA0001, T1071, T1071.001); a message cut short can leave a key name here.
+      if: ctx.quadminers_network_blackbox?.log?.tactics_id instanceof String && ctx.quadminers_network_blackbox.log.tactics_id.startsWith('TA')
+  - append:
+      tag: append_threat_technique_id
+      field: threat.technique.id
+      value: '{{{quadminers_network_blackbox.log.techniques_id}}}'
+      if: ctx.quadminers_network_blackbox?.log?.techniques_id instanceof String && ctx.quadminers_network_blackbox.log.techniques_id.startsWith('T') && !ctx.quadminers_network_blackbox.log.techniques_id.startsWith('TA')
+  - set:
+      tag: set_threat_framework
+      field: threat.framework
+      value: MITRE ATT&CK
+      if: ctx.threat != null
+  - remove:
+      tag: remove_mitre_ids
+      field:
+        - quadminers_network_blackbox.log.tactics_id
+        - quadminers_network_blackbox.log.techniques_id
+      ignore_missing: true
+  - convert:
+      tag: convert_threat_score
+      field: quadminers_network_blackbox.log.threat_score
+      target_field: event.risk_score
+      type: float
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_event_risk_score_on_failure
+            field: event.risk_score
+            ignore_missing: true
+  - remove:
+      tag: remove_threat_score
+      field: quadminers_network_blackbox.log.threat_score
+      ignore_missing: true
+      if: ctx.event?.risk_score != null
+  - script:
+      tag: script_numeric_fields
+      description: Convert NBB counters to numbers; values that are not numbers are dropped.
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log != null
+      params:
+        fields:
+          - priority
+          - in
+          - out
+          - in_pkts
+          - out_pkts
+          - pkt_enc_len
+          - ids_packet_length
+          - ids_packet_offset
+          - bps
+          - pps
+          - cpu_system
+          - cpu_user
+          - idle
+          - iowait
+          - mem_cached
+          - mem_free
+          - mem_total
+          - mem_used
+          - mem_use_per
+          - disk_free
+          - disk_total
+          - disk_used
+          - disk_use_per
+      source: |
+        Map l = ctx.quadminers_network_blackbox.log;
+        for (String f : params.fields) {
+          if (!l.containsKey(f)) { continue; }
+          try { l.put(f, Long.parseLong(l.get(f).toString())); } catch (NumberFormatException e) { l.remove(f); }
+        }
+        if (l.containsKey('in') || l.containsKey('out')) {
+          if (ctx.network == null) { ctx.network = new HashMap(); }
+          ctx.network.bytes = (l.containsKey('in') ? (long) l.get('in') : 0L) + (l.containsKey('out') ? (long) l.get('out') : 0L);
+        }
+        if (l.containsKey('in_pkts') || l.containsKey('out_pkts')) {
+          if (ctx.network == null) { ctx.network = new HashMap(); }
+          ctx.network.packets = (l.containsKey('in_pkts') ? (long) l.get('in_pkts') : 0L) + (l.containsKey('out_pkts') ? (long) l.get('out_pkts') : 0L);
+        }
+  - script:
+      tag: script_severity_from_priority
+      description: Rule priority (1 = critical .. 5 = informational) overrides the CEF header severity, as in the Splunk add-on.
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log?.priority != null
+      params:
+        '1': 99
+        '2': 73
+        '3': 47
+        '4': 21
+        '5': 0
+      source: |
+        String p = ctx.quadminers_network_blackbox.log.priority.toString();
+        if (params.containsKey(p)) { ctx.event.severity = params.get(p); }
+
+  ##########
+  ## HTTP ##
+  ##########
+  - uppercase:
+      tag: uppercase_http_method
+      field: quadminers_network_blackbox.log.http_method
+      target_field: http.request.method
+      ignore_missing: true
+  - remove:
+      tag: remove_http_method
+      field: quadminers_network_blackbox.log.http_method
+      ignore_missing: true
+  - script:
+      tag: script_url
+      description: Build url.* from http_url (host[:port]) and http_path (path[?query]).
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log?.http_url != null || ctx.quadminers_network_blackbox?.log?.http_path != null
+      source: |
+        Map l = ctx.quadminers_network_blackbox.log;
+        Map url = new HashMap();
+        String host = l.containsKey('http_url') ? l.get('http_url') : null;
+        String path = l.containsKey('http_path') ? l.get('http_path') : null;
+        if (host != null && host.indexOf(' ') < 0 && host.indexOf('/') < 0) {
+          int c = host.lastIndexOf(':');
+          if (c > 0 && host.indexOf(':') == c) {
+            try { url.port = Long.parseLong(host.substring(c + 1)); host = host.substring(0, c); } catch (NumberFormatException e) {}
+          }
+          url.domain = host;
+          l.remove('http_url');
+        } else {
+          host = null;
+        }
+        if (path != null && path.startsWith('/')) {
+          int q = path.indexOf('?');
+          url.path = q >= 0 ? path.substring(0, q) : path;
+          if (q >= 0 && q + 1 < path.length()) { url.query = path.substring(q + 1); }
+          l.remove('http_path');
+        } else {
+          path = null;
+        }
+        if (url.isEmpty()) { return; }
+        if (host != null) {
+          url.original = (path != null ? host + (url.port != null ? ':' + url.port : '') + path : host + (url.port != null ? ':' + url.port : ''));
+        } else if (path != null) {
+          url.original = path;
+        }
+        ctx.url = url;
+
+  - rename:
+      tag: rename_req_refer
+      field: quadminers_network_blackbox.log.req_refer
+      target_field: http.request.referrer
+      ignore_missing: true
+  - rename:
+      tag: rename_req_ctype
+      field: quadminers_network_blackbox.log.req_ctype
+      target_field: http.request.mime_type
+      ignore_missing: true
+  - rename:
+      tag: rename_res_ctype
+      field: quadminers_network_blackbox.log.res_ctype
+      target_field: http.response.mime_type
+      ignore_missing: true
+  - convert:
+      tag: convert_res_retcode
+      field: quadminers_network_blackbox.log.res_retcode
+      target_field: http.response.status_code
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_http_response_status_code_on_failure
+            field: http.response.status_code
+            ignore_missing: true
+  - convert:
+      tag: convert_res_clen
+      field: quadminers_network_blackbox.log.res_clen
+      target_field: http.response.body.bytes
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_http_response_body_bytes_on_failure
+            field: http.response.body.bytes
+            ignore_missing: true
+  - remove:
+      tag: remove_converted_http_response
+      field:
+        - quadminers_network_blackbox.log.res_retcode
+        - quadminers_network_blackbox.log.res_clen
+      ignore_missing: true
+      if: ctx.http?.response != null
+  - rename:
+      tag: rename_req_agent
+      field: quadminers_network_blackbox.log.req_agent
+      target_field: user_agent.original
+      ignore_missing: true
+  - user_agent:
+      tag: user_agent
+      field: user_agent.original
+      ignore_missing: true
+      ignore_failure: true
+
+  #########
+  ## TLS ##
+  #########
+  - rename:
+      tag: rename_tls_cipher
+      field: quadminers_network_blackbox.log.tls_cipher
+      target_field: tls.cipher
+      ignore_missing: true
+  - rename:
+      tag: rename_tls_sni
+      field: quadminers_network_blackbox.log.tls_sni
+      target_field: tls.client.server_name
+      ignore_missing: true
+  - script:
+      tag: script_tls_version
+      description: Split "TLSv1.3" into tls.version_protocol "tls" and tls.version "1.3".
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log?.tls_version != null
+      source: |
+        String v = ctx.quadminers_network_blackbox.log.tls_version;
+        int i = v.indexOf('v');
+        if (i > 0) {
+          if (ctx.tls == null) { ctx.tls = new HashMap(); }
+          ctx.tls.version_protocol = v.substring(0, i).toLowerCase();
+          ctx.tls.version = v.substring(i + 1);
+          ctx.quadminers_network_blackbox.log.remove('tls_version');
+        }
+
+  ###########
+  ## Users ##
+  ###########
+  # Account names seen in clear-text protocols (FTP, IMAP, POP3, SMTP).
+  - script:
+      tag: script_user_name
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log != null
+      params:
+        fields: [user, ftp_user, imap_user, pop_user, smtp_user]
+      source: |
+        Map l = ctx.quadminers_network_blackbox.log;
+        for (String f : params.fields) {
+          if (!l.containsKey(f)) { continue; }
+          String u = l.get(f).toString();
+          if (ctx.user == null) { ctx.user = new HashMap(); ctx.user.name = u; }
+          if (ctx.related == null) { ctx.related = new HashMap(); }
+          if (ctx.related.user == null) { ctx.related.user = new ArrayList(); }
+          if (!ctx.related.user.contains(u)) { ctx.related.user.add(u); }
+        }
+
+  ##########################
+  ## session (flow record) ##
+  ##########################
+  - script:
+      tag: script_mac_addresses
+      description: smac/dmac to ECS MAC format (upper case, dash separated).
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log != null
+      params:
+        smac: source
+        dmac: destination
+      source: |
+        Map l = ctx.quadminers_network_blackbox.log;
+        for (String k : ['smac', 'dmac']) {
+          if (!l.containsKey(k)) { continue; }
+          String m = l.get(k).toString().toUpperCase().replace(':', '-');
+          if (m.length() != 17) { continue; }
+          String target = params.get(k);
+          if (ctx.get(target) == null) { ctx.put(target, new HashMap()); }
+          ctx.get(target).mac = m;
+          l.remove(k);
+        }
+  - set:
+      tag: set_event_category_session
+      field: event.category
+      value: [network]
+      if: ctx.quadminers_network_blackbox?.log?.type == 'session'
+  - set:
+      tag: set_event_type_session
+      field: event.type
+      value: [connection, end]
+      if: ctx.quadminers_network_blackbox?.log?.type == 'session'
+  - script:
+      tag: script_session_numbers
+      description: Convert session ratios and thread number; values that are not numbers are dropped.
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log?.type == 'session'
+      source: |
+        Map l = ctx.quadminers_network_blackbox.log;
+        for (String f : ['ratio', 't_ratio']) {
+          if (l.containsKey(f)) { try { l.put(f, Double.parseDouble(l.get(f).toString())); } catch (NumberFormatException e) { l.remove(f); } }
+        }
+        if (l.containsKey('thread')) { try { l.put('thread', Long.parseLong(l.get('thread').toString())); } catch (NumberFormatException e) { l.remove('thread'); } }
+
+  ###################################
+  ## system_* (appliance status)   ##
+  ###################################
+  - set:
+      tag: set_event_kind_metric
+      field: event.kind
+      value: metric
+      if: ctx.quadminers_network_blackbox?.log?.type != null && ctx.quadminers_network_blackbox.log.type.startsWith('system_')
+  - set:
+      tag: set_event_category_system
+      field: event.category
+      value: [host]
+      if: ctx.event?.kind == 'metric'
+  - set:
+      tag: set_event_type_system
+      field: event.type
+      value: [info]
+      if: ctx.event?.kind == 'metric'
+  - script:
+      tag: script_host_cpu_usage
+      description: host.cpu.usage (0-1) from the idle percentage.
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log?.type == 'system_cpu' && ctx.quadminers_network_blackbox?.log?.idle != null
+      source: |
+        double idle = ((Number) ctx.quadminers_network_blackbox.log.idle).doubleValue();
+        if (idle >= 0 && idle <= 100) {
+          if (ctx.host == null) { ctx.host = new HashMap(); }
+          if (ctx.host.cpu == null) { ctx.host.cpu = new HashMap(); }
+          ctx.host.cpu.usage = Math.round((100 - idle) * 10) / 1000.0;
+        }
+
+  ###############
+  ## audit_log ##
+  ###############
+  - script:
+      tag: script_strip_html
+      description: audit_log messages wrap values in <span> tags; keep only the text.
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log?.type == 'audit_log' && ctx.message != null
+      source: |
+        String m = ctx.message;
+        StringBuilder sb = new StringBuilder();
+        boolean inTag = false;
+        for (int i = 0; i < m.length(); i++) {
+          char ch = m.charAt(i);
+          if (ch == (char)'<') { inTag = true; continue; }
+          if (ch == (char)'>' && inTag) { inTag = false; continue; }
+          if (!inTag) { sb.append(ch); }
+        }
+        ctx.message = sb.toString();
+  - grok:
+      tag: grok_audit_login
+      field: message
+      patterns:
+        - '^User %{NOTSPACE:_tmp.audit_user}(?: \(%{IP:source.ip}\))? %{AUDIT_ACTION:_tmp.audit_action}'
+      pattern_definitions:
+        AUDIT_ACTION: 'logged in|logged out|login failed'
+      if: ctx.quadminers_network_blackbox?.log?.type == 'audit_log'
+      ignore_failure: true
+  - rename:
+      tag: rename_audit_category
+      field: quadminers_network_blackbox.log.category
+      target_field: quadminers_network_blackbox.log.audit_category
+      ignore_missing: true
+  - lowercase:
+      tag: lowercase_audit_level
+      field: quadminers_network_blackbox.log.level
+      target_field: log.level
+      ignore_missing: true
+  - remove:
+      tag: remove_audit_level
+      field: quadminers_network_blackbox.log.level
+      ignore_missing: true
+  - set:
+      tag: set_event_category_audit_authentication
+      field: event.category
+      value: [authentication]
+      if: ctx._tmp?.audit_action != null
+  - set:
+      tag: set_event_type_audit_login
+      field: event.type
+      value: [start]
+      if: ctx._tmp?.audit_action == 'logged in' || ctx._tmp?.audit_action == 'login failed'
+  - set:
+      tag: set_event_type_audit_logout
+      field: event.type
+      value: [end]
+      if: ctx._tmp?.audit_action == 'logged out'
+  - set:
+      tag: set_event_outcome_success
+      field: event.outcome
+      value: success
+      if: ctx._tmp?.audit_action == 'logged in' || ctx._tmp?.audit_action == 'logged out'
+  - set:
+      tag: set_event_outcome_failure
+      field: event.outcome
+      value: failure
+      if: ctx._tmp?.audit_action == 'login failed'
+  - set:
+      tag: set_user_name_audit
+      description: The account that tried to log in (the "user" key is "system" for failed logins).
+      field: user.name
+      copy_from: _tmp.audit_user
+      if: ctx._tmp?.audit_user != null
+  - append:
+      tag: append_related_user_audit
+      field: related.user
+      value: '{{{_tmp.audit_user}}}'
+      allow_duplicates: false
+      if: ctx._tmp?.audit_user != null
+  - set:
+      tag: set_event_category_audit_other
+      field: event.category
+      value: [configuration]
+      if: ctx.quadminers_network_blackbox?.log?.type == 'audit_log' && ctx._tmp?.audit_action == null
+  - set:
+      tag: set_event_type_audit_other
+      field: event.type
+      value: [access]
+      if: ctx.quadminers_network_blackbox?.log?.type == 'audit_log' && ctx._tmp?.audit_action == null
+
+  ###################
+  ## scenario_rule ##
+  ###################
+  - set:
+      tag: set_rule_name_scenario
+      field: rule.name
+      copy_from: quadminers_network_blackbox.log.scnr_name
+      if: ctx.quadminers_network_blackbox?.log?.scnr_name != null
+  - set:
+      tag: set_rule_id_scenario
+      field: rule.id
+      copy_from: quadminers_network_blackbox.log.scnr_id
+      if: ctx.quadminers_network_blackbox?.log?.scnr_id != null
+  - set:
+      tag: set_rule_ruleset_scenario
+      field: rule.ruleset
+      value: Scenario
+      if: ctx.quadminers_network_blackbox?.log?.type == 'scenario_rule'
+  - remove:
+      tag: remove_scenario_rule_ids
+      field:
+        - quadminers_network_blackbox.log.scnr_name
+        - quadminers_network_blackbox.log.scnr_id
+      ignore_missing: true
+  - convert:
+      tag: convert_scnr_ip
+      field: quadminers_network_blackbox.log.scnr_ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_scnr_ip_on_failure
+            field: quadminers_network_blackbox.log.scnr_ip
+            ignore_missing: true
+  - date:
+      tag: date_start_datetime
+      field: quadminers_network_blackbox.log.start_datetime
+      target_field: event.start
+      formats:
+        - UNIX
+      if: ctx.quadminers_network_blackbox?.log?.start_datetime != null
+      on_failure:
+        - remove:
+            tag: remove_event_start_datetime_on_failure
+            field: event.start
+            ignore_missing: true
+  - date:
+      tag: date_end_datetime
+      field: quadminers_network_blackbox.log.end_datetime
+      target_field: event.end
+      formats:
+        - UNIX
+      if: ctx.quadminers_network_blackbox?.log?.end_datetime != null
+      on_failure:
+        - remove:
+            tag: remove_event_end_datetime_on_failure
+            field: event.end
+            ignore_missing: true
+  - script:
+      tag: script_scenario_duration
+      description: duration is in seconds.
+      lang: painless
+      if: ctx.quadminers_network_blackbox?.log?.duration != null
+      source: |
+        try {
+          long d = Long.parseLong(ctx.quadminers_network_blackbox.log.duration.toString());
+          ctx.event.duration = d * 1000000000L;
+          ctx.quadminers_network_blackbox.log.remove('duration');
+        } catch (NumberFormatException e) {}
+  - remove:
+      tag: remove_scenario_datetimes
+      field:
+        - quadminers_network_blackbox.log.start_datetime
+        - quadminers_network_blackbox.log.end_datetime
+      ignore_missing: true
+      if: ctx.event?.start != null
+
+  ############
+  ## GeoIP  ##
+  ############
+  - geoip:
+      tag: geoip_source_ip
+      field: source.ip
+      target_field: source.geo
+      ignore_missing: true
+  - geoip:
+      tag: geoip_source_as
+      database_file: GeoLite2-ASN.mmdb
+      field: source.ip
+      target_field: source.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+  - rename:
+      tag: rename_source_as_asn
+      field: source.as.asn
+      target_field: source.as.number
+      ignore_missing: true
+  - rename:
+      tag: rename_source_as_organization_name
+      field: source.as.organization_name
+      target_field: source.as.organization.name
+      ignore_missing: true
+  - geoip:
+      tag: geoip_destination_ip
+      field: destination.ip
+      target_field: destination.geo
+      ignore_missing: true
+  - geoip:
+      tag: geoip_destination_as
+      database_file: GeoLite2-ASN.mmdb
+      field: destination.ip
+      target_field: destination.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+  - rename:
+      tag: rename_destination_as_asn
+      field: destination.as.asn
+      target_field: destination.as.number
+      ignore_missing: true
+  - rename:
+      tag: rename_destination_as_organization_name
+      field: destination.as.organization_name
+      target_field: destination.as.organization.name
+      ignore_missing: true
+
+  #############
+  ## related ##
+  #############
+  - append:
+      tag: append_related_ip_source
+      field: related.ip
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  - append:
+      tag: append_related_ip_destination
+      field: related.ip
+      value: '{{{destination.ip}}}'
+      allow_duplicates: false
+      if: ctx.destination?.ip != null
+  - append:
+      tag: append_related_hosts_dns
+      field: related.hosts
+      value: '{{{dns.question.name}}}'
+      allow_duplicates: false
+      if: ctx.dns?.question?.name != null
+  - append:
+      tag: append_related_hosts_url
+      field: related.hosts
+      value: '{{{url.domain}}}'
+      allow_duplicates: false
+      if: ctx.url?.domain != null
+  - append:
+      tag: append_related_hosts_tls_sni
+      field: related.hosts
+      value: '{{{tls.client.server_name}}}'
+      allow_duplicates: false
+      if: ctx.tls?.client?.server_name != null
+  - append:
+      tag: append_related_hosts_observer
+      field: related.hosts
+      value: '{{{observer.hostname}}}'
+      allow_duplicates: false
+      if: ctx.observer?.hostname != null
+
+  ##############################
+  ## Packet Detail console URL ##
+  ##############################
+  # Link from a packet_rule event to the NBB 5.5 packet detail page (/html/packet/detail.html),
+  # built only when the "NBB Console URL" integration setting is filled in (Endace pivot-link pattern).
+  # The link carries no token: it opens in a browser that is already logged in to NBB.
+  # NBB expects IPv4 addresses as little-endian integers and a time window of +/- 600 seconds.
+  - script:
+      tag: script_packet_detail_url
+      description: Build event.reference (NBB packet detail link) for packet_rule events.
+      lang: painless
+      if: >-
+        ctx._conf?.nbb_console_url instanceof String && ctx._conf.nbb_console_url != '' &&
+        ctx.quadminers_network_blackbox?.log?.type == 'packet_rule' &&
+        ctx.quadminers_network_blackbox?.log?.hash != null &&
+        ctx.source?.ip != null && ctx.destination?.ip != null
+      source: |
+        // Returns -1 for anything that is not a plain dotted IPv4 address
+        // (IPv6, including IPv4-mapped forms such as ::ffff:192.0.2.1); no link is built then.
+        long ipToLe(String ip) {
+          String[] p = ip.splitOnToken('.');
+          if (p.length != 4) { return -1L; }
+          long v = 0L;
+          for (int i = 3; i >= 0; i--) {
+            String s = p[i];
+            if (s.length() == 0 || s.length() > 3) { return -1L; }
+            for (int c = 0; c < s.length(); c++) {
+              if (!Character.isDigit(s.charAt(c))) { return -1L; }
+            }
+            long o = Long.parseLong(s);
+            if (o > 255) { return -1L; }
+            v = v * 256L + o;
+          }
+          return v;
+        }
+        long src = ipToLe(ctx.source.ip);
+        long dst = ipToLe(ctx.destination.ip);
+        if (src < 0 || dst < 0) { return; }
+        long t = ZonedDateTime.parse(ctx['@timestamp']).toEpochSecond();
+        String base = ctx._conf.nbb_console_url.trim();
+        while (base.endsWith('/')) { base = base.substring(0, base.length() - 1); }
+        Map l = ctx.quadminers_network_blackbox.log;
+        StringBuilder sb = new StringBuilder(base);
+        sb.append('/html/packet/detail.html?hash=').append(l.hash);
+        sb.append('&dpi_id=').append(l.containsKey('dvcid') ? l.dvcid : '');
+        sb.append('&src_ip=').append(src).append('&dst_ip=').append(dst);
+        sb.append('&src_port=').append(ctx.source.port != null ? ctx.source.port : '');
+        sb.append('&dst_port=').append(ctx.destination.port != null ? ctx.destination.port : '');
+        sb.append('&s_time=').append(t - 600).append('&e_time=').append(t + 600);
+        sb.append('&dir_name=&isolation=&is_response=&refer=Elastic');
+        ctx.event.reference = sb.toString();
+
+  ##############
+  ## Cleanup  ##
+  ##############
+  - remove:
+      tag: remove_temporary_fields
+      field:
+        - _tmp
+        - _conf
+      ignore_missing: true
+  - remove:
+      tag: remove_event_original
+      field: event.original
+      ignore_missing: true
+      if: ctx.tags == null || !ctx.tags.contains('preserve_original_event')
+  - script:
+      tag: script_drop_empty_fields
+      description: Drops null/empty values recursively.
+      lang: painless
+      source: |
+        boolean dropEmptyFields(Object object) {
+          if (object == null || object == '') {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+            return (((Map) object).size() == 0);
+          } else if (object instanceof List) {
+            ((List) object).removeIf(value -> dropEmptyFields(value));
+            return (((List) object).length == 0);
+          }
+          return false;
+        }
+        dropEmptyFields(ctx);
+  - set:
+      tag: set_pipeline_error_kind
+      field: event.kind
+      value: pipeline_error
+      if: ctx.error?.message != null
+  - append:
+      tag: append_preserve_original_event_on_error
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+
+on_failure:
+  - set:
+      field: event.kind
+      value: pipeline_error
+  - append:
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{#_ingest.on_failure_processor_tag}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{/_ingest.on_failure_processor_tag}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - append:
+      field: tags
+      value: preserve_original_event
+      allow_duplicates: false

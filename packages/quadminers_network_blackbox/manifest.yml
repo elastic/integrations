@@ -1,0 +1,57 @@
+format_version: 3.0.4
+name: quadminers_network_blackbox
+title: "Quad Miners Network Blackbox"
+version: 1.0.0
+source:
+  license: "Elastic-2.0"
+description: "Collect logs from Quad Miners Network Blackbox (NBB) with Elastic Agent."
+type: integration
+categories:
+  - security
+  - network
+conditions:
+  kibana:
+    version: "^8.13.0 || ^9.0.0"
+  elastic:
+    subscription: "basic"
+screenshots:
+  - src: /img/quadminers_network_blackbox-overview.png
+    title: Overview dashboard
+    size: 1600x2061
+    type: image/png
+  - src: /img/quadminers_network_blackbox-security-events.png
+    title: Security Event Analysis dashboard
+    size: 1600x2341
+    type: image/png
+  - src: /img/quadminers_network_blackbox-packet-detail.png
+    title: Packet Detail dashboard
+    size: 1600x997
+    type: image/png
+icons:
+  - src: /img/quadminers-logo.svg
+    title: Quad Miners logo
+    size: 32x32
+    type: image/svg+xml
+vars:
+  - name: nbb_console_url
+    type: text
+    title: NBB Console URL
+    description: |-
+      Base URL of the NBB web console, used to build a link from each event to the NBB packet detail view. Leave empty to disable the link. Example: https://nbb.example.com
+    multi: false
+    required: false
+    show_user: true
+policy_templates:
+  - name: quadminers_network_blackbox
+    title: Quad Miners Network Blackbox logs
+    description: Collect Network Blackbox logs sent over syslog.
+    inputs:
+      - type: udp
+        title: Collect NBB logs via UDP
+        description: Collecting NBB syslog over UDP.
+      - type: tcp
+        title: Collect NBB logs via TCP
+        description: Collecting NBB syslog over TCP.
+owner:
+  github: elastic/security-service-integrations
+  type: partner

@@ -1,0 +1,249 @@
+- name: quadminers_network_blackbox.log
+  type: group
+  description: Fields from Quad Miners Network Blackbox (NBB) logs that have no ECS equivalent.
+  fields:
+    - name: type
+      type: keyword
+      description: NBB log type (CEF Name), e.g. signature_rule, packet_rule, session, meta, system_cpu, audit_log.
+    - name: severity
+      type: keyword
+      description: Severity as sent in the CEF header (e.g. Low).
+    - name: device_model
+      type: keyword
+      description: NBB appliance model from the CEF Device Product field (e.g. M2400).
+    - name: app
+      type: keyword
+      description: Application identified by NBB, in the form protocol.application (e.g. DNS.DNS).
+    - name: dvcid
+      type: keyword
+      description: NBB device ID.
+    - name: sender_ip
+      type: ip
+      description: IP address of the host that sent the traffic, as reported by NBB.
+    - name: app_service_category
+      type: keyword
+      description: Service category of the application (e.g. Web, Mail, Download).
+    - name: dvc
+      type: keyword
+      description: Raw device IP when it could not be parsed as an IP address (e.g. message cut short).
+    - name: src
+      type: keyword
+      description: Raw source IP when it could not be parsed as an IP address.
+    - name: dst
+      type: keyword
+      description: Raw destination IP when it could not be parsed as an IP address.
+    - name: spt
+      type: keyword
+      description: Raw source port when it could not be parsed as a number.
+    - name: dpt
+      type: keyword
+      description: Raw destination port when it could not be parsed as a number.
+    - name: http_url
+      type: keyword
+      description: Raw HTTP host value when it could not be split into url.domain and url.port.
+    - name: http_path
+      type: keyword
+      description: Raw HTTP path value when it does not start with "/".
+    - name: in
+      type: long
+      description: Bytes counted by NBB in the "in" direction of the session.
+    - name: out
+      type: long
+      description: Bytes counted by NBB in the "out" direction of the session.
+    - name: in_pkts
+      type: long
+      description: Packets counted by NBB in the "in" direction of the session.
+    - name: out_pkts
+      type: long
+      description: Packets counted by NBB in the "out" direction of the session.
+    - name: priority
+      type: long
+      description: Rule priority (1 = critical, 2 = high, 3 = medium, 4 = low, 5 = informational).
+    - name: signature_severity
+      type: keyword
+      description: Severity defined in the signature (e.g. Critical, Major, Informational).
+    - name: threat_score
+      type: keyword
+      description: Raw NBB threat score when it could not be parsed as a number.
+    - name: rebuild_detect
+      type: keyword
+      description: Whether the detection came from a rebuilt (reassembled) session (Y/N).
+    - name: session_meta_uuid
+      type: keyword
+      description: NBB session identifier, used to look up the session and packets in NBB.
+    - name: pkt_enc_data
+      type: keyword
+      index: false
+      doc_values: false
+      description: Base64-encoded packet payload that triggered the detection. Stored but not searchable.
+    - name: pkt_enc_len
+      type: long
+      description: Length in bytes of the packet payload.
+    - name: ids_packet_length
+      type: long
+      description: Length of the matched content inside the packet.
+    - name: ids_packet_offset
+      type: long
+      description: Offset of the matched content inside the packet.
+    - name: hash
+      type: keyword
+      description: NBB session hash, used to look up the session in NBB.
+    - name: is_incompleted
+      type: boolean
+      description: Whether the session was still in progress when the event was generated.
+    - name: res_server
+      type: keyword
+      description: Server header of the HTTP response.
+    - name: tls_ja4
+      type: keyword
+      description: JA4 fingerprint of the TLS client.
+    - name: ssh_chash
+      type: keyword
+      description: HASSH fingerprint of the SSH client.
+    - name: ssh_shash
+      type: keyword
+      description: HASSH fingerprint of the SSH server.
+    - name: ssh_csig
+      type: keyword
+      description: SSH client banner (software version string).
+    - name: ssh_ssig
+      type: keyword
+      description: SSH server banner (software version string).
+    - name: ftp_cmd
+      type: keyword
+      description: FTP command seen in the session.
+    - name: ftp_user
+      type: keyword
+      description: FTP account name.
+    - name: imap_user
+      type: keyword
+      description: IMAP account name.
+    - name: pop_user
+      type: keyword
+      description: POP3 account name.
+    - name: smtp_user
+      type: keyword
+      description: SMTP account name.
+    - name: ftp_pass
+      type: keyword
+      description: FTP password captured in clear text.
+    - name: imap_pass
+      type: keyword
+      description: IMAP password captured in clear text.
+    - name: pop_pass
+      type: keyword
+      description: POP3 password captured in clear text.
+    - name: smtp_pass
+      type: keyword
+      description: SMTP password captured in clear text.
+    - name: telnet_request
+      type: keyword
+      description: Telnet input captured in the session.
+    - name: torrent_dht_did
+      type: keyword
+      description: BitTorrent DHT node ID.
+    - name: smac
+      type: keyword
+      description: Raw source MAC address when it is not in the expected format.
+    - name: dmac
+      type: keyword
+      description: Raw destination MAC address when it is not in the expected format.
+    - name: flags
+      type: keyword
+      description: TCP flags seen in the session, one position per flag (e.g. "...AP.S.").
+    - name: ratio
+      type: float
+      description: Session traffic ratio reported by NBB.
+    - name: t_ratio
+      type: float
+      description: Session ratio (t_ratio) reported by NBB.
+    - name: thread
+      type: long
+      description: NBB processing thread that handled the session.
+    - name: bps
+      type: long
+      description: Traffic on the capture port in bits per second.
+    - name: pps
+      type: long
+      description: Traffic on the capture port in packets per second.
+    - name: dvcport
+      type: keyword
+      description: NBB capture port number.
+    - name: cpu_system
+      type: long
+      description: CPU time used by the system, in percent.
+    - name: cpu_user
+      type: long
+      description: CPU time used by user processes, in percent.
+    - name: idle
+      type: long
+      description: Idle CPU time, in percent.
+    - name: iowait
+      type: long
+      description: CPU time waiting for I/O, in percent.
+    - name: mem_type
+      type: keyword
+      description: Memory type reported (e.g. memory).
+    - name: mem_total
+      type: long
+      description: Total memory in bytes.
+    - name: mem_used
+      type: long
+      description: Used memory in bytes.
+    - name: mem_free
+      type: long
+      description: Free memory in bytes.
+    - name: mem_cached
+      type: long
+      description: Cached memory in bytes.
+    - name: mem_use_per
+      type: long
+      description: Memory usage in percent.
+    - name: disk_partition
+      type: keyword
+      description: Disk partition (mount point).
+    - name: disk_total
+      type: long
+      description: Total size of the partition in bytes.
+    - name: disk_used
+      type: long
+      description: Used space of the partition in bytes.
+    - name: disk_free
+      type: long
+      description: Free space of the partition in bytes.
+    - name: disk_use_per
+      type: long
+      description: Disk usage of the partition in percent.
+    - name: audit_category
+      type: keyword
+      description: Audit log category (e.g. Login, Logout, Packet Detail View, QSearch).
+    - name: detect_type
+      type: keyword
+      description: "Scenario event type, trigger (a step matched) or detect (the whole scenario matched)."
+    - name: evidence_id
+      type: keyword
+      description: Scenario evidence ID in NBB.
+    - name: rule_name
+      type: keyword
+      description: Name of the rule that matched as part of the scenario.
+    - name: rule_type
+      type: keyword
+      description: Type of the rule that matched as part of the scenario (e.g. threat).
+    - name: scnr_ip
+      type: ip
+      description: Host the scenario was tracked for.
+    - name: duration
+      type: keyword
+      description: Raw scenario duration when it could not be parsed as a number.
+    - name: start_datetime
+      type: keyword
+      description: Raw scenario start time when it could not be parsed.
+    - name: end_datetime
+      type: keyword
+      description: Raw scenario end time when it could not be parsed.
+    - name: user
+      type: keyword
+      description: Account that performed the action as reported by NBB ("system" for failed logins).
+    - name: dns_query_length
+      type: long
+      description: Number of characters in the DNS query name. Very long names can indicate DNS tunneling.

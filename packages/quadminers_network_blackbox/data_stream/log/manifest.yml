@@ -1,0 +1,151 @@
+title: "Network Blackbox logs"
+type: logs
+streams:
+  - input: udp
+    title: "Network Blackbox logs via UDP"
+    description: |-
+      Collect Network Blackbox (NBB) logs sent over syslog (UDP).
+    template_path: udp.yml.hbs
+    vars:
+      - name: listen_address
+        type: text
+        title: Listen Address
+        description: |-
+          Bind address for the UDP listener. Use 0.0.0.0 to listen on all interfaces.
+        required: true
+        show_user: true
+        default: 0.0.0.0
+      - name: listen_port
+        type: integer
+        title: Listen Port
+        description: |-
+          UDP port to listen on. Set the same port as the syslog destination configured in NBB.
+        required: true
+        show_user: true
+        default: 9514
+      - name: tags
+        type: text
+        title: Tags
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - quadminers_network_blackbox-log
+          - forwarded
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: |-
+          Preserves a raw copy of the original event, added to the field `event.original`.
+        required: true
+        show_user: true
+        default: false
+      - name: max_message_size
+        type: text
+        title: Max Message Size
+        description: |-
+          The maximum size of a message received over UDP.
+        required: false
+        show_user: false
+        default: 10KiB
+      - name: processors
+        type: yaml
+        title: Processors
+        description: |-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        required: false
+        show_user: false
+  - input: tcp
+    title: "Network Blackbox logs via TCP"
+    description: |-
+      Collect Network Blackbox (NBB) logs sent over syslog (TCP).
+    template_path: tcp.yml.hbs
+    enabled: false
+    vars:
+      - name: listen_address
+        type: text
+        title: Listen Address
+        description: |-
+          Bind address for the TCP listener. Use 0.0.0.0 to listen on all interfaces.
+        required: true
+        show_user: true
+        default: 0.0.0.0
+      - name: listen_port
+        type: integer
+        title: Listen Port
+        description: |-
+          TCP port to listen on. Set the same port as the syslog destination configured in NBB.
+        required: true
+        show_user: true
+        default: 9514
+      - name: tags
+        type: text
+        title: Tags
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - quadminers_network_blackbox-log
+          - forwarded
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: |-
+          Preserves a raw copy of the original event, added to the field `event.original`.
+        required: true
+        show_user: true
+        default: false
+      - name: framing
+        type: text
+        title: Framing
+        description: |-
+          Specify the framing used to split incoming events. Can be one of `delimiter` or `rfc6587`.
+        required: false
+        show_user: false
+        default: delimiter
+      - name: line_delimiter
+        type: text
+        title: Line Delimiter
+        description: |-
+          Specify the characters used to split the incoming events when framing is `delimiter`. Leave empty to use the default (newline).
+        required: false
+        show_user: false
+      - name: max_message_size
+        type: text
+        title: Max Message Size
+        description: |-
+          The maximum size of a message received over TCP.
+        required: false
+        show_user: false
+        default: 50KiB
+      - name: max_connections
+        type: integer
+        title: Max Connections
+        description: |-
+          The maximum number of connections to accept at any given point in time.
+        required: false
+        show_user: false
+      - name: timeout
+        type: text
+        title: Timeout
+        description: |-
+          The duration of inactivity before a remote connection is closed. Valid time units are ns, us, ms, s, m, h.
+        required: false
+        show_user: false
+      - name: ssl
+        type: yaml
+        title: SSL Configuration
+        description: |-
+          SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+        required: false
+        show_user: false
+        default: |
+          #certificate: "/etc/server/cert.pem"
+          #key: "/etc/server/key.pem"
+      - name: processors
+        type: yaml
+        title: Processors
+        description: |-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        required: false
+        show_user: false
