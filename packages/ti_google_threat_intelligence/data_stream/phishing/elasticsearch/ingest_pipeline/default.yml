@@ -307,6 +307,21 @@ processors:
       value: '{{{gti.phishing.attributes.md5}}}'
       allow_duplicates: false
   - rename:
+      field: json.data.attributes.sha1
+      tag: rename_data_attributes_sha1_b2bd5b1b
+      target_field: gti.phishing.attributes.sha1
+      ignore_missing: true
+  - set:
+      field: threat.indicator.file.hash.sha1
+      tag: set_threat_indicator_file_hash_sha1_from_phishing_attributes_sha1_b2bd5b1b
+      copy_from: gti.phishing.attributes.sha1
+      ignore_empty_value: true
+  - append:
+      field: related.hash
+      tag: append_data_attributes_sha1_into_related_hash_b2bd5b1b
+      value: '{{{gti.phishing.attributes.sha1}}}'
+      allow_duplicates: false
+  - rename:
       field: json.data.attributes.meaningful_name
       tag: rename_data_attributes_meaningful_name_6cabdb74
       target_field: gti.phishing.attributes.meaningful_name

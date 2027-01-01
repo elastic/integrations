@@ -188,15 +188,15 @@ In addition to the GTI detection rules described above, Elastic ships built-in *
 | Installed from | Add Elastic Rules → Google Threat Intelligence | Add Elastic Rules → Threat Intel |
 | Indicator source | GTI only (`logs-ti_google_threat_intelligence_latest.dest_*`) | All installed Threat Intelligence integrations (`logs-ti_*`, `filebeat-*`) |
 | Indicator types | File, IP, URL, Domain (Threat List and IOC Stream), Vulnerability | File hash, IP, URL, Email, Windows Registry |
-| Hash event fields matched | `file.hash.sha256`, `email.attachments.file.hash.sha256` | md5, sha1, and sha256 on `file`, `process`, and `dll` |
-| URL fields | `url.original` | Uses `url.full` in the event query and also maps `url.original` |
+| Hash event fields matched | md5, sha1, and sha256 on `file`, `process`, and `dll`, plus `email.attachments.file.hash.sha256` | md5, sha1, and sha256 on `file`, `process`, and `dll` |
+| URL fields | `url.full` and `url.original` | `url.full` and `url.original` |
 | GTI enrichment fields on alerts (`gti.threat.indicator.*`: verdict, severity, threat score, attributes; `gti.vulnerability`) | Yes | No (ECS `threat.indicator.*` fields only) |
 | Feeds GTI enrichment dashboards (`Threat Intelligence`, `Adversary Intelligence`, `IOC Stream Threat Intelligence`, `Vulnerability Intelligence`) | Yes | No |
 
 **Which to use:**
 
 - Use the **GTI detection rules** if you want alerts to populate GTI's enrichment dashboards, need Domain or Vulnerability matching, or want GTI-specific fields attached to alerts. The GTI alert transforms read alerts tagged `Google Threat Intelligence` and populate the `Threat Intelligence`, `Adversary Intelligence`, `IOC Stream Threat Intelligence`, and `Vulnerability Intelligence` dashboards. Alerts from the built-in Threat Intel rules do not have this tag, so the GTI alert transforms do not copy them into the enriched GTI data streams.
-- Use the **built-in Indicator Match rules** if you want a single rule set that covers all of your installed Threat Intelligence integrations, not just GTI, or need the broader hash coverage for `process` and `dll` fields.
+- Use the **built-in Indicator Match rules** if you want a single rule set that covers all of your installed Threat Intelligence integrations, not just GTI, or need Email and Windows Registry matching.
 - If you enable both, expect duplicate alerts for File, IP, and URL matches against GTI indicators. To avoid this, turn off the overlapping built-in rules, add a rule exception, or duplicate the built-in rule and add `and not event.module: ti_google_threat_intelligence` to its threat query so it excludes GTI indicators.
 
 The built-in Threat Intel rules exclude documents with `labels.is_ioc_transform_source: "true"`. This package sets that label on its raw source data streams alongside the deprecated `labels.is_transform_source` field so the built-in rules only match the GTI latest transform destination indices. Older source backing indices (all but each source data stream's write index at upgrade time) are not relabeled and can keep matching the built-in rules until their documents age out of the rules' 30-day window.
@@ -404,6 +404,7 @@ An example event for `cryptominer` looks as following:
 | gti.cryptominer.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.cryptominer.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.cryptominer.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.cryptominer.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.cryptominer.attributes.tags | A list of representative attributes. | keyword |
 | gti.cryptominer.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.cryptominer.attributes.title | The webpage title. | keyword |
@@ -1624,6 +1625,7 @@ An example event for `first_stage_delivery_vectors` looks as following:
 | gti.first_stage_delivery_vectors.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.first_stage_delivery_vectors.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.first_stage_delivery_vectors.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.first_stage_delivery_vectors.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.first_stage_delivery_vectors.attributes.tags | A list of representative attributes. | keyword |
 | gti.first_stage_delivery_vectors.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.first_stage_delivery_vectors.attributes.title | The webpage title. | keyword |
@@ -1850,6 +1852,7 @@ An example event for `infostealer` looks as following:
 | gti.infostealer.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.infostealer.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.infostealer.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.infostealer.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.infostealer.attributes.tags | A list of representative attributes. | keyword |
 | gti.infostealer.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.infostealer.attributes.title | The webpage title. | keyword |
@@ -1944,20 +1947,6 @@ An example event for `ioc_stream` looks as following:
         "type": [
             "indicator"
         ]
-    },
-    "file": {
-        "attributes": [
-            "Password[1].htm"
-        ],
-        "extension": "js",
-        "hash": {
-            "md5": "1e1d23c4e7524bc15a0b3ced0caf9ffc",
-            "sha1": "4e234b019b77a4f04c168734a60e0b1883989215",
-            "sha256": "841d999a7a7f0b2cd8bc21e6550fedee985bf53a530fef1033d1c4810b0be5bc"
-        },
-        "mime_type": "text/plain",
-        "name": "Password[1].htm",
-        "type": "JavaScript"
     },
     "gti": {
         "ioc_stream": {
@@ -2079,8 +2068,17 @@ An example event for `ioc_stream` looks as following:
         "indicator": {
             "file": {
                 "hash": {
-                    "sha256": "841d999a7a7f0b2cd8bc21e6550fedee985bf53a530fef1033d1c4810b0be5bc"
-                }
+                    "sha256": "841d999a7a7f0b2cd8bc21e6550fedee985bf53a530fef1033d1c4810b0be5bc",
+                    "md5": "1e1d23c4e7524bc15a0b3ced0caf9ffc",
+                    "sha1": "4e234b019b77a4f04c168734a60e0b1883989215"
+                },
+                "attributes": [
+                    "Password[1].htm"
+                ],
+                "extension": "js",
+                "mime_type": "text/plain",
+                "name": "Password[1].htm",
+                "type": "JavaScript"
             },
             "first_seen": "2024-02-09T20:53:13.000Z",
             "id": [
@@ -2609,6 +2607,7 @@ An example event for `iot` looks as following:
 | gti.iot.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.iot.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.iot.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.iot.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.iot.attributes.tags | A list of representative attributes. | keyword |
 | gti.iot.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.iot.attributes.title | The webpage title. | keyword |
@@ -2835,6 +2834,7 @@ An example event for `linux` looks as following:
 | gti.linux.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.linux.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.linux.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.linux.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.linux.attributes.tags | A list of representative attributes. | keyword |
 | gti.linux.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.linux.attributes.title | The webpage title. | keyword |
@@ -3063,6 +3063,7 @@ An example event for `malicious_network_infrastructure` looks as following:
 | gti.malicious_network_infrastructure.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.malicious_network_infrastructure.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.malicious_network_infrastructure.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.malicious_network_infrastructure.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.malicious_network_infrastructure.attributes.tags | A list of representative attributes. | keyword |
 | gti.malicious_network_infrastructure.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.malicious_network_infrastructure.attributes.title | The webpage title. | keyword |
@@ -3291,6 +3292,7 @@ An example event for `malware` looks as following:
 | gti.malware.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.malware.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.malware.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.malware.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.malware.attributes.tags | A list of representative attributes. | keyword |
 | gti.malware.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.malware.attributes.title | The webpage title. | keyword |
@@ -3517,6 +3519,7 @@ An example event for `mobile` looks as following:
 | gti.mobile.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.mobile.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.mobile.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.mobile.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.mobile.attributes.tags | A list of representative attributes. | keyword |
 | gti.mobile.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.mobile.attributes.title | The webpage title. | keyword |
@@ -3743,6 +3746,7 @@ An example event for `osx` looks as following:
 | gti.osx.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.osx.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.osx.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.osx.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.osx.attributes.tags | A list of representative attributes. | keyword |
 | gti.osx.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.osx.attributes.title | The webpage title. | keyword |
@@ -3969,6 +3973,7 @@ An example event for `phishing` looks as following:
 | gti.phishing.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.phishing.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.phishing.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.phishing.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.phishing.attributes.tags | A list of representative attributes. | keyword |
 | gti.phishing.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.phishing.attributes.title | The webpage title. | keyword |
@@ -4195,6 +4200,7 @@ An example event for `ransomware` looks as following:
 | gti.ransomware.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.ransomware.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.ransomware.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.ransomware.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.ransomware.attributes.tags | A list of representative attributes. | keyword |
 | gti.ransomware.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.ransomware.attributes.title | The webpage title. | keyword |
@@ -4421,6 +4427,7 @@ An example event for `threat_actor` looks as following:
 | gti.threat_actor.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.threat_actor.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.threat_actor.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.threat_actor.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.threat_actor.attributes.tags | A list of representative attributes. | keyword |
 | gti.threat_actor.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.threat_actor.attributes.title | The webpage title. | keyword |
@@ -4647,6 +4654,7 @@ An example event for `trending` looks as following:
 | gti.trending.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.trending.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.trending.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.trending.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.trending.attributes.tags | A list of representative attributes. | keyword |
 | gti.trending.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.trending.attributes.title | The webpage title. | keyword |
@@ -5284,6 +5292,7 @@ An example event for `vulnerability_weaponization` looks as following:
 | gti.vulnerability_weaponization.attributes.outgoing_links | Containing links to different domains. | keyword |
 | gti.vulnerability_weaponization.attributes.positives | The number of security engines that flagged the entity as malicious. | long |
 | gti.vulnerability_weaponization.attributes.regional_internet_registry | One of the current RIRs. | keyword |
+| gti.vulnerability_weaponization.attributes.sha1 | The file's SHA-1 hash. | keyword |
 | gti.vulnerability_weaponization.attributes.tags | A list of representative attributes. | keyword |
 | gti.vulnerability_weaponization.attributes.times_submitted | The number of times the entity has been submitted for analysis. | long |
 | gti.vulnerability_weaponization.attributes.title | The webpage title. | keyword |

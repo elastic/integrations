@@ -473,7 +473,7 @@ processors:
       target_field: gti.ioc_stream.attributes.exiftool.mime.type
       ignore_missing: true
   - set:
-      field: file.mime_type
+      field: threat.indicator.file.mime_type
       tag: set_file_mime_type_from_ioc_stream_attributes_exiftool_mime_type_b89a486a
       copy_from: gti.ioc_stream.attributes.exiftool.mime.type
       ignore_empty_value: true
@@ -546,7 +546,7 @@ processors:
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - set:
-      field: file.mtime
+      field: threat.indicator.file.mtime
       tag: set_file_mtime_from_ioc_stream_attributes_exiftool_timestamp_99582916
       copy_from: gti.ioc_stream.attributes.exiftool.timestamp
       ignore_empty_value: true
@@ -1028,7 +1028,7 @@ processors:
       target_field: gti.ioc_stream.attributes.md5
       ignore_missing: true
   - set:
-      field: file.hash.md5
+      field: threat.indicator.file.hash.md5
       tag: set_file_hash_md5_from_ioc_stream_attributes_md5_073d2ef9
       copy_from: gti.ioc_stream.attributes.md5
       ignore_empty_value: true
@@ -1038,7 +1038,7 @@ processors:
       target_field: gti.ioc_stream.attributes.meaningful_name
       ignore_missing: true
   - set:
-      field: file.name
+      field: threat.indicator.file.name
       tag: set_file_name_from_ioc_stream_attributes_meaningful_name_c5b72e68
       copy_from: gti.ioc_stream.attributes.meaningful_name
       ignore_empty_value: true
@@ -1048,7 +1048,7 @@ processors:
       if: ctx.json?.attributes?.names instanceof List
       processor:
         append:
-          field: file.attributes
+          field: threat.indicator.file.attributes
           tag: append_attributes_names_into_file_attributes_446ff0f3
           value: '{{{_ingest._value}}}'
           allow_duplicates: false
@@ -1243,7 +1243,7 @@ processors:
       target_field: gti.ioc_stream.attributes.sha1
       ignore_missing: true
   - set:
-      field: file.hash.sha1
+      field: threat.indicator.file.hash.sha1
       tag: set_file_hash_sha1_from_ioc_stream_attributes_sha1_f14e5e18
       copy_from: gti.ioc_stream.attributes.sha1
       ignore_empty_value: true
@@ -1253,7 +1253,7 @@ processors:
       target_field: gti.ioc_stream.attributes.sha256
       ignore_missing: true
   - set:
-      field: file.hash.sha256
+      field: threat.indicator.file.hash.sha256
       tag: set_file_hash_sha256_from_ioc_stream_attributes_sha256_780dd82d
       copy_from: gti.ioc_stream.attributes.sha256
       ignore_empty_value: true
@@ -2338,7 +2338,7 @@ processors:
       target_field: gti.ioc_stream.attributes.type_description
       ignore_missing: true
   - set:
-      field: file.type
+      field: threat.indicator.file.type
       tag: set_file_type_from_ioc_stream_attributes_type_description_52afb1cb
       copy_from: gti.ioc_stream.attributes.type_description
       ignore_empty_value: true
@@ -2348,7 +2348,7 @@ processors:
       target_field: gti.ioc_stream.attributes.type_extension
       ignore_missing: true
   - set:
-      field: file.extension
+      field: threat.indicator.file.extension
       tag: set_file_extension_from_ioc_stream_attributes_type_extension_2325e25e
       copy_from: gti.ioc_stream.attributes.type_extension
       ignore_empty_value: true
@@ -2384,11 +2384,6 @@ processors:
       tag: rename_attributes_url_7c560dba
       target_field: gti.ioc_stream.attributes.url
       ignore_missing: true
-  - set:
-      field: url.full
-      tag: set_url_full_from_ioc_stream_attributes_url_88d11a60
-      copy_from: gti.ioc_stream.attributes.url
-      ignore_empty_value: true
   - date:
       field: json.attributes.whois_date
       tag: date_attributes_whois_date_4f5e4d64
@@ -2595,24 +2590,25 @@ processors:
       tag: set_threat_indicator_url_original_from_ransomware_attributes_url_a48db1dc
       copy_from: gti.ioc_stream.attributes.url
       ignore_empty_value: true
-  - set:
-      field: threat.indicator.url.full
-      tag: set_threat_indicator_url_full_from_url_original_c0a310e4
-      copy_from: threat.indicator.url.original
-      ignore_empty_value: true
   - uri_parts:
       field: threat.indicator.url.original
       tag: uri_parts_url_original_be2411f5
+      target_field: threat.indicator.url
       ignore_missing: true
       on_failure:
         - append:
             tag: append_error_message_701601a5
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: threat.indicator.url.full
+      tag: set_threat_indicator_url_full_from_url_original_c0a310e4
+      copy_from: threat.indicator.url.original
+      ignore_empty_value: true
   - append:
       field: related.hosts
       tag: append_data_url_domain_into_related_host_410be38f
-      value: '{{{url.domain}}}'
+      value: '{{{threat.indicator.url.domain}}}'
       allow_duplicates: false
   - set:
       field: threat.indicator.geo.country_iso_code

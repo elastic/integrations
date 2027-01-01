@@ -318,6 +318,21 @@ processors:
       value: '{{{gti.iot.attributes.md5}}}'
       allow_duplicates: false
   - rename:
+      field: json.data.attributes.sha1
+      tag: rename_data_attributes_sha1_1c5d774e
+      target_field: gti.iot.attributes.sha1
+      ignore_missing: true
+  - set:
+      field: threat.indicator.file.hash.sha1
+      tag: set_threat_indicator_file_hash_sha1_from_iot_attributes_sha1_1c5d774e
+      copy_from: gti.iot.attributes.sha1
+      ignore_empty_value: true
+  - append:
+      field: related.hash
+      tag: append_data_attributes_sha1_into_related_hash_1c5d774e
+      value: '{{{gti.iot.attributes.sha1}}}'
+      allow_duplicates: false
+  - rename:
       field: json.data.attributes.meaningful_name
       tag: rename_data_attributes_meaningful_name_2c5b8455
       target_field: gti.iot.attributes.meaningful_name

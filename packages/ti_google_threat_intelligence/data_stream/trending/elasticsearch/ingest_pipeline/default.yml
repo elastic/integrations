@@ -307,6 +307,21 @@ processors:
       value: '{{{gti.trending.attributes.md5}}}'
       allow_duplicates: false
   - rename:
+      field: json.data.attributes.sha1
+      tag: rename_data_attributes_sha1_b28a7b9b
+      target_field: gti.trending.attributes.sha1
+      ignore_missing: true
+  - set:
+      field: threat.indicator.file.hash.sha1
+      tag: set_threat_indicator_file_hash_sha1_from_trending_attributes_sha1_b28a7b9b
+      copy_from: gti.trending.attributes.sha1
+      ignore_empty_value: true
+  - append:
+      field: related.hash
+      tag: append_data_attributes_sha1_into_related_hash_b28a7b9b
+      value: '{{{gti.trending.attributes.sha1}}}'
+      allow_duplicates: false
+  - rename:
       field: json.data.attributes.meaningful_name
       tag: rename_data_attributes_meaningful_name_ce4c5565
       target_field: gti.trending.attributes.meaningful_name
