@@ -1,0 +1,132 @@
+- name: onepassword
+  type: group
+  fields:
+    - name: insert_time
+      type: date
+      description: When 1Password stored the event. The event time, create_time, is in @timestamp.
+    - name: category
+      type: keyword
+      description: The category of the event, such as vault, user, group, sign-in or vault-item-usage.
+    - name: outcome
+      type: group
+      fields:
+        - name: result
+          type: keyword
+          description: The result of the action, one of success, failure, report or timeout.
+        - name: reason
+          type: keyword
+          description: Why the action had this result, such as firewall-rule-blocked.
+    - name: actor
+      type: group
+      fields:
+        - name: type
+          type: keyword
+          description: The type of the actor, such as user or oauth-app.
+        - name: linked_account
+          type: group
+          fields:
+            - name: id
+              type: keyword
+              description: The ID of the account linked to the actor's account.
+            - name: name
+              type: keyword
+              description: The name of the linked account.
+            - name: state
+              type: keyword
+              description: The state of the linked account.
+            - name: type
+              type: keyword
+              description: The type of the linked account.
+            - name: domain
+              type: keyword
+              description: The domain of the linked account.
+    - name: context
+      type: group
+      fields:
+        - name: origin
+          type: keyword
+          description: Where the event originated.
+        - name: client
+          type: group
+          fields:
+            - name: name
+              type: keyword
+              description: The name of the 1Password app used.
+            - name: version
+              type: keyword
+              description: The version of the 1Password app used.
+        - name: device
+          type: group
+          fields:
+            - name: name
+              type: keyword
+              description: The name of the device used.
+        - name: session
+          type: group
+          fields:
+            - name: id
+              type: keyword
+              description: The ID of the session used.
+            - name: login_time
+              type: date
+              description: When the session started.
+    - name: targets
+      type: group
+      fields:
+        - name: type
+          type: keyword
+          description: The type of the target, such as vault, vault-item, user, group, sign-in or service-account.
+        - name: id
+          type: keyword
+          description: The ID of the target.
+        - name: payload
+          type: flattened
+          description: The details of the target. Its fields depend on the target type.
+    - name: vault
+      type: group
+      fields:
+        - name: id
+          type: keyword
+          description: The ID of the first vault target.
+        - name: type
+          type: keyword
+          description: The type of the first vault target.
+    - name: item
+      type: group
+      fields:
+        - name: id
+          type: keyword
+          description: The ID of the first vault item target.
+        - name: version
+          type: long
+          description: The version of the first vault item target.
+    - name: sign_in
+      type: group
+      fields:
+        - name: stage
+          type: keyword
+          description: The sign-in stage the attempt reached, one of firewall, client-version, credentials, sso or mfa.
+        - name: factor
+          type: keyword
+          description: The second factor used at the mfa stage, such as totp, webauthn, duo, email-code or device-secret.
+        - name: firewall_rule_type
+          type: keyword
+          description: The type of the firewall rule that matched, one of ip, continent, country, anonymous or all.
+        - name: firewall_rule_value
+          type: keyword
+          description: The value of the firewall rule that matched, such as a country code or an IP address.
+    - name: diff
+      type: group
+      fields:
+        - name: type
+          type: keyword
+          description: The type of change.
+        - name: old_value
+          type: flattened
+          description: The value before the change.
+        - name: new_value
+          type: flattened
+          description: The value after the change.
+    - name: correlation_id
+      type: keyword
+      description: The ID shared by events that are part of the same operation.
