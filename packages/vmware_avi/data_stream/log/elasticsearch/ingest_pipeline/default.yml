@@ -1,0 +1,567 @@
+---
+description: Pipeline for processing VMware NSX Advanced Load Balancer (Avi) Logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- grok:
+    field: event.original
+    patterns:
+    - ^(?:<%{NONNEGINT:log.syslog.priority:long}>)?%{DATA:vmware_avi.log.syslog_header} ?(?=\{)%{GREEDYDATA:vmware_avi.log.json_raw}$
+    tag: grok_event_original_42240713
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_grok_event_original_42240713_5edd5347
+- json:
+    field: vmware_avi.log.json_raw
+    target_field: vmware_avi.log
+    tag: json_vmware_avi_log_json_raw_101d010e
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_vmware_avi_log_json_raw_101d010e_9dd4e846
+- remove:
+    field: vmware_avi.log.json_raw
+    ignore_missing: true
+    tag: remove_vmware_avi_log_json_raw_37f74308
+- date:
+    field: vmware_avi.log.report_timestamp
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.vmware_avi?.log?.report_timestamp != null
+    tag: date_vmware_avi_log_report_timestamp_d892eec4
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_vmware_avi_log_report_timestamp_d892eec4_a39e0437
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: source.ip
+    copy_from: vmware_avi.log.client_ip
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.client_ip != null
+    tag: set_source_ip_5ada74d1
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_87366afc
+    on_failure:
+    - remove:
+        field: source.ip
+        ignore_missing: true
+        tag: remove_bad_source_ip_11197783
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_87366afc_29ebd738
+- set:
+    field: source.port
+    copy_from: vmware_avi.log.client_src_port
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.client_src_port != null
+    tag: set_source_port_e64c3bd9
+- convert:
+    field: source.port
+    type: long
+    ignore_missing: true
+    tag: convert_source_port_00b5cd69
+    on_failure:
+    - remove:
+        field: source.port
+        ignore_missing: true
+        tag: remove_bad_source_port_0c78b2d1
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_port_00b5cd69_40a243c9
+- set:
+    field: destination.ip
+    copy_from: vmware_avi.log.vs_ip
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.vs_ip != null
+    tag: set_destination_ip_f16497cc
+- convert:
+    field: destination.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_destination_ip_3f73e35a
+    on_failure:
+    - remove:
+        field: destination.ip
+        ignore_missing: true
+        tag: remove_bad_destination_ip_340bc3c2
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_destination_ip_3f73e35a_c992cc02
+- set:
+    field: server.ip
+    copy_from: vmware_avi.log.server_ip
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.server_ip != null
+    tag: set_server_ip_3a2312ba
+- convert:
+    field: server.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_server_ip_366aabca
+    on_failure:
+    - remove:
+        field: server.ip
+        ignore_missing: true
+        tag: remove_bad_server_ip_57761fbd
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_server_ip_366aabca_c8e1b902
+- set:
+    field: http.request.method
+    copy_from: vmware_avi.log.method
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.method != null
+    tag: set_http_request_method_caa3d6b6
+- convert:
+    field: http.request.method
+    type: string
+    ignore_missing: true
+    tag: convert_http_request_method_b16d471d
+    on_failure:
+    - remove:
+        field: http.request.method
+        ignore_missing: true
+        tag: remove_bad_http_request_method_25d8cbf5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_request_method_b16d471d_05fa30b6
+- set:
+    field: url.path
+    copy_from: vmware_avi.log.uri_path
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.uri_path != null
+    tag: set_url_path_e8367c82
+- convert:
+    field: url.path
+    type: string
+    ignore_missing: true
+    tag: convert_url_path_ea056e60
+    on_failure:
+    - remove:
+        field: url.path
+        ignore_missing: true
+        tag: remove_bad_url_path_0ec3aefa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_path_ea056e60_927e6110
+- set:
+    field: url.query
+    copy_from: vmware_avi.log.uri_query
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.uri_query != null
+    tag: set_url_query_9d5fec70
+- convert:
+    field: url.query
+    type: string
+    ignore_missing: true
+    tag: convert_url_query_2da75cf8
+    on_failure:
+    - remove:
+        field: url.query
+        ignore_missing: true
+        tag: remove_bad_url_query_16046ce1
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_query_2da75cf8_88c4c10d
+- set:
+    field: url.domain
+    copy_from: vmware_avi.log.host
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.host != null
+    tag: set_url_domain_a7f9e2a9
+- convert:
+    field: url.domain
+    type: string
+    ignore_missing: true
+    tag: convert_url_domain_f93be1c6
+    on_failure:
+    - remove:
+        field: url.domain
+        ignore_missing: true
+        tag: remove_bad_url_domain_691b87f6
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_domain_f93be1c6_7cc6fe3c
+- set:
+    field: http.response.status_code
+    copy_from: vmware_avi.log.response_code
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.response_code != null
+    tag: set_http_response_status_code_bfdb873e
+- convert:
+    field: http.response.status_code
+    type: long
+    ignore_missing: true
+    tag: convert_http_response_status_code_ac5b3e66
+    on_failure:
+    - remove:
+        field: http.response.status_code
+        ignore_missing: true
+        tag: remove_bad_http_response_status_code_9c1ae35d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_response_status_code_ac5b3e66_dae904ae
+- set:
+    field: http.request.bytes
+    copy_from: vmware_avi.log.request_length
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.request_length != null
+    tag: set_http_request_bytes_ac5bb95f
+- convert:
+    field: http.request.bytes
+    type: long
+    ignore_missing: true
+    tag: convert_http_request_bytes_8e47b5bd
+    on_failure:
+    - remove:
+        field: http.request.bytes
+        ignore_missing: true
+        tag: remove_bad_http_request_bytes_39c1d8d5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_request_bytes_8e47b5bd_df3b08d6
+- set:
+    field: http.response.bytes
+    copy_from: vmware_avi.log.response_length
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.response_length != null
+    tag: set_http_response_bytes_44c8a9a6
+- convert:
+    field: http.response.bytes
+    type: long
+    ignore_missing: true
+    tag: convert_http_response_bytes_87b294b1
+    on_failure:
+    - remove:
+        field: http.response.bytes
+        ignore_missing: true
+        tag: remove_bad_http_response_bytes_a6b6f77f
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_http_response_bytes_87b294b1_7467f5b8
+- set:
+    field: user_agent.original
+    copy_from: vmware_avi.log.user_agent
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.user_agent != null
+    tag: set_user_agent_original_b5b111b1
+- convert:
+    field: user_agent.original
+    type: string
+    ignore_missing: true
+    tag: convert_user_agent_original_801b63fd
+    on_failure:
+    - remove:
+        field: user_agent.original
+        ignore_missing: true
+        tag: remove_bad_user_agent_original_ed38481d
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_agent_original_801b63fd_b47f24f4
+- set:
+    field: event.action
+    copy_from: vmware_avi.log.event_id
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.event_id != null
+    tag: set_event_action_6a6c77fe
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: message
+    copy_from: vmware_avi.log.event_description
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.event_description != null
+    tag: set_message_a2cb8c40
+- set:
+    field: event.id
+    copy_from: vmware_avi.log.log_id
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.log_id != null
+    tag: set_event_id_ca5e1d3d
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: service.name
+    copy_from: vmware_avi.log.vs_name
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.vs_name != null
+    tag: set_service_name_88644217
+- convert:
+    field: service.name
+    type: string
+    ignore_missing: true
+    tag: convert_service_name_74d86630
+    on_failure:
+    - remove:
+        field: service.name
+        ignore_missing: true
+        tag: remove_bad_service_name_97aefc75
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_service_name_74d86630_ea377e80
+- set:
+    field: event.reason
+    copy_from: vmware_avi.log.significance
+    ignore_empty_value: true
+    if: ctx.vmware_avi?.log?.significance != null
+    tag: set_event_reason_5b5d93ea
+- convert:
+    field: event.reason
+    type: string
+    ignore_missing: true
+    tag: convert_event_reason_22cbdd3c
+    on_failure:
+    - remove:
+        field: event.reason
+        ignore_missing: true
+        tag: remove_bad_event_reason_4d7bcca4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reason_22cbdd3c_bf4150f1
+- set:
+    field: observer.vendor
+    value: VMware
+    tag: set_observer_vendor_49ddfa70
+- set:
+    field: observer.product
+    value: NSX Advanced Load Balancer
+    tag: set_observer_product_b2d0aedf
+- set:
+    field: observer.type
+    value: load-balancer
+    tag: set_observer_type_9e6fe21b
+- set:
+    field: vmware_avi.log.type
+    value: application
+    if: ctx.vmware_avi?.log?.client_ip != null
+    tag: set_vmware_avi_log_type_d83b73a0
+- set:
+    field: vmware_avi.log.type
+    value: event
+    if: ctx.vmware_avi?.log?.event_id != null
+    tag: set_vmware_avi_log_type_eaff1299
+- append:
+    field: event.category
+    value: web
+    if: ctx.vmware_avi?.log?.type == 'application'
+    tag: append_event_category_e811aa01
+- append:
+    field: event.category
+    value: network
+    if: ctx.vmware_avi?.log?.type == 'application'
+    tag: append_event_category_66bd3c17
+- append:
+    field: event.type
+    value: access
+    if: ctx.vmware_avi?.log?.type == 'application'
+    tag: append_event_type_dad5f2ba
+- append:
+    field: event.type
+    value: denied
+    if: ctx.vmware_avi?.log?.waf_log?.status == 'REJECTED'
+    tag: append_event_type_87e229e0
+- set:
+    field: event.kind
+    value: alert
+    override: true
+    if: ctx.vmware_avi?.log?.waf_log?.status == 'REJECTED' || ctx.vmware_avi?.log?.waf_log?.status == 'FLAGGED'
+    tag: set_event_kind_9801e66a
+- foreach:
+    field: vmware_avi.log.waf_log.rule_logs
+    ignore_missing: true
+    processor:
+      append:
+        field: rule.id
+        value: '{{{_ingest._value.rule_id}}}'
+        allow_duplicates: false
+        tag: append_rule_id_waf
+    tag: foreach_vmware_avi_log_waf_log_rule_logs_74b4a2c8
+- foreach:
+    field: vmware_avi.log.waf_log.rule_logs
+    ignore_missing: true
+    processor:
+      append:
+        field: rule.name
+        value: '{{{_ingest._value.rule_name}}}'
+        allow_duplicates: false
+        tag: append_rule_name_waf
+    tag: foreach_vmware_avi_log_waf_log_rule_logs_b53ab0b3
+- set:
+    field: event.outcome
+    value: success
+    if: ctx.vmware_avi?.log?.response_code != null && ctx.vmware_avi?.log.response_code < 400
+    tag: set_event_outcome_2b38b6da
+- set:
+    field: event.outcome
+    value: failure
+    if: ctx.vmware_avi?.log?.response_code != null && ctx.vmware_avi?.log.response_code >= 400
+    tag: set_event_outcome_40984e69
+- append:
+    field: event.category
+    value: configuration
+    if: ctx.vmware_avi?.log?.module == 'CONFIG'
+    tag: append_event_category_72a939ba
+- append:
+    field: event.type
+    value: change
+    if: ctx.vmware_avi?.log?.module == 'CONFIG'
+    tag: append_event_type_270eac31
+- set:
+    field: user.name
+    copy_from: vmware_avi.log.event_details.config_update_details.username
+    if: ctx.vmware_avi?.log?.event_details?.config_update_details?.username != null
+    tag: set_user_name_ccb27111
+- set:
+    field: source.ip
+    copy_from: vmware_avi.log.event_details.config_update_details.client_addr
+    if: ctx.vmware_avi?.log?.event_details?.config_update_details?.client_addr != null
+    tag: set_source_ip_4b8955e4
+- append:
+    field: event.category
+    value: host
+    if: ctx.event?.category == null
+    tag: append_event_category_a4759dfe
+- append:
+    field: event.type
+    value: info
+    if: ctx.event?.type == null
+    tag: append_event_type_caa7934d
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- append:
+    field: related.ip
+    value: '{{{destination.ip}}}'
+    allow_duplicates: false
+    if: ctx.destination?.ip != null
+    tag: append_related_ip_4c889dce
+- append:
+    field: related.ip
+    value: '{{{server.ip}}}'
+    allow_duplicates: false
+    if: ctx.server?.ip != null
+    tag: append_related_ip_78494a39
+- append:
+    field: related.user
+    value: '{{{user.name}}}'
+    allow_duplicates: false
+    if: ctx.user?.name != null
+    tag: append_related_user_b5f10761
+- remove:
+    field: vmware_avi.log.syslog_header
+    ignore_missing: true
+    tag: remove_vmware_avi_log_syslog_header_a4d98269
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_log
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_log
+on_failure:
+- append:
+    field: error.message
+    value: >-
+      Processor '{{{ _ingest.on_failure_processor_type }}}'
+      {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+      {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+      failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_log_29941634
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_log_d1b9229f
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_log_1256c956
