@@ -1,0 +1,2709 @@
+{
+    "attributes": {
+        "description": "ThreatMon alarms: the current state of every alarm (latest index) by category, severity and status, the alarms raised over time, and the critical and high alarms that are not closed.",
+        "kibanaSavedObjectMeta": {
+            "searchSourceJSON": {
+                "filter": [
+                    {
+                        "$state": {
+                            "store": "appState"
+                        },
+                        "meta": {
+                            "alias": null,
+                            "disabled": false,
+                            "key": "data_stream.dataset",
+                            "negate": false,
+                            "params": {
+                                "query": "threatmon.alert"
+                            },
+                            "type": "phrase",
+                            "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index"
+                        },
+                        "query": {
+                            "match_phrase": {
+                                "data_stream.dataset": "threatmon.alert"
+                            }
+                        }
+                    }
+                ],
+                "query": {
+                    "language": "kuery",
+                    "query": ""
+                }
+            }
+        },
+        "optionsJSON": {
+            "hidePanelTitles": false,
+            "syncColors": false,
+            "syncCursor": true,
+            "syncTooltips": false,
+            "useMargins": true
+        },
+        "panelsJSON": [
+            {
+                "type": "lens",
+                "title": "Alarms",
+                "panelIndex": "total",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "total",
+                    "sectionId": "s-state"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-total",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "total": {
+                                            "columnOrder": [
+                                                "total-m"
+                                            ],
+                                            "columns": {
+                                                "total-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Alarms",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "total",
+                                "layerType": "data",
+                                "metricAccessor": "total-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Open",
+                "panelIndex": "open",
+                "gridData": {
+                    "x": 8,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "open",
+                    "sectionId": "s-state"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-open",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "open": {
+                                            "columnOrder": [
+                                                "open-m"
+                                            ],
+                                            "columns": {
+                                                "open-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Open",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.alert.status : \"Open\""
+                            },
+                            "visualization": {
+                                "layerId": "open",
+                                "layerType": "data",
+                                "metricAccessor": "open-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "In progress",
+                "panelIndex": "prog",
+                "gridData": {
+                    "x": 16,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "prog",
+                    "sectionId": "s-state"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-prog",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "prog": {
+                                            "columnOrder": [
+                                                "prog-m"
+                                            ],
+                                            "columns": {
+                                                "prog-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "In progress",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.alert.status : \"In Progress\""
+                            },
+                            "visualization": {
+                                "layerId": "prog",
+                                "layerType": "data",
+                                "metricAccessor": "prog-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Critical, not closed",
+                "panelIndex": "crit",
+                "gridData": {
+                    "x": 24,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "crit",
+                    "sectionId": "s-state"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-crit",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "crit": {
+                                            "columnOrder": [
+                                                "crit-m"
+                                            ],
+                                            "columns": {
+                                                "crit-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Critical, not closed",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.alert.severity : \"Critical\" and threatmon.alert.status : (\"Open\" or \"In Progress\")"
+                            },
+                            "visualization": {
+                                "layerId": "crit",
+                                "layerType": "data",
+                                "metricAccessor": "crit-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "High, not closed",
+                "panelIndex": "high",
+                "gridData": {
+                    "x": 32,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "high",
+                    "sectionId": "s-state"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-high",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "high": {
+                                            "columnOrder": [
+                                                "high-m"
+                                            ],
+                                            "columns": {
+                                                "high-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "High, not closed",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.alert.severity : \"High\" and threatmon.alert.status : (\"Open\" or \"In Progress\")"
+                            },
+                            "visualization": {
+                                "layerId": "high",
+                                "layerType": "data",
+                                "metricAccessor": "high-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Resolved",
+                "panelIndex": "res",
+                "gridData": {
+                    "x": 40,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6,
+                    "i": "res",
+                    "sectionId": "s-state"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-res",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "res": {
+                                            "columnOrder": [
+                                                "res-m"
+                                            ],
+                                            "columns": {
+                                                "res-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Resolved",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.alert.status : \"Resolved\""
+                            },
+                            "visualization": {
+                                "layerId": "res",
+                                "layerType": "data",
+                                "metricAccessor": "res-m"
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsMetric"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": true,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Category",
+                "panelIndex": "cat",
+                "gridData": {
+                    "x": 0,
+                    "y": 6,
+                    "w": 16,
+                    "h": 12,
+                    "i": "cat",
+                    "sectionId": "s-state"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-cat",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "cat": {
+                                            "columnOrder": [
+                                                "cat-b",
+                                                "cat-m"
+                                            ],
+                                            "columns": {
+                                                "cat-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Category",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "cat-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": true,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "rule.ruleset"
+                                                },
+                                                "cat-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "shape": "donut",
+                                "layers": [
+                                    {
+                                        "layerId": "cat",
+                                        "layerType": "data",
+                                        "categoryDisplay": "default",
+                                        "legendDisplay": "show",
+                                        "numberDisplay": "value",
+                                        "metrics": [
+                                            "cat-m"
+                                        ],
+                                        "primaryGroups": [
+                                            "cat-b"
+                                        ],
+                                        "nestedLegend": false
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsPie"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Severity",
+                "panelIndex": "sev",
+                "gridData": {
+                    "x": 16,
+                    "y": 6,
+                    "w": 16,
+                    "h": 12,
+                    "i": "sev",
+                    "sectionId": "s-state"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-sev",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "sev": {
+                                            "columnOrder": [
+                                                "sev-b",
+                                                "sev-m"
+                                            ],
+                                            "columns": {
+                                                "sev-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Severity",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "sev-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": true,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.alert.severity"
+                                                },
+                                                "sev-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "shape": "donut",
+                                "layers": [
+                                    {
+                                        "layerId": "sev",
+                                        "layerType": "data",
+                                        "categoryDisplay": "default",
+                                        "legendDisplay": "show",
+                                        "numberDisplay": "value",
+                                        "metrics": [
+                                            "sev-m"
+                                        ],
+                                        "primaryGroups": [
+                                            "sev-b"
+                                        ],
+                                        "nestedLegend": false,
+                                        "colorMapping": {
+                                            "assignments": [
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "critical"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#BD271E"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Critical"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#BD271E"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "high"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#E7664C"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "High"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#E7664C"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "medium"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#D6BF57"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Medium"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#D6BF57"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "low"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#54B399"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Low"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#54B399"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Information"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#6092C0"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Info"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#6092C0"
+                                                    },
+                                                    "touched": true
+                                                }
+                                            ],
+                                            "specialAssignments": [
+                                                {
+                                                    "rule": {
+                                                        "type": "other"
+                                                    },
+                                                    "color": {
+                                                        "type": "loop"
+                                                    },
+                                                    "touched": false
+                                                }
+                                            ],
+                                            "paletteId": "eui_amsterdam_color_blind",
+                                            "colorMode": {
+                                                "type": "categorical"
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsPie"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Status",
+                "panelIndex": "st",
+                "gridData": {
+                    "x": 32,
+                    "y": 6,
+                    "w": 16,
+                    "h": 12,
+                    "i": "st",
+                    "sectionId": "s-state"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-st",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "st": {
+                                            "columnOrder": [
+                                                "st-b",
+                                                "st-m"
+                                            ],
+                                            "columns": {
+                                                "st-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Status",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "st-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": true,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.alert.status"
+                                                },
+                                                "st-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "shape": "donut",
+                                "layers": [
+                                    {
+                                        "layerId": "st",
+                                        "layerType": "data",
+                                        "categoryDisplay": "default",
+                                        "legendDisplay": "show",
+                                        "numberDisplay": "value",
+                                        "metrics": [
+                                            "st-m"
+                                        ],
+                                        "primaryGroups": [
+                                            "st-b"
+                                        ],
+                                        "nestedLegend": false,
+                                        "colorMapping": {
+                                            "assignments": [
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Open"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#BD271E"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "In Progress"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#F5A700"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Resolved"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#54B399"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Ignore"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#98A2B3"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "False Positive"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#6092C0"
+                                                    },
+                                                    "touched": true
+                                                }
+                                            ],
+                                            "specialAssignments": [
+                                                {
+                                                    "rule": {
+                                                        "type": "other"
+                                                    },
+                                                    "color": {
+                                                        "type": "loop"
+                                                    },
+                                                    "touched": false
+                                                }
+                                            ],
+                                            "paletteId": "eui_amsterdam_color_blind",
+                                            "colorMode": {
+                                                "type": "categorical"
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsPie"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Alarms raised by severity",
+                "panelIndex": "time",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 48,
+                    "h": 12,
+                    "i": "time",
+                    "sectionId": "s-time"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-time",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "time": {
+                                            "columnOrder": [
+                                                "time-x",
+                                                "time-s",
+                                                "time-y"
+                                            ],
+                                            "columns": {
+                                                "time-x": {
+                                                    "customLabel": true,
+                                                    "dataType": "date",
+                                                    "isBucketed": true,
+                                                    "label": "Date",
+                                                    "operationType": "date_histogram",
+                                                    "params": {
+                                                        "includeEmptyRows": true,
+                                                        "interval": "auto"
+                                                    },
+                                                    "scale": "interval",
+                                                    "sourceField": "@timestamp"
+                                                },
+                                                "time-s": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Split",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "time-y",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": true,
+                                                        "size": 8
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.alert.severity"
+                                                },
+                                                "time-y": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "bar_stacked",
+                                "legend": {
+                                    "isVisible": true,
+                                    "position": "right"
+                                },
+                                "valueLabels": "hide",
+                                "layers": [
+                                    {
+                                        "layerId": "time",
+                                        "layerType": "data",
+                                        "seriesType": "bar_stacked",
+                                        "xAccessor": "time-x",
+                                        "splitAccessor": "time-s",
+                                        "accessors": [
+                                            "time-y"
+                                        ],
+                                        "colorMapping": {
+                                            "assignments": [
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "critical"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#BD271E"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Critical"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#BD271E"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "high"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#E7664C"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "High"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#E7664C"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "medium"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#D6BF57"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Medium"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#D6BF57"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "low"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#54B399"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Low"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#54B399"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Information"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#6092C0"
+                                                    },
+                                                    "touched": true
+                                                },
+                                                {
+                                                    "rule": {
+                                                        "type": "matchExactly",
+                                                        "values": [
+                                                            "Info"
+                                                        ]
+                                                    },
+                                                    "color": {
+                                                        "type": "colorCode",
+                                                        "colorCode": "#6092C0"
+                                                    },
+                                                    "touched": true
+                                                }
+                                            ],
+                                            "specialAssignments": [
+                                                {
+                                                    "rule": {
+                                                        "type": "other"
+                                                    },
+                                                    "color": {
+                                                        "type": "loop"
+                                                    },
+                                                    "touched": false
+                                                }
+                                            ],
+                                            "paletteId": "eui_amsterdam_color_blind",
+                                            "colorMode": {
+                                                "type": "categorical"
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Top subcategories",
+                "panelIndex": "sub",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 16,
+                    "h": 12,
+                    "i": "sub",
+                    "sectionId": "s-break"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-sub",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "sub": {
+                                            "columnOrder": [
+                                                "sub-b",
+                                                "sub-m"
+                                            ],
+                                            "columns": {
+                                                "sub-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Top subcategories",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "sub-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": false,
+                                                        "size": 18
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "rule.category"
+                                                },
+                                                "sub-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "bar_horizontal",
+                                "legend": {
+                                    "isVisible": false,
+                                    "position": "right"
+                                },
+                                "valueLabels": "show",
+                                "layers": [
+                                    {
+                                        "layerId": "sub",
+                                        "layerType": "data",
+                                        "seriesType": "bar_horizontal",
+                                        "xAccessor": "sub-b",
+                                        "accessors": [
+                                            "sub-m"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Top related hosts",
+                "panelIndex": "hosts",
+                "gridData": {
+                    "x": 16,
+                    "y": 0,
+                    "w": 16,
+                    "h": 12,
+                    "i": "hosts",
+                    "sectionId": "s-break"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-hosts",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "hosts": {
+                                            "columnOrder": [
+                                                "hosts-b",
+                                                "hosts-m"
+                                            ],
+                                            "columns": {
+                                                "hosts-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Top related hosts",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "hosts-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": false,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "related.hosts"
+                                                },
+                                                "hosts-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "bar_horizontal",
+                                "legend": {
+                                    "isVisible": false,
+                                    "position": "right"
+                                },
+                                "valueLabels": "show",
+                                "layers": [
+                                    {
+                                        "layerId": "hosts",
+                                        "layerType": "data",
+                                        "seriesType": "bar_horizontal",
+                                        "xAccessor": "hosts-b",
+                                        "accessors": [
+                                            "hosts-m"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Top alarm types",
+                "panelIndex": "type",
+                "gridData": {
+                    "x": 32,
+                    "y": 0,
+                    "w": 16,
+                    "h": 12,
+                    "i": "type",
+                    "sectionId": "s-break"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-type",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "type": {
+                                            "columnOrder": [
+                                                "type-b",
+                                                "type-m"
+                                            ],
+                                            "columns": {
+                                                "type-b": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Top alarm types",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "type-m",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": false,
+                                                        "size": 10
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "event.reason"
+                                                },
+                                                "type-m": {
+                                                    "customLabel": true,
+                                                    "dataType": "number",
+                                                    "isBucketed": false,
+                                                    "label": "Count",
+                                                    "operationType": "count",
+                                                    "scale": "ratio",
+                                                    "sourceField": "___records___"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "preferredSeriesType": "bar_horizontal",
+                                "legend": {
+                                    "isVisible": false,
+                                    "position": "right"
+                                },
+                                "valueLabels": "show",
+                                "layers": [
+                                    {
+                                        "layerId": "type",
+                                        "layerType": "data",
+                                        "seriesType": "bar_horizontal",
+                                        "xAccessor": "type-b",
+                                        "accessors": [
+                                            "type-m"
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsXY"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "lens",
+                "title": "Critical and high alarms that are not closed (row menu: open the alarm in ThreatMon)",
+                "panelIndex": "tbl",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 48,
+                    "h": 14,
+                    "i": "tbl",
+                    "sectionId": "s-act"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-tbl",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "tbl": {
+                                            "columnOrder": [
+                                                "tbl-r",
+                                                "tbl-v0",
+                                                "tbl-v1",
+                                                "tbl-v2",
+                                                "tbl-v3",
+                                                "tbl-v4",
+                                                "tbl-v5",
+                                                "tbl-link"
+                                            ],
+                                            "columns": {
+                                                "tbl-r": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Alarm code",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "tbl-v0",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": false,
+                                                        "size": 100
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "event.id"
+                                                },
+                                                "tbl-v0": {
+                                                    "customLabel": true,
+                                                    "dataType": "date",
+                                                    "isBucketed": false,
+                                                    "label": "Raised",
+                                                    "operationType": "max",
+                                                    "scale": "ratio",
+                                                    "sourceField": "@timestamp"
+                                                },
+                                                "tbl-v1": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Title",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"rule.name\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "rule.name"
+                                                },
+                                                "tbl-v2": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Subcategory",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"rule.category\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "rule.category"
+                                                },
+                                                "tbl-v3": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Severity",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.alert.severity\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.alert.severity"
+                                                },
+                                                "tbl-v4": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Status",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.alert.status\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.alert.status"
+                                                },
+                                                "tbl-v5": {
+                                                    "customLabel": true,
+                                                    "dataType": "date",
+                                                    "isBucketed": false,
+                                                    "label": "Last change",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.alert.last_update_date\": *"
+                                                    },
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.alert.last_update_date"
+                                                },
+                                                "tbl-link": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Link",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"event.url\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "event.url"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": "threatmon.alert.severity : (\"Critical\" or \"High\") and threatmon.alert.status : (\"Open\" or \"In Progress\")"
+                            },
+                            "visualization": {
+                                "layerId": "tbl",
+                                "layerType": "data",
+                                "columns": [
+                                    {
+                                        "columnId": "tbl-r",
+                                        "width": 110
+                                    },
+                                    {
+                                        "columnId": "tbl-v0",
+                                        "width": 235
+                                    },
+                                    {
+                                        "columnId": "tbl-v1",
+                                        "width": 400
+                                    },
+                                    {
+                                        "columnId": "tbl-v2"
+                                    },
+                                    {
+                                        "columnId": "tbl-v3",
+                                        "width": 90
+                                    },
+                                    {
+                                        "columnId": "tbl-v4",
+                                        "width": 110
+                                    },
+                                    {
+                                        "columnId": "tbl-v5",
+                                        "width": 235
+                                    },
+                                    {
+                                        "columnId": "tbl-link",
+                                        "hidden": true
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsDatatable"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": [
+                                {
+                                    "eventId": "tbl-link",
+                                    "triggers": [
+                                        "ROW_CLICK_TRIGGER"
+                                    ],
+                                    "action": {
+                                        "factoryId": "URL_DRILLDOWN",
+                                        "name": "Open the alarm in ThreatMon",
+                                        "config": {
+                                            "url": {
+                                                "template": "{{event.values.[7]}}"
+                                            },
+                                            "openInNewTab": true,
+                                            "encodeUrl": false
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "visualization",
+                "title": "Working with an alarm",
+                "panelIndex": "help",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 48,
+                    "h": 8,
+                    "i": "help",
+                    "sectionId": "s-all"
+                },
+                "embeddableConfig": {
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "savedVis": {
+                        "data": {
+                            "aggs": [],
+                            "searchSource": {
+                                "filter": [],
+                                "query": {
+                                    "language": "kuery",
+                                    "query": ""
+                                }
+                            }
+                        },
+                        "description": "",
+                        "id": "",
+                        "params": {
+                            "fontSize": 12,
+                            "markdown": "In an alarm table, open the **⋮** menu at the end of a row and choose **Open the alarm in ThreatMon**: the ThreatMon dashboard opens the alarm, where you change its status, add a comment and see the screenshots. **Expand a row** of the list below (the arrow at the start of the row) to see the whole alarm here: findings, mitigation, related hosts and screenshot links.\n\nWith the ThreatMon workflows installed, you can also change the status from Elastic: in **Workflows**, run **ThreatMon - Mark alarms In Progress**, **Resolved**, **Ignore** or **Open**, choose **Document**, search `threatmon.alert.code : <code>` and select one or more alarms (or choose **Manual** and give the alarm codes). A case tagged `threatmon-alarm-<code>` carries its status to the alarm as well. The new status appears here within one alarm interval.",
+                            "openLinksInNewTab": true
+                        },
+                        "title": "",
+                        "type": "markdown",
+                        "uiState": {}
+                    }
+                }
+            },
+            {
+                "type": "lens",
+                "title": "All alarms (row menu: open the alarm in ThreatMon)",
+                "panelIndex": "alltbl",
+                "gridData": {
+                    "x": 0,
+                    "y": 8,
+                    "w": 48,
+                    "h": 18,
+                    "i": "alltbl",
+                    "sectionId": "s-all"
+                },
+                "embeddableConfig": {
+                    "attributes": {
+                        "references": [
+                            {
+                                "id": "logs-*",
+                                "name": "indexpattern-datasource-layer-alltbl",
+                                "type": "index-pattern"
+                            }
+                        ],
+                        "state": {
+                            "adHocDataViews": {},
+                            "datasourceStates": {
+                                "formBased": {
+                                    "layers": {
+                                        "alltbl": {
+                                            "columnOrder": [
+                                                "alltbl-r",
+                                                "alltbl-v0",
+                                                "alltbl-v1",
+                                                "alltbl-v2",
+                                                "alltbl-v3",
+                                                "alltbl-v4",
+                                                "alltbl-v5",
+                                                "alltbl-link"
+                                            ],
+                                            "columns": {
+                                                "alltbl-r": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": true,
+                                                    "label": "Alarm code",
+                                                    "operationType": "terms",
+                                                    "params": {
+                                                        "missingBucket": false,
+                                                        "orderBy": {
+                                                            "columnId": "alltbl-v5",
+                                                            "type": "column"
+                                                        },
+                                                        "orderDirection": "desc",
+                                                        "otherBucket": false,
+                                                        "size": 1000
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "event.id"
+                                                },
+                                                "alltbl-v0": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Title",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"rule.name\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "rule.name"
+                                                },
+                                                "alltbl-v1": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Severity",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.alert.severity\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.alert.severity"
+                                                },
+                                                "alltbl-v2": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Status",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"threatmon.alert.status\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "threatmon.alert.status"
+                                                },
+                                                "alltbl-v3": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Category",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"rule.ruleset\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "rule.ruleset"
+                                                },
+                                                "alltbl-v4": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Subcategory",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"rule.category\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "rule.category"
+                                                },
+                                                "alltbl-v5": {
+                                                    "customLabel": true,
+                                                    "dataType": "date",
+                                                    "isBucketed": false,
+                                                    "label": "Last change",
+                                                    "operationType": "max",
+                                                    "scale": "ratio",
+                                                    "sourceField": "threatmon.alert.last_update_date"
+                                                },
+                                                "alltbl-link": {
+                                                    "customLabel": true,
+                                                    "dataType": "string",
+                                                    "isBucketed": false,
+                                                    "label": "Link",
+                                                    "operationType": "last_value",
+                                                    "params": {
+                                                        "sortField": "@timestamp",
+                                                        "showArrayValues": true
+                                                    },
+                                                    "filter": {
+                                                        "language": "kuery",
+                                                        "query": "\"event.url\": *"
+                                                    },
+                                                    "scale": "ordinal",
+                                                    "sourceField": "event.url"
+                                                }
+                                            },
+                                            "incompleteColumns": {}
+                                        }
+                                    }
+                                }
+                            },
+                            "filters": [
+                                {
+                                    "$state": {
+                                        "store": "appState"
+                                    },
+                                    "meta": {
+                                        "alias": null,
+                                        "disabled": false,
+                                        "key": "labels.is_transform_source",
+                                        "negate": false,
+                                        "params": {
+                                            "query": "false"
+                                        },
+                                        "type": "phrase"
+                                    },
+                                    "query": {
+                                        "match_phrase": {
+                                            "labels.is_transform_source": "false"
+                                        }
+                                    }
+                                }
+                            ],
+                            "internalReferences": [],
+                            "query": {
+                                "language": "kuery",
+                                "query": ""
+                            },
+                            "visualization": {
+                                "layerId": "alltbl",
+                                "layerType": "data",
+                                "columns": [
+                                    {
+                                        "columnId": "alltbl-r",
+                                        "width": 110
+                                    },
+                                    {
+                                        "columnId": "alltbl-v0",
+                                        "width": 460
+                                    },
+                                    {
+                                        "columnId": "alltbl-v1",
+                                        "width": 100
+                                    },
+                                    {
+                                        "columnId": "alltbl-v2",
+                                        "width": 110
+                                    },
+                                    {
+                                        "columnId": "alltbl-v3"
+                                    },
+                                    {
+                                        "columnId": "alltbl-v4"
+                                    },
+                                    {
+                                        "columnId": "alltbl-v5",
+                                        "width": 235
+                                    },
+                                    {
+                                        "columnId": "alltbl-link",
+                                        "hidden": true
+                                    }
+                                ]
+                            }
+                        },
+                        "title": "",
+                        "type": "lens",
+                        "visualizationType": "lnsDatatable"
+                    },
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": [
+                                {
+                                    "eventId": "alltbl-link",
+                                    "triggers": [
+                                        "ROW_CLICK_TRIGGER"
+                                    ],
+                                    "action": {
+                                        "factoryId": "URL_DRILLDOWN",
+                                        "name": "Open the alarm in ThreatMon",
+                                        "config": {
+                                            "url": {
+                                                "template": "{{event.values.[7]}}"
+                                            },
+                                            "openInNewTab": true,
+                                            "encodeUrl": false
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "hidePanelTitles": false,
+                    "syncColors": false,
+                    "syncCursor": true,
+                    "syncTooltips": false
+                }
+            },
+            {
+                "type": "search",
+                "title": "All alarms: select a row to see the whole alarm (findings, mitigation, screenshots)",
+                "panelIndex": "list",
+                "panelRefName": "panel_list",
+                "gridData": {
+                    "x": 0,
+                    "y": 26,
+                    "w": 48,
+                    "h": 22,
+                    "i": "list",
+                    "sectionId": "s-all"
+                },
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    }
+                }
+            },
+            {
+                "type": "search",
+                "title": "Requests to ThreatMon that failed (empty while the integration works)",
+                "panelIndex": "errors",
+                "panelRefName": "panel_errors",
+                "gridData": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 48,
+                    "h": 10,
+                    "i": "errors",
+                    "sectionId": "s-errors"
+                },
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    }
+                }
+            }
+        ],
+        "sections": [
+            {
+                "title": "Current state",
+                "collapsed": false,
+                "gridData": {
+                    "y": 0,
+                    "i": "s-state"
+                }
+            },
+            {
+                "title": "Alarms over time",
+                "collapsed": false,
+                "gridData": {
+                    "y": 1,
+                    "i": "s-time"
+                }
+            },
+            {
+                "title": "Breakdown",
+                "collapsed": false,
+                "gridData": {
+                    "y": 2,
+                    "i": "s-break"
+                }
+            },
+            {
+                "title": "Alarms to act on",
+                "collapsed": false,
+                "gridData": {
+                    "y": 3,
+                    "i": "s-act"
+                }
+            },
+            {
+                "title": "All alarms",
+                "collapsed": false,
+                "gridData": {
+                    "y": 4,
+                    "i": "s-all"
+                }
+            },
+            {
+                "title": "Collection errors",
+                "collapsed": false,
+                "gridData": {
+                    "y": 5,
+                    "i": "s-errors"
+                }
+            }
+        ],
+        "controlGroupInput": {
+            "chainingSystem": "HIERARCHICAL",
+            "controlStyle": "oneLine",
+            "ignoreParentSettingsJSON": "{\"ignoreFilters\": false, \"ignoreQuery\": false, \"ignoreTimerange\": false, \"ignoreValidations\": false}",
+            "panelsJSON": "{\"c-status\": {\"order\": 0, \"width\": \"medium\", \"grow\": true, \"type\": \"optionsListControl\", \"explicitInput\": {\"id\": \"c-status\", \"fieldName\": \"threatmon.alert.status\", \"title\": \"Status\", \"searchTechnique\": \"prefix\", \"selectedOptions\": [], \"enhancements\": {}}}, \"c-sev\": {\"order\": 1, \"width\": \"medium\", \"grow\": true, \"type\": \"optionsListControl\", \"explicitInput\": {\"id\": \"c-sev\", \"fieldName\": \"threatmon.alert.severity\", \"title\": \"Severity\", \"searchTechnique\": \"prefix\", \"selectedOptions\": [], \"enhancements\": {}}}, \"c-cat\": {\"order\": 2, \"width\": \"medium\", \"grow\": true, \"type\": \"optionsListControl\", \"explicitInput\": {\"id\": \"c-cat\", \"fieldName\": \"rule.ruleset\", \"title\": \"Category\", \"searchTechnique\": \"prefix\", \"selectedOptions\": [], \"enhancements\": {}}}, \"c-cust\": {\"order\": 3, \"width\": \"medium\", \"grow\": true, \"type\": \"optionsListControl\", \"explicitInput\": {\"id\": \"c-cust\", \"fieldName\": \"threatmon.alert.customer_name\", \"title\": \"Customer\", \"searchTechnique\": \"prefix\", \"selectedOptions\": [], \"enhancements\": {}}}}",
+            "showApplySelections": false
+        },
+        "timeRestore": true,
+        "timeFrom": "now-5y",
+        "timeTo": "now",
+        "title": "[Logs ThreatMon] Alarms Overview",
+        "version": 3
+    },
+    "coreMigrationVersion": "8.8.0",
+    "id": "threatmon-5e7a2c10-cc4f-11f0-9f5e-3d1b2c7a9e01",
+    "references": [
+        {
+            "id": "logs-*",
+            "name": "kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "total:indexpattern-datasource-layer-total",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "open:indexpattern-datasource-layer-open",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "prog:indexpattern-datasource-layer-prog",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "crit:indexpattern-datasource-layer-crit",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "high:indexpattern-datasource-layer-high",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "res:indexpattern-datasource-layer-res",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "cat:indexpattern-datasource-layer-cat",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "sev:indexpattern-datasource-layer-sev",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "st:indexpattern-datasource-layer-st",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "time:indexpattern-datasource-layer-time",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "sub:indexpattern-datasource-layer-sub",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "hosts:indexpattern-datasource-layer-hosts",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "type:indexpattern-datasource-layer-type",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "tbl:indexpattern-datasource-layer-tbl",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "alltbl:indexpattern-datasource-layer-alltbl",
+            "type": "index-pattern"
+        },
+        {
+            "id": "threatmon-6d3f9b50-d4f1-11f0-b3c4-3d1b2c7a9e01",
+            "name": "list:panel_list",
+            "type": "search"
+        },
+        {
+            "id": "threatmon-b28e4fa0-d5a1-11f0-b3c4-3d1b2c7a9e01",
+            "name": "errors:panel_errors",
+            "type": "search"
+        },
+        {
+            "id": "logs-*",
+            "name": "controlGroup_c-status:optionsListDataView",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "controlGroup_c-sev:optionsListDataView",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "controlGroup_c-cat:optionsListDataView",
+            "type": "index-pattern"
+        },
+        {
+            "id": "logs-*",
+            "name": "controlGroup_c-cust:optionsListDataView",
+            "type": "index-pattern"
+        }
+    ],
+    "type": "dashboard",
+    "typeMigrationVersion": "10.2.0"
+}

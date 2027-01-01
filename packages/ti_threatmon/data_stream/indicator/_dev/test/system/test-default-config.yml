@@ -1,0 +1,19 @@
+wait_for_data_timeout: 1m
+input: cel
+service: threatmon-taxii
+vars:
+  url: http://{{Hostname}}:{{Port}}/taxii/
+  api_key: test-key
+data_stream:
+  vars:
+    interval: 10s
+    initial_interval: 24h
+    preserve_original_event: true
+    collections:
+      - aaaaaaaa-0000-4000-8000-000000000001
+      - cccccccc-0000-4000-8000-000000000003
+      - bbbbbbbb-0000-4000-8000-000000000002
+assert:
+  # 7 objects in total, one of them in two collections (stored once). The empty collection
+  # between them must not stop the walk: collection B is read after it.
+  hit_count: 6

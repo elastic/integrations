@@ -1,0 +1,47 @@
+# Latest version of each ThreatMon indicator, for indicator match rules.
+source:
+  index:
+    - "logs-ti_threatmon.indicator-*"
+  query:
+    bool:
+      must_not:
+        - exists:
+            field: error.message
+        # Cold and frozen data is slow to search and not needed for the latest state.
+        - terms:
+            _tier:
+              - data_frozen
+              - data_cold
+# Bump the version suffix of dest.index on a breaking mapping change, and bump
+# fleet_transform_version for any change of this transform.
+dest:
+  index: "logs-ti_threatmon_latest.dest_indicator-1"
+  aliases:
+    - alias: "logs-ti_threatmon_latest.indicator"
+      move_on_creation: true
+latest:
+  unique_key:
+    # Namespace is deliberately excluded: threat indicators are global, so the
+    # same indicator from different namespaces deduplicates to one entry.
+    - event.dataset
+    - threatmon.indicator.id
+  sort: "event.ingested"
+description: Latest ThreatMon indicators.
+frequency: 30s
+sync:
+  time:
+    field: "event.ingested"
+    # 120s because of the refresh delay in Serverless.
+    delay: 120s
+retention_policy:
+  time:
+    field: threatmon.indicator.expiration_date
+    max_age: 1m
+_meta:
+  managed: true
+  # Bump this version to delete, reinstall, and restart the transform during
+  # package installation.
+  fleet_transform_version: 0.1.0
+settings:
+  num_failure_retries: -1
+  unattended: true

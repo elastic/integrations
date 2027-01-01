@@ -1,0 +1,196 @@
+interval: {{interval}}
+resource.url: {{url}}
+resource.timeout: {{http_client_timeout}}
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+max_executions: {{max_executions}}
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+  - drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}
+fields_under_root: true
+fields:
+  _conf:
+    ioc_expiration_duration: {{ioc_expiration_duration}}
+redact:
+  fields:
+    - api_key
+state:
+  url: {{url}}
+  api_key: {{escape_string api_key}}
+{{#if username}}
+  username: {{escape_string username}}
+{{/if}}
+  initial_interval: {{initial_interval}}
+  lookback: {{lookback}}
+  page_size: {{page_size}}
+  user_agent: "Elastic-ti_threatmon/0.1.0"
+  collections:
+{{#each collections as |c|}}
+    - {{c}}
+{{/each}}
+# How it works
+# - One TAXII collection per execution. The program asks for more executions until every
+#   collection was read once, so one interval reads all collections.
+# - The persisted cursor keeps, per collection, the checkpoint: the server Date of the first
+#   page of the last complete read (the server sends no X-TAXII-Date-Added headers). The next
+#   read starts `lookback` before it.
+# - Pages are newest first with an opaque `next` token, so an unfinished read keeps the token,
+#   its added_after, its first-page Date and its collection ID in the cursor, and moves the
+#   checkpoint only after the last page. A token is never sent to another collection.
+# - A collection without new indicators publishes one placeholder event (dropped by the
+#   processor above), so the cursor is saved and the walk continues.
+# - Transient errors (429, 5xx) keep the cursor: the next interval retries the same request.
+#   Other errors move on to the next collection.
+# - Times are converted to UTC through Unix seconds, because the agent clock may be local.
+program: |-
+  (state.collections.size() == 0) ?
+    {
+      "events": {
+        "error": {
+          "message": "No TAXII collection is configured: add at least one collection ID.",
+        },
+      },
+      "want_more": false,
+    }
+  :
+    (int(state.?cursor.idx.orValue(0)) % state.collections.size()).as(idx,
+      {
+        "cid": state.collections[idx],
+        "next_idx": (idx + 1) % state.collections.size(),
+        "cps": state.?cursor.checkpoints.orValue({}),
+        "resume": state.?cursor.next.orValue("") != "" && state.?cursor.cid.orValue("") == state.collections[idx],
+        // added_after of this read: kept for every page of an unfinished read.
+        "after": (state.?cursor.next.orValue("") != "" && state.?cursor.cid.orValue("") == state.collections[idx]) ?
+          state.cursor.sweep_after
+        :
+          string(
+            timestamp("1970-01-01T00:00:00Z") + duration(
+              string(
+                int(
+                  (state.collections[idx] in state.?cursor.checkpoints.orValue({})) ?
+                    (timestamp(state.cursor.checkpoints[state.collections[idx]]) - duration(state.lookback))
+                  :
+                    now - duration(state.initial_interval)
+                )
+              ) + "s"
+            )
+          ).substring(0, 19) + ".000000Z",
+      }.as(c,
+        request(
+          "GET",
+          state.url.trim_right("/") + "/collections/" + c.cid + "/objects/?" + {
+            "limit": [string(int(state.page_size))],
+            "added_after": [c.after],
+            ?"next": c.resume ? optional.of([state.cursor.next]) : optional.none(),
+          }.format_query()
+        ).with(
+          {
+            "Header": {
+              "Accept": ["application/taxii+json;version=2.1"],
+              "Authorization": ["Basic " + (state.?username.orValue("") + ":" + state.api_key).base64()],
+              "User-Agent": [state.user_agent],
+            },
+          }
+        ).do_request().as(resp,
+          (resp.StatusCode == 200) ?
+            resp.Body.decode_json().as(body,
+              {
+                "more": body.?more.orValue(false) && body.?next.orValue("") != "",
+                "pending": (c.resume && state.?cursor.pending.orValue("") != "") ?
+                  state.cursor.pending
+                :
+                  string(
+                    timestamp("1970-01-01T00:00:00Z") + duration(
+                      string(int((resp.Header[?"Date"].optMap(d, d[0].parse_time(time_layout.RFC1123))).orValue(now))) + "s"
+                    )
+                  ),
+              }.as(p,
+                state.with(
+                  {
+                    "events": body.?objects.orValue([]).exists(o, o.?type.orValue("") == "indicator") ?
+                      dyn(
+                        body.objects.map(o, o.?type.orValue("") == "indicator",
+                          {
+                            "message": o.encode_json(),
+                            "threatmon": {"collection": {"id": c.cid}},
+                          }
+                        )
+                      )
+                    :
+                      dyn([{"retry": true}]),
+                    "cursor": {
+                      "cid": c.cid,
+                      "idx": p.more ? idx : c.next_idx,
+                      "checkpoints": p.more ? c.cps : c.cps.with({c.cid: p.pending}),
+                      "next": p.more ? body.next : "",
+                      "sweep_after": p.more ? c.after : "",
+                      "pending": p.more ? p.pending : "",
+                    },
+                    "want_more": p.more || c.next_idx != 0,
+                  }
+                )
+              )
+            )
+          :
+            state.with(
+              {
+                "events": [
+                  {
+                    "error": {
+                      "code": string(resp.StatusCode),
+                      "id": string(resp.Status),
+                      "message": "GET /collections/" + c.cid + "/objects/: " + (
+                        (resp.StatusCode == 401 || resp.StatusCode == 403) ?
+                          "the IOC/Feed API Key was rejected. Check it in the ThreatMon dashboard, Settings > Integrations > Settings (it is not the External API Key). "
+                        : (resp.StatusCode == 404) ?
+                          "unknown collection ID, check the Collections setting. "
+                        :
+                          ""
+                      ) + (
+                        (size(resp.Body) != 0 && !string(resp.Body).contains("<html")) ?
+                          string(resp.Body)
+                        :
+                          string(resp.Status)
+                      ),
+                    },
+                  },
+                ],
+                // Transient errors keep the cursor so the same request is retried;
+                // other errors move on to the next collection.
+                "cursor": (resp.StatusCode == 429 || resp.StatusCode >= 500) ?
+                  state.?cursor.orValue({})
+                :
+                  {
+                    "cid": c.cid,
+                    "idx": c.next_idx,
+                    "checkpoints": c.cps,
+                    "next": "",
+                    "sweep_after": "",
+                    "pending": "",
+                  },
+                "want_more": false,
+              }
+            )
+        )
+      )
+    )

@@ -1,0 +1,43 @@
+- name: threatmon
+  type: group
+  fields:
+    - name: alert
+      type: group
+      description: A ThreatMon alarm.
+      fields:
+        - name: code
+          type: long
+          description: The alarm code (Alert Code in the ThreatMon dashboard). It identifies the alarm, and status updates use it.
+        - name: mitigation
+          type: match_only_text
+          description: The recommended actions.
+        - name: source
+          type: keyword
+          description: The ThreatMon module or source that raised the alarm.
+        - name: severity
+          type: keyword
+          description: The ThreatMon severity (Critical, High, Medium, Low, Information).
+        - name: status
+          type: keyword
+          description: The ThreatMon status (Open, In Progress, Resolved, Ignore, False Positive).
+        - name: last_update_date
+          type: date
+          description: When the alarm last changed in ThreatMon.
+        - name: customer_name
+          type: keyword
+          description: MSSP accounts, the customer (sub company) the alarm belongs to.
+        - name: finding_ids
+          type: long
+          description: The IDs of the findings of the alarm. Takedown and data removal requests use them.
+        - name: screenshots
+          type: keyword
+          description: The names of the screenshots of the alarm (the SCREENSHOT values of the findings). The workflow "ThreatMon - Attach screenshots" reads them from GET /v1/screenshot.
+        - name: findings
+          type: flattened
+          ignore_above: 1024
+          description: >-
+            The findings of the alarm, one object per finding, with keys that depend on the alarm type (Asset, URL, Username, Source, findingId...). Passwords, tokens, cookies, API keys, CVV codes and card numbers are masked unless masking was turned off.
+        - name: items
+          type: flattened
+          ignore_above: 1024
+          description: The findings as ThreatMon displays them, one object per finding.

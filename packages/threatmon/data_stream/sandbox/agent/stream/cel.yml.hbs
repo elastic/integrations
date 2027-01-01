@@ -1,0 +1,264 @@
+interval: {{interval}}
+resource.url: {{url}}
+resource.timeout: {{http_client_timeout}}
+# The External API allows 10 requests per 10 seconds per key and sends no Retry-After. The five
+# ThreatMon data streams share that budget: alert 0.3, asset 0.4, risk, vulnerability and sandbox
+# 0.1 requests per second each by default (Request Rate setting; MSSP policies that share a key
+# divide it).
+resource.rate_limit.limit: {{rate_limit}}
+resource.rate_limit.burst: 1
+resource.retry.max_attempts: 5
+resource.retry.wait_min: 2s
+resource.retry.wait_max: 60s
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+max_executions: {{max_executions}}
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+processors:
+  - drop_event.when.equals.retry: true
+{{#if processors}}
+{{processors}}
+{{/if}}
+{{#if customer_name}}
+fields_under_root: true
+fields:
+  _conf:
+    customer_name: {{escape_string customer_name}}
+{{/if}}
+redact:
+  fields:
+    - api_key
+state:
+  url: {{url}}
+  api_key: {{escape_string api_key}}
+{{#if customer_name}}
+  customer_name: {{escape_string customer_name}}
+{{/if}}
+  initial_interval: {{initial_interval}}
+  user_agent: "Elastic-threatmon/0.1.0"
+# How it works
+# - List phase: GET /v1/sandbox/submissions, newest first, 20 per page. Completed
+#   submissions (status 2) updated since the last run are queued in the cursor; listing
+#   stops at the first submission that is older.
+# - Results phase: one queued submission per execution, GET
+#   /v1/sandbox/submission/{sid}/results (10 files per page). One event per analysed file,
+#   with the submission summary and the analysis, without the bulky process, file and
+#   registry operation lists.
+# - When the queue is empty the watermark (the newest updatedAt seen) is saved.
+program: |-
+  {
+    "Header": {
+      "X-COMPANY-API-KEY": [state.api_key],
+      "Accept": ["application/json"],
+      "User-Agent": [state.user_agent],
+    },
+  }.as(h,
+    (state.?cursor.queue.orValue([]).size() > 0) ?
+      state.cursor.queue[0].as(job,
+        request(
+          "GET",
+          state.url.trim_right("/") + "/v1/sandbox/submission/" + string(job.sid) + "/results?" + {
+            "page": [string(int(job.?page.orValue(0)))],
+            "size": ["10"],
+          }.format_query()
+        ).with(h).do_request().as(resp,
+          (resp.StatusCode == 200) ?
+            resp.Body.decode_json().as(body,
+              state.with(
+                {
+                  "events": (body.?data.content.orValue([]).size() > 0) ?
+                    dyn(
+                      body.data.content.map(r,
+                        {
+                          "message": {
+                            "submission": job.submission,
+                            "result": r.with(
+                              {
+                                ?"behaviorData": (r.?behaviorData.orValue(null) != null) ?
+                                  optional.of(
+                                    {
+                                      ?"meta": r.behaviorData.?meta,
+                                      ?"verdict": r.behaviorData.?verdict,
+                                      ?"rating_override": r.behaviorData.?rating_override,
+                                      ?"file": r.behaviorData.?file,
+                                      ?"indicators": r.behaviorData.?indicators,
+                                      ?"mitre": r.behaviorData.?mitre,
+                                      ?"net_nodes": r.behaviorData.?net_nodes,
+                                      ?"llm_summary": r.behaviorData.?llm_summary,
+                                      ?"threat_summary": r.behaviorData.?threat_summary,
+                                    }
+                                  )
+                                :
+                                  optional.none(),
+                              }
+                            ),
+                          }.encode_json(),
+                        }
+                      )
+                    )
+                  :
+                    dyn([{"message": {"submission": job.submission}.encode_json()}]),
+                  // The next results page of this submission, else the next submission.
+                  "cursor": (
+                    body.?data.last.orValue(true) && state.cursor.queue.size() == 1 &&
+                    !state.cursor.?listing.orValue(false)
+                  ) ?
+                    {"since": state.cursor.?next_since.orValue(state.cursor.?since.orValue(""))}
+                  :
+                    state.cursor.with(
+                      {
+                        "queue": body.?data.last.orValue(true) ?
+                          state.cursor.queue.filter(x, x.sid != job.sid)
+                        :
+                          [job.with({"page": int(job.?page.orValue(0)) + 1})] + state.cursor.queue.filter(x, x.sid != job.sid),
+                      }
+                    ),
+                  "want_more": !body.?data.last.orValue(true) || state.cursor.queue.size() > 1 ||
+                  state.cursor.?listing.orValue(false),
+                }
+              )
+            )
+          :
+            state.with(
+              {
+                "events": [
+                  {
+                    "error": {
+                      "code": string(resp.StatusCode),
+                      "id": string(resp.Status),
+                      // Queued results are read before the next listing, so they carry the same advice.
+                      "message": "GET /v1/sandbox/submission/" + string(job.sid) + "/results: " + (
+                        (resp.StatusCode == 401) ?
+                          "unknown path or missing key: the External API URL must not end with /v1. "
+                        : (resp.StatusCode == 403) ?
+                          (string(resp.Body).contains("<title>403 Forbidden</title>") ? "the public IP address of this agent is not allowlisted for the ThreatMon External API: send it to support@threatmonit.io. " : (string(resp.Body).contains("1010") ? "the request was blocked by Cloudflare (error 1010). If a proxy rewrites requests, let it pass them unchanged, otherwise contact support@threatmonit.io. " : (((state.?customer_name.orValue("") != "") ? "the External API Key was rejected, or the Customer Name is not a customer of this account (it is case-sensitive). " : "the External API Key was rejected. ") + "Check the key in the ThreatMon dashboard, Settings > Integrations > Settings (it is not the IOC/Feed API Key). If only this data stream fails, the Sandbox module may not be in the ThreatMon subscription. ")))
+                        :
+                          ""
+                      ) + ((size(resp.Body) != 0 && !string(resp.Body).contains("<html")) ? string(resp.Body) : string(resp.Status)),
+                    },
+                  },
+                ],
+                // A rate limit is retried at the next interval, without limit. A server error, a
+                // rejected key (401) or a refused access (403, for example a renewed key or an agent
+                // IP address that left the allowlist) is retried for 96 intervals (one day at the
+                // default interval), so the results can be read once the configuration is fixed,
+                // and a submission whose results cannot be returned does not hold the queue forever.
+                // The job goes to the end of the queue, so the other submissions are read meanwhile.
+                // Any other error skips the submission (its ID is in the error event); when it was
+                // the last one, the watermark is saved so the window is not listed again.
+                "cursor": (
+                  resp.StatusCode == 429 || (
+                    resp.StatusCode >= 500 || resp.StatusCode == 401 || resp.StatusCode == 403
+                  ) && int(job.?tries.orValue(0)) < 95
+                ) ?
+                  state.cursor.with(
+                    {
+                      "queue": state.cursor.queue.filter(x, x.sid != job.sid) + [
+                        job.with({"tries": int(job.?tries.orValue(0)) + ((resp.StatusCode == 429) ? 0 : 1)}),
+                      ],
+                    }
+                  )
+                : (state.cursor.queue.size() == 1 && !state.cursor.?listing.orValue(false)) ?
+                  {"since": state.cursor.?next_since.orValue(state.cursor.?since.orValue(""))}
+                :
+                  state.cursor.with({"queue": state.cursor.queue.filter(x, x.sid != job.sid)}),
+                "want_more": false,
+              }
+            )
+        )
+      )
+    :
+      request(
+        "GET",
+        state.url.trim_right("/") + "/v1/sandbox/submissions?" + {
+          "page": [string(int(state.?cursor.list_page.orValue(0)))],
+          "size": ["20"],
+          ?"customerName": (state.?customer_name.orValue("") != "") ? optional.of([state.customer_name]) : optional.none(),
+        }.format_query()
+      ).with(h).do_request().as(resp,
+        (resp.StatusCode == 200) ?
+          resp.Body.decode_json().as(body,
+            {
+              // Submissions updated after the watermark of the previous run.
+              "since": state.?cursor.since.orValue(
+                string(timestamp("1970-01-01T00:00:00Z") + duration(string(int(now - duration(state.initial_interval))) + "s"))
+              ),
+              "rows": body.?data.content.orValue([]),
+            }.as(p,
+              p.rows.filter(s, timestamp(s.?updatedAt.orValue("1970-01-01T00:00:00") + "Z") > timestamp(p.since)).as(newer,
+                state.with(
+                  {
+                    "events": [{"retry": true}],
+                    "cursor": (
+                      !(newer.size() == p.rows.size() && !body.?data.last.orValue(true)) &&
+                      state.?cursor.queue.orValue([]).size() == 0 && newer.filter(s, int(s.?status.orValue(0)) == 2).size() == 0
+                    ) ?
+                      // Nothing new to read: save the watermark and stop.
+                      {
+                        "since": string(([state.?cursor.next_since.orValue(p.since)] + newer.map(s, string(timestamp(s.updatedAt + "Z")))).map(t, timestamp(t)).max()),
+                      }
+                    :
+                      {
+                        "since": p.since,
+                        // The newest updatedAt of this run, saved when the queue is empty.
+                        "next_since": string(
+                          ([state.?cursor.next_since.orValue(p.since)] + newer.map(s, string(timestamp(s.updatedAt + "Z")))).map(t, timestamp(t)).max()
+                        ),
+                        "queue": state.?cursor.queue.orValue([]) + newer.map(s, int(s.?status.orValue(0)) == 2,
+                          {
+                            "sid": string(s.sid),
+                            "submission": s,
+                          }
+                        ),
+                        // Keep listing while the whole page was newer and more pages exist.
+                        "listing": newer.size() == p.rows.size() && !body.?data.last.orValue(true),
+                        "list_page": (newer.size() == p.rows.size() && !body.?data.last.orValue(true)) ? (int(state.?cursor.list_page.orValue(0)) + 1) : 0,
+                      },
+                    "want_more": newer.size() == p.rows.size() && !body.?data.last.orValue(true) ||
+                    state.?cursor.queue.orValue([]).size() > 0 || newer.filter(s, int(s.?status.orValue(0)) == 2).size() > 0,
+                  }
+                )
+              )
+            )
+          )
+        :
+          state.with(
+            {
+              "events": [
+                {
+                  "error": {
+                    "code": string(resp.StatusCode),
+                    "id": string(resp.Status),
+                    "message": "GET /v1/sandbox/submissions: " + (
+                      (resp.StatusCode == 401) ?
+                        "unknown path or missing key: the External API URL must not end with /v1. "
+                      : (resp.StatusCode == 403) ?
+                        (string(resp.Body).contains("<title>403 Forbidden</title>") ? "the public IP address of this agent is not allowlisted for the ThreatMon External API: send it to support@threatmonit.io. " : (string(resp.Body).contains("1010") ? "the request was blocked by Cloudflare (error 1010). If a proxy rewrites requests, let it pass them unchanged, otherwise contact support@threatmonit.io. " : (((state.?customer_name.orValue("") != "") ? "the External API Key was rejected, or the Customer Name is not a customer of this account (it is case-sensitive). " : "the External API Key was rejected. ") + "Check the key in the ThreatMon dashboard, Settings > Integrations > Settings (it is not the IOC/Feed API Key). If only this data stream fails, the Sandbox module may not be in the ThreatMon subscription. ")))
+                      :
+                        ""
+                    ) + ((size(resp.Body) != 0 && !string(resp.Body).contains("<html")) ? string(resp.Body) : string(resp.Status)),
+                  },
+                },
+              ],
+              "want_more": false,
+            }
+          )
+      )
+  )
