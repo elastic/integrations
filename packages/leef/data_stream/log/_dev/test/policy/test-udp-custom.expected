@@ -1,0 +1,37 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: leef
+      name: test-udp-custom-leef
+      streams:
+        - data_stream:
+            dataset: leef.log
+          fields:
+            _conf:
+                tz_offset: "+02:00"
+          fields_under_root: true
+          host: 0.0.0.0:6515
+          publisher_pipeline.disable_host: true
+          read_buffer: 100MiB
+          tags:
+            - forwarded
+            - leef-log
+      type: udp
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-leef.log-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []

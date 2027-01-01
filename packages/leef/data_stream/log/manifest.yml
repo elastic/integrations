@@ -1,0 +1,213 @@
+title: LEEF logs
+type: logs
+streams:
+  - input: tcp
+    title: LEEF logs over TCP
+    description: Receive LEEF events over syslog TCP.
+    template_path: tcp.yml.hbs
+    vars:
+      - name: listen_address
+        type: text
+        title: Listen Address
+        description: The bind address to listen for TCP connections. Set to `0.0.0.0` to bind to all available interfaces.
+        multi: false
+        required: true
+        show_user: true
+        default: localhost
+      - name: listen_port
+        type: integer
+        title: Listen Port
+        description: The TCP port number to listen on.
+        multi: false
+        required: true
+        show_user: true
+        default: 9514
+      - name: tcp_options
+        type: yaml
+        title: Custom TCP Options
+        description: Specify custom configuration options for the TCP input. See [TCP](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-tcp) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: |
+          max_message_size: 50KiB
+          framing: rfc6587
+          #max_connections: 1
+          #line_delimiter: "\n"
+      - name: ssl
+        type: yaml
+        title: SSL Configuration
+        description: SSL configuration options. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/configuration-ssl#ssl-common-config) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: |
+          #certificate: |
+          #    -----BEGIN CERTIFICATE-----
+          #    ...
+          #    -----END CERTIFICATE-----
+          #key: |
+          #    -----BEGIN PRIVATE KEY-----
+          #    ...
+          #    -----END PRIVATE KEY-----
+      - name: tz_offset
+        type: text
+        title: Timezone Offset
+        description: >-
+          IANA time zone or UTC offset (for example `Europe/Berlin` or `+02:00`) used for timestamps without time zone information: RFC 3164 syslog headers and `devTime` values whose `devTimeFormat` has no zone.
+        multi: false
+        required: true
+        show_user: true
+        default: UTC
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - leef-log
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/docs/reference/beats/filebeat/filtering-enhancing-data) for details.
+        multi: false
+        required: false
+        show_user: false
+  - input: udp
+    title: LEEF logs over UDP
+    description: Receive LEEF events over syslog UDP.
+    template_path: udp.yml.hbs
+    vars:
+      - name: listen_address
+        type: text
+        title: Listen Address
+        description: The bind address to listen for UDP packets. Set to `0.0.0.0` to bind to all available interfaces.
+        multi: false
+        required: true
+        show_user: true
+        default: localhost
+      - name: listen_port
+        type: integer
+        title: Listen Port
+        description: The UDP port number to listen on.
+        multi: false
+        required: true
+        show_user: true
+        default: 9514
+      - name: udp_options
+        type: yaml
+        title: Custom UDP Options
+        description: Specify custom configuration options for the UDP input. See [UDP](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-udp) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: |
+          max_message_size: 50KiB
+          #read_buffer: 100MiB
+          #timeout: 300s
+      - name: tz_offset
+        type: text
+        title: Timezone Offset
+        description: >-
+          IANA time zone or UTC offset (for example `Europe/Berlin` or `+02:00`) used for timestamps without time zone information: RFC 3164 syslog headers and `devTime` values whose `devTimeFormat` has no zone.
+        multi: false
+        required: true
+        show_user: true
+        default: UTC
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - leef-log
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/docs/reference/beats/filebeat/filtering-enhancing-data) for details.
+        multi: false
+        required: false
+        show_user: false
+  - input: filestream
+    title: LEEF logs from files
+    description: Read LEEF events from log files.
+    template_path: filestream.yml.hbs
+    enabled: false
+    vars:
+      - name: paths
+        type: text
+        title: Paths
+        description: Paths of the files that contain LEEF events, one event per line.
+        multi: true
+        required: true
+        show_user: true
+        default:
+          - /var/log/leef/*.log
+      - name: exclude_files
+        type: text
+        title: Exclude Files
+        description: Regular expressions for files to ignore, for example rotated and compressed files.
+        multi: true
+        required: false
+        show_user: false
+        default:
+          - \.gz$
+      - name: tz_offset
+        type: text
+        title: Timezone Offset
+        description: >-
+          IANA time zone or UTC offset (for example `Europe/Berlin` or `+02:00`) used for timestamps without time zone information: RFC 3164 syslog headers and `devTime` values whose `devTimeFormat` has no zone.
+        multi: false
+        required: true
+        show_user: true
+        default: UTC
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - leef-log
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/docs/reference/beats/filebeat/filtering-enhancing-data) for details.
+        multi: false
+        required: false
+        show_user: false
