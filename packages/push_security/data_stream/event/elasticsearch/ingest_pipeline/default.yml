@@ -1,0 +1,499 @@
+---
+description: Pipeline for processing Push Security Events.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- rename:
+    field: json
+    target_field: push_security.event
+    tag: rename_json_4b5b75d0
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: push_security
+      ds: event
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: push_security.event.timestamp
+    target_field: '@timestamp'
+    formats:
+    - UNIX
+    if: ctx.push_security?.event?.timestamp != null
+    tag: date_push_security_event_timestamp_a5441ad3
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_push_security_event_timestamp_a5441ad3_cc1439c4
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- set:
+    field: event.id
+    copy_from: push_security.event.id
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.id != null
+    tag: set_event_id_af6df291
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.action
+    copy_from: push_security.event.object
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.object != null
+    tag: set_event_action_a831bdf7
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: message
+    copy_from: push_security.event.description
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.description != null
+    tag: set_message_d662ce19
+- set:
+    field: organization.id
+    copy_from: push_security.event.tenant_id
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.tenant_id != null
+    tag: set_organization_id_c819e575
+- convert:
+    field: organization.id
+    type: string
+    ignore_missing: true
+    tag: convert_organization_id_d72b90d9
+    on_failure:
+    - remove:
+        field: organization.id
+        ignore_missing: true
+        tag: remove_bad_organization_id_6c85ffd5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_organization_id_d72b90d9_bca9becd
+- set:
+    field: event.reference
+    copy_from: push_security.event.new.detection_link
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.new?.detection_link != null
+    tag: set_event_reference_2fdea3cd
+- convert:
+    field: event.reference
+    type: string
+    ignore_missing: true
+    tag: convert_event_reference_45a9afc5
+    on_failure:
+    - remove:
+        field: event.reference
+        ignore_missing: true
+        tag: remove_bad_event_reference_93b943ff
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_reference_45a9afc5_1ff29d37
+- set:
+    field: file.name
+    copy_from: push_security.event.new.filename
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.new?.filename != null
+    tag: set_file_name_76695446
+- convert:
+    field: file.name
+    type: string
+    ignore_missing: true
+    tag: convert_file_name_ec88bb2c
+    on_failure:
+    - remove:
+        field: file.name
+        ignore_missing: true
+        tag: remove_bad_file_name_49b35faa
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_name_ec88bb2c_b4ea2f17
+- set:
+    field: file.size
+    copy_from: push_security.event.new.file_size_bytes
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.new?.file_size_bytes != null
+    tag: set_file_size_391a3f78
+- convert:
+    field: file.size
+    type: long
+    ignore_missing: true
+    tag: convert_file_size_ee523cf1
+    on_failure:
+    - remove:
+        field: file.size
+        ignore_missing: true
+        tag: remove_bad_file_size_dd445258
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_size_ee523cf1_abb55216
+- set:
+    field: file.mime_type
+    copy_from: push_security.event.new.mime_type
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.new?.mime_type != null
+    tag: set_file_mime_type_ac7dda97
+- convert:
+    field: file.mime_type
+    type: string
+    ignore_missing: true
+    tag: convert_file_mime_type_dbcfff35
+    on_failure:
+    - remove:
+        field: file.mime_type
+        ignore_missing: true
+        tag: remove_bad_file_mime_type_a8d91571
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_file_mime_type_dbcfff35_f1b95d70
+- set:
+    field: url.original
+    copy_from: push_security.event.new.url
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.new?.url != null
+    tag: set_url_original_b437b776
+- convert:
+    field: url.original
+    type: string
+    ignore_missing: true
+    tag: convert_url_original_d06c6caf
+    on_failure:
+    - remove:
+        field: url.original
+        ignore_missing: true
+        tag: remove_bad_url_original_35aa3992
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_url_original_d06c6caf_b6adc44a
+- set:
+    field: user.id
+    copy_from: push_security.event.new.employee_id
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.new?.employee_id != null
+    tag: set_user_id_45d0981d
+- set:
+    field: user.id
+    copy_from: push_security.event.new.employee.id
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.new?.employee?.id != null
+    tag: set_user_id_cd2c36c9
+- set:
+    field: user.email
+    copy_from: push_security.event.new.email
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.new?.email != null
+    tag: set_user_email_6e3f1256
+- set:
+    field: user.email
+    copy_from: push_security.event.new.employee.email
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.new?.employee?.email != null
+    tag: set_user_email_d114b97c
+- set:
+    field: user.email
+    copy_from: push_security.event.actor.email
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.actor?.email != null
+    tag: set_user_email_2c2ba629
+- set:
+    field: source.ip
+    copy_from: push_security.event.new.source_ip_address
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.new?.source_ip_address != null
+    tag: set_source_ip_de24274b
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_f3c4cd1a
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_f3c4cd1a_9a46eb28
+- set:
+    field: source.ip
+    copy_from: push_security.event.actor.source_ip_address
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.actor?.source_ip_address != null
+    tag: set_source_ip_47bfccee
+- convert:
+    field: source.ip
+    type: ip
+    ignore_missing: true
+    tag: convert_source_ip_077bf36c
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_source_ip_077bf36c_403fc47d
+- set:
+    field: user_agent.original
+    copy_from: push_security.event.new.user_agent
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.new?.user_agent != null
+    tag: set_user_agent_original_08af9320
+- set:
+    field: user_agent.original
+    copy_from: push_security.event.actor.user_agent
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.actor?.user_agent != null
+    tag: set_user_agent_original_6e128b82
+- set:
+    field: url.original
+    copy_from: push_security.event.new.login_url
+    ignore_empty_value: true
+    if: ctx.push_security?.event?.new?.login_url != null
+    tag: set_url_original_ab4c3474
+- lowercase:
+    field: event.action
+    ignore_missing: true
+    tag: lowercase_event_action_3c2ab5f4
+- set:
+    field: event.kind
+    value: alert
+    if: ctx.push_security?.event?.category == 'DETECTION'
+    tag: set_event_kind_c30d8c35
+- set:
+    field: event.severity
+    value: 21
+    if: ctx.push_security?.event?.new?.severity == 'LOW'
+    tag: set_event_severity_03fff75a
+- set:
+    field: event.severity
+    value: 47
+    if: ctx.push_security?.event?.new?.severity == 'MEDIUM'
+    tag: set_event_severity_e149896d
+- set:
+    field: event.severity
+    value: 73
+    if: ctx.push_security?.event?.new?.severity == 'HIGH'
+    tag: set_event_severity_880dfd61
+- set:
+    field: event.severity
+    value: 99
+    if: ctx.push_security?.event?.new?.severity == 'CRITICAL'
+    tag: set_event_severity_6b0b2233
+- append:
+    field: event.category
+    value: threat
+    allow_duplicates: false
+    if: ctx.push_security?.event?.category == 'DETECTION'
+    tag: append_event_category_969ccfe8
+- append:
+    field: event.type
+    value: indicator
+    allow_duplicates: false
+    if: ctx.push_security?.event?.category == 'DETECTION'
+    tag: append_event_type_5fb14a2e
+- append:
+    field: event.category
+    value: authentication
+    allow_duplicates: false
+    if: (ctx.push_security?.event?.object == 'LOGIN' || ctx.push_security?.event?.object == 'ADMIN_LOGGED_IN')
+    tag: append_event_category_759c1860
+- append:
+    field: event.type
+    value: start
+    allow_duplicates: false
+    if: (ctx.push_security?.event?.object == 'LOGIN' || ctx.push_security?.event?.object == 'ADMIN_LOGGED_IN')
+    tag: append_event_type_5aa1a873
+- append:
+    field: event.category
+    value: file
+    allow_duplicates: false
+    if: (ctx.push_security?.event?.object == 'FILE_DOWNLOAD' || ctx.push_security?.event?.object == 'FILE_UPLOAD')
+    tag: append_event_category_eff8f47e
+- append:
+    field: event.category
+    value: web
+    allow_duplicates: false
+    if: ctx.push_security?.event?.category == 'CONTROL' || (ctx.push_security?.event?.category == 'ACTIVITY' && ctx.push_security?.event?.object != 'LOGIN')
+    tag: append_event_category_18a33522
+- append:
+    field: event.type
+    value: info
+    allow_duplicates: false
+    if: ctx.push_security?.event?.category == 'CONTROL' || (ctx.push_security?.event?.category == 'ACTIVITY' && ctx.push_security?.event?.object != 'LOGIN')
+    tag: append_event_type_a6bd7daa
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    if: ctx.push_security?.event?.category == 'ENTITY' || (ctx.push_security?.event?.category == 'AUDIT' && ctx.push_security?.event?.object != 'ADMIN_LOGGED_IN')
+    tag: append_event_category_0bfce9a3
+- append:
+    field: event.type
+    value: access
+    allow_duplicates: false
+    if: (ctx.push_security?.event?.object == 'ADMIN_LOADED_DATA' || ctx.push_security?.event?.object == 'ADMIN_EXPORTED_DATA')
+    tag: append_event_type_cb927d30
+- append:
+    field: event.type
+    value: change
+    allow_duplicates: false
+    if: ctx.push_security?.event?.category == 'AUDIT' && ctx.push_security?.event?.object != 'ADMIN_LOGGED_IN' && ctx.push_security?.event?.object != 'ADMIN_LOADED_DATA' && ctx.push_security?.event?.object != 'ADMIN_EXPORTED_DATA'
+    tag: append_event_type_70f89232
+- append:
+    field: event.type
+    value: creation
+    allow_duplicates: false
+    if: ctx.push_security?.event?.category == 'ENTITY' && ctx.push_security?.event?.type == 'CREATE'
+    tag: append_event_type_9ce37c6f
+- append:
+    field: event.type
+    value: change
+    allow_duplicates: false
+    if: ctx.push_security?.event?.category == 'ENTITY' && ctx.push_security?.event?.type == 'UPDATE'
+    tag: append_event_type_07a71d5c
+- append:
+    field: event.type
+    value: deletion
+    allow_duplicates: false
+    if: ctx.push_security?.event?.category == 'ENTITY' && ctx.push_security?.event?.type == 'DELETE'
+    tag: append_event_type_6df1a8fa
+- set:
+    field: event.outcome
+    value: success
+    if: (ctx.push_security?.event?.object == 'LOGIN' || ctx.push_security?.event?.object == 'ADMIN_LOGGED_IN')
+    tag: set_event_outcome_35ce4c1b
+- fingerprint:
+    fields:
+    - event.id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_event_id_e6a0717e
+- remove:
+    field: event.original
+    ignore_missing: true
+    if: ctx.tags == null || !(ctx.tags.contains('preserve_original_event'))
+    tag: remove_event_original_c1b656e6
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.email != null
+    tag: append_related_user_469109ec
+- append:
+    field: related.user
+    value: '{{{user.id}}}'
+    allow_duplicates: false
+    if: ctx.user?.id != null
+    tag: append_related_user_ed05c871
+- append:
+    field: related.ip
+    value: '{{{source.ip}}}'
+    allow_duplicates: false
+    if: ctx.source?.ip != null
+    tag: append_related_ip_3385ed15
+- remove:
+    field:
+    - push_security.event.description
+    - push_security.event.id
+    - push_security.event.new.detection_link
+    - push_security.event.new.file_size_bytes
+    - push_security.event.new.filename
+    - push_security.event.new.mime_type
+    - push_security.event.new.url
+    - push_security.event.object
+    - push_security.event.tenant_id
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_event
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_event
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_event_1acf99db
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_event_7db0992d
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_event_ad04565e
