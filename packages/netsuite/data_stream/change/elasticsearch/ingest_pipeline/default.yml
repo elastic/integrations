@@ -1,0 +1,183 @@
+---
+description: Pipeline for processing Oracle NetSuite System notes.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: netsuite.change
+    if: ctx.event?.original != null
+    tag: json_event_original_6253ccc4
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_6253ccc4_23496e79
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: netsuite
+      ds: change
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: netsuite.change.event_time
+    formats:
+    - yyyy-MM-dd'T'HH:mm:ss
+    timezone: '{{{netsuite.change.time_zone}}}'
+    if: ctx.netsuite?.change?.event_time != null
+    tag: date_netsuite_change_event_time_d0fd2f7b
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_netsuite_change_event_time_d0fd2f7b_3369471c
+- fingerprint:
+    fields:
+    - netsuite.change
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_netsuite_change_fb1bb5de
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    tag: append_event_category_196b2653
+- append:
+    field: event.type
+    value: change
+    allow_duplicates: false
+    tag: append_event_type_55a3a656
+- set:
+    field: user.full_name
+    copy_from: netsuite.change.user_name
+    ignore_empty_value: true
+    if: ctx.netsuite?.change?.user_name != null
+    tag: set_user_full_name_75ea4dc2
+- convert:
+    field: user.full_name
+    type: string
+    ignore_missing: true
+    tag: convert_user_full_name_644a36ca
+    on_failure:
+    - remove:
+        field: user.full_name
+        ignore_missing: true
+        tag: remove_bad_user_full_name_30371dd4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_full_name_644a36ca_450b583c
+- set:
+    field: event.action
+    value: field-changed
+    tag: set_event_action_24227a28
+- remove:
+    field:
+    - netsuite.change.user_name
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
+- remove:
+    field: netsuite.change.links
+    ignore_missing: true
+    tag: remove_netsuite_change_links_0585567c
+- remove:
+    field: netsuite.change.time_zone
+    ignore_missing: true
+    tag: remove_netsuite_change_time_zone_95e348c3
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_change
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_change
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_change_4d11d41b
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_change_439e42bc
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_change_2f95da4e

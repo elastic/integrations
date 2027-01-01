@@ -1,0 +1,113 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  account_id: {{escape_string account_id}}
+  consumer_key: {{escape_string consumer_key}}
+  consumer_secret: {{escape_string consumer_secret}}
+  token_id: {{escape_string token_id}}
+  token_secret: {{escape_string token_secret}}
+  tz_offset: {{escape_string tz_offset}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - consumer_key
+    - consumer_secret
+    - token_id
+    - token_secret
+program: |-
+  state.?cursor.since.orValue((now - duration(state.initial_interval)).format("2006-01-02T15:04:05")).as(since,
+    ((state.?query_since.orValue(null) != null) ? state.query_since : since).as(query_since,
+      ((state.?next_page.orValue(null) != null) ? int(state.next_page) : 0).as(offset,
+        {
+          "limit": [string(int(state.page_size))],
+          "oauth_consumer_key": [state.consumer_key],
+          "oauth_nonce": [uuid().replace_all("-", "")],
+          "oauth_signature_method": ["HMAC-SHA256"],
+          "oauth_timestamp": [string(int(now))],
+          "oauth_token": [state.token_id],
+          "oauth_version": ["1.0"],
+          "offset": [string(offset)],
+        }.as(p,
+          (state.url.trim_right("/") + "/services/rest/query/v1/suiteql").as(url,
+            ("POST&" + {"v": [url]}.format_query().trim_prefix("v=").replace_all("+", "%20") + "&" + {"v": [p.format_query().replace_all("+", "%20")]}.format_query().trim_prefix("v=").replace_all("+", "%20")).hmac("sha256", bytes({"v": [state.consumer_secret]}.format_query().trim_prefix("v=").replace_all("+", "%20") + "&" + {"v": [state.token_secret]}.format_query().trim_prefix("v=").replace_all("+", "%20"))).base64().as(signature,
+              request(
+                "POST",
+                url + "?" + {"limit": p.limit, "offset": p.offset}.format_query(),
+                {
+                  "q": "SELECT TO_CHAR(Date, 'YYYY-MM-DD\"T\"HH24:MI:SS') AS event_time, BUILTIN.DF(RecordTypeID) AS record_type, RecordID AS record_id, Record AS record_name, Field, OldValue AS old_value, NewValue AS new_value, BUILTIN.DF(Name) AS user_name FROM SystemNote WHERE Date >= TO_DATE('" + query_since + "', 'YYYY-MM-DD\"T\"HH24:MI:SS') ORDER BY Date ASC",
+                }.encode_json()
+              ).with(
+                {
+                  "Header": {
+                    "Accept": ["application/json"],
+                    "Content-Type": ["application/json"],
+                    "Prefer": ["transient"],
+                    "Authorization": ["OAuth realm=\"" + state.account_id.to_upper().replace_all("-", "_") + "\", oauth_consumer_key=\"" + {"v": [state.consumer_key]}.format_query().trim_prefix("v=").replace_all("+", "%20") + "\", oauth_token=\"" + {"v": [state.token_id]}.format_query().trim_prefix("v=").replace_all("+", "%20") + "\", oauth_signature_method=\"HMAC-SHA256\", oauth_timestamp=\"" + p.oauth_timestamp[0] + "\", oauth_nonce=\"" + p.oauth_nonce[0] + "\", oauth_version=\"1.0\", oauth_signature=\"" + {"v": [signature]}.format_query().trim_prefix("v=").replace_all("+", "%20") + "\""],
+                  },
+                }
+              ).do_request().as(resp, (resp.StatusCode == 200) ?
+                resp.Body.decode_json().as(body,
+                  body.?items.orValue([]).as(items,
+                    state.with(
+                      {
+                        "events": items.map(e, {"message": e.with({"time_zone": state.tz_offset}).encode_json()}),
+                        "want_more": body.?hasMore.orValue(false),
+                        "next_page": body.?hasMore.orValue(false) ? dyn(offset + int(state.page_size)) : null,
+                        "query_since": body.?hasMore.orValue(false) ? query_since : null,
+                        "cursor": {"since": (size(items) > 0) ? items[size(items) - 1].event_time : since},
+                      }
+                    )
+                  )
+                )
+              :
+                state.with(
+                  {
+                    "events": {
+                      "error": {
+                        "code": string(resp.StatusCode),
+                        "id": string(resp.Status),
+                        "message": "POST /services/rest/query/v1/suiteql (SystemNote): " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                      },
+                    },
+                    "want_more": false,
+                    "next_page": null,
+                    "query_since": null,
+                    "pending_since": null,
+                  }
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

@@ -1,0 +1,110 @@
+format_version: 3.6.5
+name: netsuite
+title: Oracle NetSuite
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect sign-ins and record changes from Oracle NetSuite with Elastic Agent.
+type: integration
+categories:
+- security
+- productivity_security
+conditions:
+  kibana:
+    version: ^9.4.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/netsuite-logo.svg
+  title: Oracle NetSuite logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: netsuite
+  title: Oracle NetSuite
+  description: Collect sign-ins and record changes from Oracle NetSuite with Elastic Agent.
+  deployment_modes:
+    default:
+      enabled: true
+    agentless:
+      enabled: true
+      release: beta
+      organization: security
+      division: engineering
+      team: security-service-integrations
+  inputs:
+  - type: cel
+    title: Collect NetSuite data via API
+    description: Collecting the login audit trail and the system notes through the SuiteTalk REST API (SuiteQL).
+    vars:
+    - name: url
+      type: text
+      title: SuiteTalk URL
+      description: SuiteTalk URL of the account, in **Setup > Company > Company Information > Company URLs**, for example `https://1234567.suitetalk.api.netsuite.com`.
+      multi: false
+      required: true
+      show_user: true
+    - name: consumer_key
+      type: password
+      title: Consumer Key
+      description: Consumer key of the integration record.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: account_id
+      type: text
+      title: Account ID
+      description: Account ID, for example `1234567` or `1234567_SB1` for a sandbox.
+      multi: false
+      required: true
+      show_user: true
+    - name: consumer_secret
+      type: password
+      title: Consumer Secret
+      description: Consumer secret of the integration record.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: token_id
+      type: password
+      title: Token ID
+      description: ID of the access token.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: token_secret
+      type: password
+      title: Token Secret
+      description: Secret of the access token.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+owner:
+  github: zmour
+  type: community
