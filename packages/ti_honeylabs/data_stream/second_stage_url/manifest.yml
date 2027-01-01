@@ -1,0 +1,59 @@
+title: Second-stage URLs
+type: logs
+ilm_policy: logs-ti_honeylabs.second_stage_url-default_policy
+streams:
+  - input: cel
+    title: Second-stage URLs
+    description: Collect the URLs that sessions with HoneyLabs interactive honeypot sensors named as a download, the second stage a shell or exploit went on to fetch.
+    template_path: cel.yml.hbs
+    enabled: true
+    vars:
+      - name: interval
+        type: text
+        title: Interval
+        description: Duration between requests to HoneyLabs. The feed is rebuilt every few minutes, so an interval below 15m adds requests without adding data. Supported units are h/m/s.
+        multi: false
+        required: true
+        show_user: true
+        default: 1h
+      - name: ioc_expiration_duration
+        type: text
+        title: IOC Expiration Duration
+        description: An indicator expires from the latest index this long after HoneyLabs last saw it. The default matches the 7 day window of the feed without an API key; with a key the feed covers 30 days. Supported units are d/h/m.
+        multi: false
+        required: true
+        show_user: true
+        default: 7d
+      - name: feed_path
+        type: text
+        title: Feed Path
+        description: Path of the JSON feed. When an API key is set it is sent as a Bearer token, and the feed covers 30 days instead of 7.
+        multi: false
+        required: true
+        show_user: false
+        default: /feed/second-stage-urls.json
+      - name: tags
+        type: text
+        title: Tags
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - honeylabs-second-stage-url
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
+        multi: false
+        required: false
+        show_user: false

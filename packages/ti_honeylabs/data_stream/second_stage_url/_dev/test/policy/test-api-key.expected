@@ -1,0 +1,90 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: ti_honeylabs
+      name: test-api-key-ti_honeylabs
+      streams:
+        - config_version: 2
+          data_stream:
+            dataset: ti_honeylabs.second_stage_url
+          fields:
+            _conf:
+                ioc_expiration_duration: 14d
+          fields_under_root: true
+          interval: 30m
+          program: |
+            state.with(
+              state.url.trim_right("/").as(base,
+                request("GET", base + state.feed_path).with(
+                  {
+                    "Header": {
+                      "Accept": ["application/json"],
+                      ?"Authorization": state.?api_key.orValue("") != "" ?
+                        optional.of(["Bearer " + state.api_key])
+                      :
+                        optional.none(),
+                    },
+                  }
+                ).do_request().as(resp, resp.StatusCode == 200 ?
+                  resp.Body.decode_json().as(body,
+                    {
+                      "events": body.map(r, {"message": r.encode_json()}),
+                      "want_more": false,
+                    }
+                  )
+                :
+                  {
+                    "events": {
+                      "error": {
+                        "code": string(resp.StatusCode),
+                        "id": resp.Status,
+                        "message": "GET " + base + state.feed_path + ": " + (
+                          size(resp.Body) != 0 ?
+                            string(resp.Body)
+                          :
+                            resp.Status + " (" + string(resp.StatusCode) + ")"
+                        ),
+                      },
+                    },
+                    "want_more": false,
+                  }
+                )
+              )
+            )
+          publisher_pipeline.disable_host: true
+          redact:
+            fields:
+                - api_key
+          resource.proxy_url: http://proxy.example:3128
+          resource.timeout: 60s
+          resource.tracer:
+            enabled: false
+            filename: ../../logs/cel/http-request-trace-*.ndjson
+            maxbackups: 5
+          resource.url: https://honeylabs.example
+          state:
+            api_key: ${SECRET_0}
+            feed_path: /feed/second-stage-urls.json
+          tags:
+            - forwarded
+            - "yes"
+      type: cel
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-ti_honeylabs.second_stage_url-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
