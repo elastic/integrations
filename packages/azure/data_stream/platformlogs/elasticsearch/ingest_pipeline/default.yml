@@ -124,7 +124,7 @@ processors:
   - set:
       tag: set_temp_properties_b6388824
       field: temp_properties
-      value: '{{azure.platformlogs.properties}}'
+      copy_from: azure.platformlogs.properties
       if: "ctx.azure?.platformlogs?.properties instanceof String"
       ignore_failure: true
       description: 'Temporarily store the properties string.'
@@ -134,22 +134,36 @@ processors:
       if: "ctx.temp_properties != null"
       ignore_missing: true
       description: 'Remove the properties string field.'
-  - script:
-      tag: script_convert_single_quotes_to_double_ea1c8e63
-      lang: painless
-      source: >-
-        if (ctx?.temp_properties != null) {
-          ctx.temp_properties = ctx.temp_properties.replace("'", "\"");
-        }
-      ignore_failure: true
-      description: 'Convert single quotes to double quotes in the properties string to make it valid JSON.'
   - json:
       tag: json_temp_properties_to_azure_platformlogs_properties_6589a199
       field: temp_properties
       target_field: azure.platformlogs.properties
       if: "ctx.temp_properties != null"
-      ignore_failure: true
       description: 'Parse the stringified JSON properties field into a nested object.'
+      on_failure:
+        - script:
+            tag: script_convert_single_quotes_to_double_ea1c8e63
+            lang: painless
+            source: >-
+              if (ctx?.temp_properties != null) {
+                ctx.temp_properties = ctx.temp_properties.replace("'", "\"");
+              }
+            ignore_failure: true
+            description: "Fallback: convert single quotes to double quotes when the properties string isn't valid JSON."
+        - json:
+            tag: json_temp_properties_single_quotes_fallback
+            field: temp_properties
+            target_field: azure.platformlogs.properties
+            description: 'Parse the properties string again after converting single quotes.'
+            on_failure:
+              - append:
+                  tag: append_error_message_json_temp_properties
+                  field: error.message
+                  value: >-
+                    Processor '{{{ _ingest.on_failure_processor_type }}}'
+                    with tag '{{{ _ingest.on_failure_processor_tag }}}'
+                    in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+                    failed with message '{{{ _ingest.on_failure_message }}}'
   - remove:
       tag: remove_temp_properties_e273520e
       field: temp_properties
