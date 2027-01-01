@@ -90,12 +90,6 @@ An example event for `audit` looks as following:
     "launchdarkly": {
         "audit": {
             "_account_id": "57be",
-            "_links": {
-                "self": {
-                    "href": "/api/v2/auditlog/65a1",
-                    "type": "application/json"
-                }
-            },
             "accesses": [
                 {
                     "action": "updateOn",
@@ -110,6 +104,10 @@ An example event for `audit` looks as following:
                 "last_name": "Doe"
             },
             "name": "New checkout",
+            "parent": {
+                "name": "Production",
+                "resource": "proj/shop:env/production"
+            },
             "target": {
                 "name": "New checkout",
                 "resources": [
@@ -119,7 +117,7 @@ An example event for `audit` looks as following:
             "title_verb": "turned on the flag"
         }
     },
-    "message": "Jane Doe turned on the flag New checkout in Production",
+    "message": "[Jane Doe](mailto:jane@example.com) turned on the flag [New checkout](https://app.launchdarkly.com/shop/production/features/new-checkout) in `Production`",
     "related": {
         "user": [
             "jane@example.com",
@@ -149,8 +147,6 @@ An example event for `audit` looks as following:
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
 | launchdarkly.audit._account_id | account id as reported by LaunchDarkly. | keyword |
-| launchdarkly.audit._links.self.href | Href as reported by LaunchDarkly. | keyword |
-| launchdarkly.audit._links.self.type | Type as reported by LaunchDarkly. | keyword |
 | launchdarkly.audit.accesses | Actions and resources of the change. | flattened |
 | launchdarkly.audit.date | Date as reported by LaunchDarkly. | long |
 | launchdarkly.audit.description | Description as reported by LaunchDarkly. | keyword |
@@ -158,6 +154,8 @@ An example event for `audit` looks as following:
 | launchdarkly.audit.member.first_name | First name as reported by LaunchDarkly. | keyword |
 | launchdarkly.audit.member.last_name | Last name as reported by LaunchDarkly. | keyword |
 | launchdarkly.audit.name | Name as reported by LaunchDarkly. | keyword |
+| launchdarkly.audit.parent.name | Name of the environment or project that holds the resource. | keyword |
+| launchdarkly.audit.parent.resource | Resource specifier of the environment or project that holds the resource. | keyword |
 | launchdarkly.audit.target.name | Name as reported by LaunchDarkly. | keyword |
 | launchdarkly.audit.target.resources | Resources as reported by LaunchDarkly. | keyword |
 | launchdarkly.audit.title_verb | Title verb as reported by LaunchDarkly. | keyword |

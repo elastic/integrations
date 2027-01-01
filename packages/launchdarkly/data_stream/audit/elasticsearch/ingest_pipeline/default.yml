@@ -180,6 +180,15 @@ processors:
         field: error.message
         value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
         tag: append_error_convert_user_email_1bad1a0d_11da9a39
+- remove:
+    field:
+    - launchdarkly.audit._links
+    - launchdarkly.audit.member._links
+    - launchdarkly.audit.target._links
+    - launchdarkly.audit.parent._links
+    ignore_missing: true
+    description: Links to the LaunchDarkly API and console.
+    tag: remove_launchdarkly_audit_links_launchdarkly_audit_member_li_87801bac
 - set:
     field: event.action
     copy_from: launchdarkly.audit.title_verb
@@ -188,8 +197,8 @@ processors:
 - append:
     field: event.category
     value: iam
-    if: ctx.launchdarkly?.audit?.kind == 'token' || ctx.launchdarkly?.audit?.kind == 'member' || ctx.launchdarkly?.audit?.kind == 'role' || ctx.launchdarkly?.audit?.kind == 'team'
-    tag: append_event_category_d044c613
+    if: ctx.launchdarkly?.audit?.kind == 'token' || ctx.launchdarkly?.audit?.kind == 'service-token' || ctx.launchdarkly?.audit?.kind == 'member' || ctx.launchdarkly?.audit?.kind == 'role' || ctx.launchdarkly?.audit?.kind == 'team'
+    tag: append_event_category_ad047ad0
 - append:
     field: event.type
     value: deletion
