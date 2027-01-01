@@ -1654,6 +1654,9 @@ request identities come from the Security audit XML. Event 1210 is specific
 to AD FS extranet smart lockout; it is not an intranet account lockout event.
 Microsoft documents the semantics of 1200-1207 and 1210; 1208/1209 are parsed
 only for fields present in the XML and are not assigned guessed actions.
+The classic AD FS audits 299, 307, 324, 403-406, 410-413, 418, 501, 510, 512, 515, 516,
+1022-1024, 1026-1028 and 1033 are normalized in the same way as in `system.security` (see the
+System integration documentation for the field mapping).
 
 ### Powershell
 

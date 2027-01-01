@@ -1,8 +1,507 @@
 ---
 # Shared with the Windows package through
 # packages/windows/data_stream/forwarded/elasticsearch/ingest_pipeline/security_adfs.yml.link
-description: Normalize AD FS Security audit events after agent-side XML decoding into winlog.adfs.auditbase.
+description: >-
+  Normalize AD FS Security audit events: the 1200-1210 XML audits after agent-side XML decoding into
+  winlog.adfs.auditbase, and the classic AD FS audits (299-516, 1022-1024, 1026-1028 and 1033) from their positional parameters.
 processors:
+  - script:
+      tag: normalize_adfs_classic_audit
+      description: >-
+        Map the positional parameters of the AD FS audits that are written as classic message-template events
+        (not the 1200-1210 XML audits) to winlog.adfs and ECS fields, and categorize them.
+      if: ctx.event?.code != null && !['1200', '1201', '1202', '1203', '1204', '1205', '1206', '1207', '1208', '1209', '1210'].contains(ctx.event.code.toString())
+      lang: painless
+      # Parameter positions follow the AD FS Auditing message table (Microsoft.IdentityServer.NativeResources.dll),
+      # which does not always number parameters in display order (for example 406 writes the client IP in %6).
+      # Targets starting with '@' are ECS fields; the others are written to winlog.adfs.
+      # 1023, 1026 and 1027 write the address of the connection AD FS received (the proxy for requests relayed by
+      # the Web Application Proxy), while 1022, 1024, 1028 and 1033 of the same flow write the client address, so the
+      # former go to client_ip_address (related.ip only) and only the latter to ip_address (source.ip).
+      params:
+        audits:
+          "299":
+            action: adfs-relying-party-token-issued
+            category: [authentication]
+            type: [info]
+            fields: {param1: instance_id, param2: activity_id, param3: relying_party}
+          "307":
+            action: adfs-configuration-changed
+            category: [configuration]
+            type: [change]
+            fields: {param1: instance_id, param2: '@user.id', param3: user_id}
+          "324":
+            action: adfs-token-issuance-not-authorized
+            category: [authentication]
+            type: [info]
+            fields: {param1: instance_id, param2: activity_id, param3: user_id, param4: relying_party}
+          "403":
+            action: adfs-http-request-received
+            category: [web]
+            type: [access]
+            fields:
+              param1: instance_id
+              param2: activity_id
+              param4: ip_address
+              param5: '@http.request.method'
+              param6: endpoint
+              param7: '@url.query'
+              param8: '@destination.port'
+              param9: '@destination.ip'
+              param10: user_agent
+              param11: '@http.request.body.bytes'
+              param12: caller_identity
+              param13: certificate_identity
+              param14: relying_party
+              param15: through_proxy
+              param16: proxy_server
+          "404":
+            action: adfs-http-response-sent
+            category: [web]
+            type: [info]
+            fields: {param1: instance_id, param2: activity_id, param4: '@http.response.status_code'}
+          "405":
+            action: adfs-user-password-changed
+            category: [iam]
+            type: [user, change]
+            fields: {param1: activity_id, param2: user_id, param3: server}
+          "406":
+            action: adfs-user-password-change-failed
+            category: [iam]
+            type: [user, change]
+            fields: {param1: activity_id, param2: user_id, param3: device_identity, param4: server, param5: error_message, param6: ip_address}
+          "411":
+            action: adfs-token-validation-failed
+            category: [authentication]
+            type: [start]
+            fields: {param1: activity_id, param2: token_type, param3: error_message, param5: ip_address}
+          "412":
+            action: adfs-token-authenticated
+            category: [authentication]
+            type: [info]
+            fields: {param1: instance_id, param2: activity_id, param3: token_type, param4: relying_party}
+          "413":
+            action: adfs-token-request-error
+            category: [authentication]
+            type: [info]
+            fields: {param1: activity_id, param2: user_id, param5: relying_party, param6: device_identity, param7: ip_address}
+          "418":
+            action: adfs-proxy-trust-renewed
+            category: [configuration]
+            type: [change]
+            fields: {param1: ip_address, param2: certificate_subject, param3: old_certificate_thumbprint, param4: new_certificate_thumbprint}
+          "410":
+            action: adfs-request-context
+            category: [authentication]
+            type: [info]
+            fields: {param1: activity_id}
+          "501":
+            action: adfs-caller-identity
+            category: [authentication]
+            type: [info]
+            fields: {param1: instance_id}
+          "510":
+            fields: {param1: instance_id}
+          "512":
+            action: adfs-locked-out-account-allowed
+            category: [authentication]
+            type: [info]
+            fields: {param1: activity_id, param2: user_id, param3: ip_address, param4: current_bad_password_count_raw, param5: last_bad_attempt}
+          "515":
+            action: adfs-locked-out-account-correct-password
+            category: [authentication]
+            type: [info]
+            fields: {param1: activity_id, param2: user_id, param3: ip_address}
+          "516":
+            action: adfs-account-locked-out
+            category: [iam]
+            type: [user, change]
+            fields: {param1: activity_id, param2: user_id, param3: ip_address, param4: current_bad_password_count_raw, param5: last_bad_attempt}
+          "1022":
+            action: adfs-oauth-authorization-code-issued
+            category: [authentication]
+            type: [info]
+            fields: {param1: activity_id, param2: oauth_authorization_code_id, param4: ip_address, param5: oauth_client_id, param6: oauth_redirect_uri, param7: relying_party, param8: user_id, param9: device_identity}
+          "1023":
+            action: adfs-oauth-access-token-issued
+            category: [authentication]
+            type: [info]
+            fields: {param1: instance_id, param2: activity_id, param3: oauth_authorization_code_id, param5: client_ip_address, param6: oauth_client_id, param7: oauth_redirect_uri, param8: relying_party, param9: user_id, param10: device_identity}
+          "1024":
+            action: adfs-oauth-refresh-token-issued
+            category: [authentication]
+            type: [info]
+            fields: {param1: instance_id, param2: activity_id, param3: oauth_authorization_code_id, param5: ip_address, param6: oauth_client_id, param7: oauth_redirect_uri, param8: relying_party, param9: user_id, param10: device_identity}
+          "1026":
+            action: adfs-oauth-access-token-failed
+            category: [authentication]
+            type: [info]
+            fields: {param1: activity_id, param2: client_ip_address, param3: oauth_client_id, param4: oauth_redirect_uri, param5: relying_party, param6: user_id, param7: device_identity}
+          "1027":
+            action: adfs-oauth-token-response-issued
+            category: [authentication]
+            type: [info]
+            fields: {param1: activity_id, param2: oauth_authorization_code_id, param4: client_ip_address, param5: oauth_client_id, param6: oauth_redirect_uri, param7: relying_party}
+          "1028":
+            action: adfs-oauth-client-authenticated
+            category: [authentication]
+            type: [start]
+            fields: {param1: instance_id, param2: activity_id, param3: token_type, param5: ip_address, param6: oauth_client_id}
+          "1033":
+            action: adfs-oauth-id-token-issued
+            category: [authentication]
+            type: [info]
+            fields: {param1: activity_id, param3: ip_address, param4: oauth_client_id, param5: id_token_subject}
+        # 410: request context header name (lowercase) -> winlog.adfs field. Header names are matched by
+        # name, not by position.
+        headers:
+          x-ms-client-application: client_application
+          x-ms-client-user-agent: user_agent
+          client-request-id: client_request_id
+          x-ms-endpoint-absolute-path: endpoint
+          x-ms-forwarded-client-ip: ip_address
+          x-ms-proxy: proxy_server
+          x-ms-adfs-proxy-client-ip: proxy_client_ip_address
+        # 501 (caller identity): claim type -> winlog.adfs field (list: keep every value; bool: true/false).
+        # Other claims (for example group SIDs) are not mapped; they remain in winlog.event_data.
+        claims:
+          http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn: {field: upn}
+          http://schemas.microsoft.com/ws/2008/06/identity/claims/windowsaccountname: {field: windows_account_name}
+          http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name: {field: claim_name}
+          http://schemas.microsoft.com/ws/2008/06/identity/claims/primarysid: {field: primary_sid}
+          http://schemas.microsoft.com/claims/authnmethodsreferences: {field: authentication_methods, list: true}
+          http://schemas.microsoft.com/claims/authnmethodsproviders: {field: authentication_providers, list: true}
+          http://schemas.microsoft.com/ws/2012/01/insidecorporatenetwork: {field: inside_corporate_network, bool: true}
+          http://schemas.microsoft.com/ws/2017/04/identity/claims/familiarlocation: {field: familiar_location, bool: true}
+          http://schemas.microsoft.com/ws/2017/04/identity/claims/accountthrottled: {field: account_throttled, bool: true}
+          http://schemas.microsoft.com/ws/2017/04/identity/claims/riskscore: {field: risk_score}
+          http://schemas.microsoft.com/2014/09/requestcontext/claims/userip: {field: user_ip}
+          http://schemas.microsoft.com/2012/01/requestcontext/claims/x-ms-client-ip: {field: client_ip_address}
+          http://schemas.microsoft.com/2012/01/requestcontext/claims/x-ms-forwarded-client-ip: {field: forwarded_ip_address, list: true}
+          http://schemas.microsoft.com/2012/01/requestcontext/claims/x-ms-proxy: {field: proxy_server}
+          http://schemas.microsoft.com/2012/01/requestcontext/claims/x-ms-endpoint-absolute-path: {field: endpoint}
+          http://schemas.microsoft.com/2012/01/requestcontext/claims/x-ms-client-user-agent: {field: user_agent}
+          http://schemas.microsoft.com/2012/01/requestcontext/claims/client-request-id: {field: client_request_id}
+          http://schemas.microsoft.com/2012/01/requestcontext/claims/x-ms-client-application: {field: client_application}
+          http://schemas.microsoft.com/2012/01/requestcontext/claims/relyingpartytrustid: {field: relying_party}
+          http://schemas.microsoft.com/2014/01/clientcontext/claims/appid: {field: oauth_client_id}
+          http://schemas.microsoft.com/2014/01/clientcontext/claims/apptype: {field: oauth_client_type}
+          http://schemas.microsoft.com/identity/claims/scope: {field: oauth_scopes, list: true}
+      source: |-
+        String text(def value) {
+          if (value == null) {
+            return null;
+          }
+          String result = value.toString().trim();
+          if (result.length() == 0 || result.equals('-') || result.equalsIgnoreCase('N/A')) {
+            return null;
+          }
+          return result;
+        }
+
+        Map child(Map parent, String name) {
+          def value = parent.get(name);
+          if (!(value instanceof Map)) {
+            value = new HashMap();
+            parent.put(name, value);
+          }
+          return (Map) value;
+        }
+
+        // Writes an ECS field given as a dotted path. Numeric and IP targets are only set
+        // when the value parses, so an unexpected value never fails the whole event.
+        void setEcs(Map root, String path, String value) {
+          if (['destination.port', 'http.request.body.bytes', 'http.response.status_code'].contains(path)) {
+            try {
+              long number = Long.parseLong(value);
+              if (number < 0 || (path.equals('destination.port') && number > 65535) ||
+                  (path.equals('http.response.status_code') && (number < 100 || number > 999))) {
+                return;
+              }
+            } catch (NumberFormatException e) {
+              return;
+            }
+          }
+          if (path.equals('destination.ip')) {
+            if (value.contains('/')) {
+              return;
+            }
+            try {
+              new CIDR(value);
+            } catch (IllegalArgumentException e) {
+              return;
+            }
+          }
+          String[] parts = path.splitOnToken('.');
+          Map target = root;
+          for (int i = 0; i < parts.length - 1; i++) {
+            target = child(target, parts[i]);
+          }
+          String leaf = parts[parts.length - 1];
+          if (target.get(leaf) == null) {
+            if (['destination.port', 'http.request.body.bytes', 'http.response.status_code'].contains(path)) {
+              target.put(leaf, Long.parseLong(value));
+            } else {
+              target.put(leaf, value);
+            }
+          }
+        }
+
+        // Painless string literals have no \n escape.
+        String newline = String.valueOf((char) 10);
+        String code = ctx.event.code.toString();
+        Map spec = params.audits.get(code);
+        def rawEventData = ctx.winlog?.event_data;
+        if (spec == null || !(rawEventData instanceof Map)) {
+          return;
+        }
+        Map eventData = (Map) rawEventData;
+        Map adfs = child(ctx.winlog, 'adfs');
+        for (def entry : spec.fields.entrySet()) {
+          String value = text(eventData.get(entry.getKey()));
+          if (value == null) {
+            continue;
+          }
+          String target = entry.getValue();
+          if (target.startsWith('@')) {
+            setEcs(ctx, target.substring(1), value);
+          } else if (!adfs.containsKey(target)) {
+            adfs.put(target, value);
+          }
+        }
+
+        if (code.equals('410')) {
+          // Request context headers as name/value pairs in %2/%3 ... %14/%15.
+          for (int i = 2; i <= 14; i += 2) {
+            String name = text(eventData.get('param' + i));
+            String value = text(eventData.get('param' + (i + 1)));
+            if (name == null || value == null) {
+              continue;
+            }
+            def target = params.headers.get(name.toLowerCase());
+            if (target != null && !adfs.containsKey(target)) {
+              adfs.put(target, value);
+            }
+          }
+        }
+        if (code.equals('501')) {
+          // Caller identity as claim type/value pairs in %2/%3 ... %20/%21. One identity can span several
+          // 501 events with the same instance ID; each event maps the claims it contains.
+          for (int i = 2; i <= 20; i += 2) {
+            String type = text(eventData.get('param' + i));
+            String value = text(eventData.get('param' + (i + 1)));
+            if (type == null || value == null) {
+              continue;
+            }
+            def claim = params.claims.get(type);
+            if (claim == null) {
+              continue;
+            }
+            String field = claim.field;
+            if (claim.get('list') == true) {
+              def existing = adfs.get(field);
+              ArrayList values = existing instanceof List ? (ArrayList) existing : new ArrayList();
+              if (!values.contains(value)) {
+                values.add(value);
+              }
+              adfs.put(field, values);
+            } else if (claim.get('bool') == true) {
+              if (value.equalsIgnoreCase('true') || value.equalsIgnoreCase('false')) {
+                adfs.put(field, value.equalsIgnoreCase('true'));
+              }
+            } else if (!adfs.containsKey(field)) {
+              adfs.put(field, value);
+            }
+          }
+          // Account: UPN first, then the Windows account name, then the name claim.
+          for (String candidate : ['upn', 'windows_account_name', 'claim_name']) {
+            String account = text(adfs.remove(candidate));
+            if (account != null && !adfs.containsKey('user_id')) {
+              adfs.put('user_id', account);
+            }
+          }
+          String sid = text(adfs.remove('primary_sid'));
+          if (sid != null && sid.startsWith('S-1-')) {
+            child(ctx, 'user').put('id', sid);
+          }
+          // The client address: userip is AD FS's resolved client IP (the forwarded address for proxied
+          // requests); fall back to the forwarded or the connecting address.
+          // x-ms-client-ip is the address of the connection AD FS received (the proxy, or the Exchange Online
+          // server for Exchange Online legacy authentication), not the client, so it is kept separately.
+          def forwarded = adfs.get('forwarded_ip_address');
+          if (forwarded instanceof List) {
+            adfs.put('forwarded_ip_address', String.join(',', (List) forwarded));
+          }
+          String userIp = text(adfs.remove('user_ip'));
+          String clientIp = userIp != null ? userIp : text(adfs.get('forwarded_ip_address'));
+          if (clientIp != null) {
+            adfs.put('ip_address', clientIp);
+          }
+          def methods = adfs.get('authentication_methods');
+          if (methods instanceof List && methods.contains('http://schemas.microsoft.com/claims/multipleauthn')) {
+            adfs.put('mfa_performed', true);
+          }
+          def inside = adfs.get('inside_corporate_network');
+          if (inside instanceof Boolean && !adfs.containsKey('network_location')) {
+            adfs.put('network_location', inside ? 'Intranet' : 'Extranet');
+          }
+        }
+        if (code.equals('403')) {
+          // Through proxy is written as True or False.
+          String through = text(adfs.remove('through_proxy'));
+          if (through != null && (through.equalsIgnoreCase('true') || through.equalsIgnoreCase('false'))) {
+            adfs.put('through_proxy', through.equalsIgnoreCase('true'));
+          }
+          // Through a proxy, the Client IP of 403 is the proxy's connection: keep it out of source.ip. The client
+          // address of the request is in audit 410 with the same activity ID.
+          if (adfs.get('through_proxy') == true && adfs.containsKey('ip_address')) {
+            adfs.put('client_ip_address', adfs.remove('ip_address'));
+          }
+          // destination.ip is only set when it parses as an IP; keep it in related.ip with the other addresses.
+          def destinationIp = ctx.destination instanceof Map ? ctx.destination.get('ip') : null;
+          if (destinationIp instanceof String) {
+            Map related = child(ctx, 'related');
+            def existingIps = related.get('ip');
+            ArrayList relatedIps = existingIps instanceof List ? new ArrayList((List) existingIps) : new ArrayList();
+            if (existingIps instanceof String) {
+              relatedIps.add(existingIps);
+            }
+            if (!relatedIps.contains(destinationIp)) {
+              relatedIps.add(destinationIp);
+            }
+            related.put('ip', relatedIps);
+          }
+          String path = text(adfs.get('endpoint'));
+          if (path != null) {
+            child(ctx, 'url').put('path', path);
+          }
+          // ECS url.query excludes the leading question mark.
+          def url = ctx.url;
+          if (url instanceof Map && url.get('query') instanceof String && ((String) url.get('query')).startsWith('?')) {
+            String query = text(((String) url.get('query')).substring(1));
+            if (query == null) {
+              url.remove('query');
+            } else {
+              url.put('query', query);
+            }
+          }
+        }
+        if (code.equals('411')) {
+          // The account is not a separate parameter: AD FS writes it before ' --->' in the
+          // exception (%4) and as a '<account>-' prefix of the error message (%3).
+          String exception = text(eventData.get('param4'));
+          if (exception != null) {
+            int start = exception.indexOf('Exception: ');
+            int end = exception.indexOf(' --->');
+            if (start >= 0 && end > start + 11) {
+              String account = exception.substring(start + 11, end).trim();
+              // Only an account that the error message confirms ('<account>-<message>') is used, so an
+              // exception message between 'Exception: ' and ' --->' is never taken for an account.
+              String error = text(adfs.get('error_message'));
+              if (account.length() > 0 && account.length() <= 256 && account.indexOf(newline) < 0 &&
+                  error != null && error.startsWith(account + '-')) {
+                adfs.put('user_id', account);
+                adfs.put('error_message', error.substring(account.length() + 1));
+              }
+            }
+          }
+        }
+        if (code.equals('512')) {
+          // 512 writes the date and the time of the last bad attempt in two parameters.
+          String date = text(adfs.get('last_bad_attempt'));
+          String time = text(eventData.get('param6'));
+          if (date != null && time != null && date.indexOf(':') < 0) {
+            adfs.put('last_bad_attempt', date + ' ' + time);
+          }
+        }
+
+        def action = spec.get('action');
+        def category = spec.get('category');
+        def type = spec.get('type');
+        if (code.equals('510')) {
+          // 510 adds details to the audit with the same instance ID. For configuration changes
+          // (307) the first event of the series describes the changed object.
+          // The details are one text split over %2 ... %21; join the fragments in parameter order.
+          StringBuilder joined = new StringBuilder();
+          for (int i = 2; i <= 21; i++) {
+            def part = eventData.get('param' + i);
+            if (part != null && !part.toString().equals('-')) {
+              joined.append(part.toString());
+            }
+          }
+          String details = text(joined.toString());
+          if (details != null) {
+            int of = details.indexOf(' of a configuration object');
+            String operation = of > 0 ? details.substring(0, of).trim() : null;
+            Map operations = ['Creation': 'creation', 'Modify': 'modification', 'Deletion': 'deletion'];
+            if (operation != null && operations.containsKey(operation)) {
+              adfs.put('configuration_operation', operations.get(operation));
+              for (String line : details.splitOnToken(newline)) {
+                String trimmed = line.trim();
+                for (def item : [['Type:', 'configuration_object_type'], ['Object ID:', 'configuration_object_id'], ['Name:', 'configuration_object_name']]) {
+                  String prefix = item[0];
+                  if (trimmed.startsWith(prefix) && !adfs.containsKey(item[1])) {
+                    String value = text(trimmed.substring(prefix.length()));
+                    if (value != null) {
+                      adfs.put(item[1], value);
+                    }
+                  }
+                }
+                if (trimmed.startsWith('Properties')) {
+                  break;
+                }
+              }
+              // Creations write the object's properties as 'Property Name : X' / 'Property Value : Y' pairs.
+              // The value can also follow on the next lines (lists such as identifiers or scope names).
+              String[] lines = details.splitOnToken(newline);
+              Map properties = ['Name': 'configuration_object_name', 'ClientIdentifier': 'oauth_client_id',
+                                'RelyingPartyId': 'relying_party', 'ScopeNames': 'oauth_scopes'];
+              for (int i = 0; i < lines.length - 1; i++) {
+                String trimmed = lines[i].trim();
+                if (!trimmed.startsWith('Property Name')) {
+                  continue;
+                }
+                int colon = trimmed.indexOf(':');
+                String property = colon > 0 ? trimmed.substring(colon + 1).trim() : null;
+                def field = property == null ? null : properties.get(property);
+                if (field == null || adfs.containsKey(field)) {
+                  continue;
+                }
+                ArrayList values = new ArrayList();
+                String valueLine = lines[i + 1].trim();
+                int valueColon = valueLine.indexOf(':');
+                if (valueLine.startsWith('Property Value') && valueColon > 0) {
+                  String inline = text(valueLine.substring(valueColon + 1));
+                  if (inline != null) {
+                    values.add(inline);
+                  }
+                  for (int j = i + 2; j < lines.length && inline == null; j++) {
+                    String next = lines[j].trim();
+                    if (next.length() == 0 || next.startsWith('Property Name')) {
+                      break;
+                    }
+                    values.add(next);
+                  }
+                }
+                if (values.isEmpty()) {
+                  continue;
+                }
+                adfs.put(field, field.equals('oauth_scopes') ? values : values.get(0));
+              }
+              action = 'adfs-configuration-change-details';
+              category = ['configuration'];
+              type = operation.equals('Creation') ? ['creation'] : operation.equals('Deletion') ? ['deletion'] : ['change'];
+            }
+          }
+        }
+        if (action != null) {
+          ctx.event.put('action', action);
+          ctx.event.put('category', new ArrayList(category));
+          ctx.event.put('type', new ArrayList(type));
+          if (ctx.event.kind == null) {
+            ctx.event.put('kind', 'event');
+          }
+        }
   - script:
       tag: normalize_adfs_security_audit
       description: Extract a bounded set of AD FS audit fields from agent-side decode_xml output and drop the decoded tree.
@@ -55,7 +554,11 @@ processors:
           adfs = new HashMap();
           ctx.winlog.put('adfs', adfs);
         }
-        copy(eventData, 'param1', adfs, 'activity_id');
+        // 1200-1210 write the activity ID in param1; the classic audits are mapped by
+        // normalize_adfs_classic_audit, where param1 is not always the activity ID.
+        if (code.length() == 4 && code.startsWith('12')) {
+          copy(eventData, 'param1', adfs, 'activity_id');
+        }
 
         // The agent's decode_xml writes the audit XML to winlog.adfs.auditbase; consume it
         // here so only the normalized fields below remain in winlog.adfs.
@@ -214,11 +717,11 @@ processors:
         // kept in related.ip. See:
         // https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/operations/configure-ad-fs-extranet-smart-lockout-protection
         // https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/operations/ad-fs-claims-types
-        // ForwardedIpAddress, ProxyIpAddress and NetworkIpAddress (proxy context) only
-        // contribute to related.ip; source.ip is always taken from IpAddress.
+        // The proxy-context addresses (forwarded, proxy, network, proxy client and connecting addresses) only
+        // contribute to related.ip; source.ip is always taken from ip_address (IpAddress for the XML audits).
         boolean setSource = ctx.source?.ip == null;
         ArrayList relatedIps = new ArrayList();
-        for (String ipField : ['ip_address', 'forwarded_ip_address', 'proxy_ip_address', 'network_ip_address']) {
+        for (String ipField : ['ip_address', 'forwarded_ip_address', 'proxy_ip_address', 'network_ip_address', 'proxy_client_ip_address', 'client_ip_address']) {
           String ipAddress = text(adfs.get(ipField));
           if (ipAddress == null) {
             continue;

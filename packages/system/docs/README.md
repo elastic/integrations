@@ -511,7 +511,7 @@ The Windows `security` data stream provides events from the Windows
 #### AD FS security audits
 
 The `system.security` data stream extracts AD FS Security audit XML for event IDs
-**1200-1210**. Per the [Microsoft AD FS event reference](https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/troubleshooting/ad-fs-tshoot-logging#types-of-events),
+**1200-1210**, and the classic AD FS audits described below. Per the [Microsoft AD FS event reference](https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/troubleshooting/ad-fs-tshoot-logging#types-of-events),
 1200/1201 are token issuance success/failure, 1202/1203 are credential validation
 success/failure, 1204/1205 are password change request success/failure, and
 1206/1207 are sign-out success/failure. Event 1210 is an extranet smart lockout
@@ -564,6 +564,39 @@ audits, so `user.name` is not set for these events. For 1206,
 
 For application-local MFA, `winlog.adfs.mfa_performed` remains `false` even if
 the application validates a second factor after AD FS has issued a token.
+
+The data stream also normalizes the classic AD FS audits that AD FS writes to
+the Security log as message-template events with positional parameters. The
+parameter positions follow the AD FS Auditing message table:
+
+| Event | Meaning | Main fields |
+|---|---|---|
+| 299, 412 | Token issued for / token authenticated by a relying party | `winlog.adfs.relying_party`, `winlog.adfs.token_type`, `winlog.adfs.instance_id` |
+| 324, 413 | Token issuance not authorized / token request error | `user.*` (caller), `winlog.adfs.relying_party`, `source.ip` (413) |
+| 307 | AD FS configuration changed | `user.id`, `user.name`, `user.domain` (account that made the change), `winlog.adfs.instance_id` |
+| 510 | Details for the audit with the same instance ID | `winlog.adfs.instance_id`, and for configuration changes `winlog.adfs.configuration_operation`, `configuration_object_type`, `configuration_object_id`, `configuration_object_name` (for granted OAuth permissions also `oauth_client_id`, `relying_party` and `oauth_scopes`) |
+| 410 | Request context headers | `source.ip` (X-MS-Forwarded-Client-IP), `winlog.adfs.proxy_server`, `winlog.adfs.endpoint`, `winlog.adfs.client_request_id`, `winlog.adfs.client_application`, `user_agent.original` (Exchange Online) |
+| 501 | Caller identity (claims) | `user.*`, `source.ip`, `winlog.adfs.authentication_methods`, `mfa_performed`, `network_location`, `familiar_location`, `account_throttled`, `oauth_client_id`, `oauth_scopes`, `relying_party` |
+| 403, 404 | HTTP request received / response sent | `source.ip` (`winlog.adfs.client_ip_address` when the request came through the AD FS proxy), `destination.ip`, `http.request.method`, `url.path`, `url.query`, `user_agent.original`, `winlog.adfs.through_proxy`, `winlog.adfs.proxy_server`, `http.response.status_code` |
+| 405, 406 | Password change succeeded / failed, with the account | `user.*`, `winlog.adfs.server` (domain controller), `source.ip` and `winlog.adfs.error_message` (406) |
+| 411 | Token validation failed (for example a wrong password through WS-Trust) | `user.*` (taken from the exception), `source.ip`, `winlog.adfs.token_type`, `winlog.adfs.error_message` |
+| 512, 515, 516 | Extranet lockout: locked-out account allowed, correct password for a locked-out account, account locked out | `user.*`, `source.ip`, `winlog.adfs.current_bad_password_count`, `winlog.adfs.last_bad_attempt` |
+| 418 | Proxy trust renewed | `source.ip` (proxy), `winlog.adfs.certificate_subject`, `old_certificate_thumbprint`, `new_certificate_thumbprint` |
+| 1022-1024, 1026-1028, 1033 | OAuth authorization code, access, refresh and ID token issuance, failed access token request, confidential client authentication | `winlog.adfs.oauth_client_id`, `oauth_redirect_uri`, `oauth_authorization_code_id`, `winlog.adfs.relying_party` (resource), `user.*`, `source.ip` (1023, 1026 and 1027 record the connecting address, which is the proxy for relayed requests, in `winlog.adfs.client_ip_address` instead) |
+
+Event 307 identifies the account that changed the configuration. The details are
+in the 510 events with the same `winlog.adfs.instance_id`. AD FS also writes 307
+every hour under the AD FS service account without details, and writes 307 without
+a 510 for some objects (for example OAuth clients and application groups).
+`event.outcome` is taken from the audit keywords (Audit Success / Audit Failure).
+
+Event 501 lists the caller's claims, and one identity can span several 501 events
+with the same instance ID. Each event maps the claims it contains, so join on
+`winlog.adfs.instance_id` (shared with 299, 412, 1023 and 1028) for the full
+identity. Only a fixed set of claims is mapped. Other claims, for example group
+SIDs, remain in `winlog.event_data`. Request context values (headers and
+`x-ms-*` claims) can be supplied by clients, so treat them as evidence rather
+than proof.
 The Custom Windows event log integration does not apply this specialized
 System pipeline to its own data streams.
 
@@ -690,34 +723,63 @@ Please refer to the following [document](https://www.elastic.co/guide/en/ecs/cur
 | winlog.adcs.request.subject_alt_name.sid | Exact unvalidated suffix from a recognized Microsoft SID URI parsed from `winlog.event_data.Attributes`. | keyword |
 | winlog.adcs.request.subject_alt_name.upn | Ordered UPN SAN request claims parsed from `winlog.event_data.Attributes`. | keyword |
 | winlog.adcs.request.subject_alt_name.uri | Ordered URL or URI SAN request claims parsed from `winlog.event_data.Attributes`. | keyword |
-| winlog.adfs.activity_id | Activity ID from winlog.event_data.param1. One activity may contain multiple sign-in attempts. | keyword |
+| winlog.adfs.account_throttled | Extranet smart lockout accountthrottled claim of audit 501. | boolean |
+| winlog.adfs.activity_id | AD FS activity ID of the request. The audits of one sign-in share it, and one activity may contain multiple sign-in attempts. | keyword |
 | winlog.adfs.audit_result | AuditResult from the AD FS XML. | keyword |
 | winlog.adfs.audit_type | AuditType from the AD FS XML, such as FreshCredentials or AppToken. | keyword |
 | winlog.adfs.auth_protocol | Authentication protocol from the request component. | keyword |
+| winlog.adfs.authentication_methods | authnmethodsreferences claims of audit 501, all authentication methods used to authenticate the user. http://schemas.microsoft.com/claims/multipleauthn indicates MFA and also sets mfa_performed. | keyword |
+| winlog.adfs.authentication_providers | authnmethodsproviders claims of audit 501, for example FormsAuthentication. | keyword |
+| winlog.adfs.caller_identity | Caller identity of an HTTP request (audit 403), if any. | keyword |
+| winlog.adfs.certificate_identity | Client certificate identity of an HTTP request (audit 403), if any. | keyword |
+| winlog.adfs.certificate_subject | Subject of the proxy trust certificate (audit 418). | keyword |
 | winlog.adfs.claims_provider | Claims provider of the audited request. | keyword |
+| winlog.adfs.client_application | x-ms-client-application (audit 410 header, audit 501 claim). Set by Exchange Online for legacy authentication, for example Microsoft.Exchange.ActiveSync. | keyword |
+| winlog.adfs.client_ip_address | Address of the connection AD FS received, not necessarily the client: the x-ms-client-ip claim of audit 501 (the AD FS proxy, or the Exchange Online server for Exchange Online legacy authentication), the Client IP of audit 403 for a request through the AD FS proxy, and the Client IP of audits 1023, 1026 and 1027. | keyword |
+| winlog.adfs.client_request_id | client-request-id of the request (audit 410 header, audit 501 claim). | keyword |
 | winlog.adfs.config_bad_password_count | ConfigBadPasswordCount (configured extranet lockout threshold) reported by event 1210, when present and numeric. | long |
-| winlog.adfs.current_bad_password_count | CurrentBadPasswordCount reported by AD FS extranet lockout event 1210, when present and numeric. | long |
-| winlog.adfs.endpoint | AD FS endpoint path from the audited request. | keyword |
+| winlog.adfs.configuration_object_id | ID of the changed configuration object from audit 510. | keyword |
+| winlog.adfs.configuration_object_name | Name of the changed configuration object from audit 510, when AD FS writes it. | keyword |
+| winlog.adfs.configuration_object_type | Type of the changed configuration object from audit 510, for example IssuanceScope (relying party trust or application), OAuthPermission or ServiceSettings. | keyword |
+| winlog.adfs.configuration_operation | Configuration change operation described by audit 510 (creation, modification or deletion of a configuration object). Join with audit 307 on instance_id for the account that made the change. | keyword |
+| winlog.adfs.current_bad_password_count | Bad password count reported by AD FS extranet lockout events (CurrentBadPasswordCount of 1210, the bad password count of 512 and 516), when present and numeric. | long |
+| winlog.adfs.device_identity | Device identity of the request (audits 406, 413, 1022-1024 and 1026), if any. | keyword |
+| winlog.adfs.endpoint | AD FS endpoint path from the audited request (for HTTP request audit 403, the URL absolute path). | keyword |
 | winlog.adfs.error_code | ErrorCode from the AD FS XML, if present and not N/A. | keyword |
+| winlog.adfs.error_message | Error message of a failed audit (411 without the account prefix, 406 error details). | keyword |
 | winlog.adfs.failure_type | FailureType from the AD FS XML, if present. | keyword |
-| winlog.adfs.forwarded_ip_address | ForwardedIpAddress from the AD FS request component (client address forwarded by the AD FS proxy). | keyword |
+| winlog.adfs.familiar_location | Extranet smart lockout familiarlocation claim of audit 501. | boolean |
+| winlog.adfs.forwarded_ip_address | Client address forwarded by the AD FS proxy or by Exchange Online: ForwardedIpAddress of the XML audits, the x-ms-forwarded-client-ip claim of audit 501 (comma-separated when the claim has several values). | keyword |
+| winlog.adfs.id_token_subject | Subject of an issued ID token (audit 1033). | keyword |
+| winlog.adfs.inside_corporate_network | insidecorporatenetwork claim of audit 501: true when the request reached AD FS directly rather than through the AD FS proxy. It also sets network_location (Intranet or Extranet). | boolean |
+| winlog.adfs.instance_id | Instance ID of a classic AD FS audit. Audits 501 and 510 with the same instance ID carry the caller identity and further details (for 307, the change details in 510). Audit 500 (issued claims) is not normalized; its instance ID stays in winlog.event_data.param1. | keyword |
 | winlog.adfs.ip_address | Original IpAddress value from the AD FS XML. It may contain more than one address; source.ip is set to the first candidate when valid. | keyword |
-| winlog.adfs.last_bad_attempt | LastBadAttempt reported by event 1210, as written by AD FS (UTC, formatted with the AD FS server culture, for example 12/16/2026 10:11:20). | keyword |
+| winlog.adfs.last_bad_attempt | Time of the last bad password attempt reported by events 1210, 512 and 516, as written by AD FS (formatted with the AD FS server culture, for example 12/16/2026 10:11:20). | keyword |
 | winlog.adfs.lockout_window | LockoutWindowConfig (extranet observation window, for example 00:05:00) reported by event 1210. | keyword |
 | winlog.adfs.mfa_method | MFA method used by AD FS, if present. | keyword |
 | winlog.adfs.mfa_performed | Whether AD FS itself performed MFA. Application-local MFA is not reflected here. | boolean |
 | winlog.adfs.network_ip_address | NetworkIpAddress from the AD FS request component, if present. | keyword |
 | winlog.adfs.network_location | Intranet or extranet location as evaluated by AD FS. | keyword |
-| winlog.adfs.oauth_client_id | OAuth client ID from the AD FS audit, when available. | keyword |
+| winlog.adfs.new_certificate_thumbprint | Thumbprint of the new proxy trust certificate (audit 418). | keyword |
+| winlog.adfs.oauth_authorization_code_id | Identifier of the OAuth authorization code (not the code itself), shared by audits 1022, 1023, 1024 and 1027 of the same authorization code flow. | keyword |
+| winlog.adfs.oauth_client_id | OAuth client ID (client identifier) from the AD FS audit, when available. | keyword |
+| winlog.adfs.oauth_client_type | apptype claim of audit 501 (OAuth client type, for example Confidential or Public). | keyword |
 | winlog.adfs.oauth_grant | OAuth grant from the AD FS audit, when available. | keyword |
+| winlog.adfs.oauth_redirect_uri | Client redirect URI of an OAuth request (audits 1022-1024, 1026 and 1027). | keyword |
+| winlog.adfs.oauth_scopes | OAuth scopes (scope claims of audit 501, ScopeNames of an OAuth permission granted in audit 510). | keyword |
+| winlog.adfs.old_certificate_thumbprint | Thumbprint of the previous proxy trust certificate (audit 418). | keyword |
 | winlog.adfs.primary_auth | PrimaryAuth method from the AD FS XML, if present. | keyword |
+| winlog.adfs.proxy_client_ip_address | X-MS-ADFS-Proxy-Client-IP header of audit 410: the address of the client's connection to the AD FS proxy. | keyword |
 | winlog.adfs.proxy_ip_address | ProxyIpAddress from the AD FS request component, if present. | keyword |
-| winlog.adfs.proxy_server | ProxyServer from the AD FS request component (name of the AD FS proxy / Web Application Proxy that relayed the request). | keyword |
-| winlog.adfs.relying_party | Relying party to which the audit relates. | keyword |
-| winlog.adfs.server | Server from the AD FS request component. For token and credential audits this is the AD FS issuer identifier; for password changes (1204/1205) it is the domain controller used. | keyword |
+| winlog.adfs.proxy_server | Name of the AD FS proxy / Web Application Proxy that relayed the request (ProxyServer of the XML audits, proxy DNS name of HTTP request audit 403). | keyword |
+| winlog.adfs.relying_party | Relying party to which the audit relates (for OAuth audits, the requested resource). | keyword |
+| winlog.adfs.risk_score | AD FS riskscore claim of audit 501, for example notevaluated. | keyword |
+| winlog.adfs.server | Server from the AD FS request component. For token and credential audits this is the AD FS issuer identifier; for password changes (1204/1205, 405/406) it is the domain controller used. | keyword |
 | winlog.adfs.signed_in_relying_parties | Relying parties the user was signed in to, from the SignOutAuditComponent of event 1206. | keyword |
+| winlog.adfs.through_proxy | Whether the HTTP request (audit 403) came through an AD FS proxy / Web Application Proxy. | boolean |
+| winlog.adfs.token_type | Type of the validated or authenticated token (audits 411, 412, 1028). | keyword |
 | winlog.adfs.user_agent | User agent string from the AD FS request component. | keyword |
-| winlog.adfs.user_id | Original UserId in the AD FS XML (UPN, DOMAIN\user, or another identifier). | keyword |
+| winlog.adfs.user_id | Original account identifier written by AD FS (UPN, DOMAIN\user, or another identifier): UserId of the XML audits, the account of the classic audits (for 307 the account that changed the configuration, for 324 and 413 the caller, for 411 the account in the exception). | keyword |
 | winlog.api | The event log API type used to read the record. The possible values are "wineventlog" for the Windows Event Log API or "eventlogging" for the Event Logging API. The Event Logging API was designed for Windows Server 2003 or Windows 2000 operating systems. In Windows Vista, the event logging infrastructure was redesigned. On Windows Vista or later operating systems, the Windows Event Log API is used. Winlogbeat automatically detects which API to use for reading event logs. | keyword |
 | winlog.channel | The name of the channel from which this record was read. This value is one of the names from the `event_logs` collection in the configuration. | keyword |
 | winlog.computerObject.domain |  | keyword |
