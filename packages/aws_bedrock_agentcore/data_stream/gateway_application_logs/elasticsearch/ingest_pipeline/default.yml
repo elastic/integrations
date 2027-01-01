@@ -81,7 +81,7 @@ processors:
   - set:
       tag: set_ecs_version
       field: ecs.version
-      value: '8.11.0'
+      value: '9.6.0'
 
   # Set cloud service metadata
   - set:
@@ -152,6 +152,34 @@ processors:
       tag: set_operation
       field: aws.bedrock_agentcore.gateway.operation_name
       value: invoke_gateway
+
+  - set:
+      tag: set_gen_ai_provider_name
+      field: gen_ai.provider.name
+      value: aws.bedrock
+
+  - set:
+      tag: set_gen_ai_operation_name
+      field: gen_ai.operation.name
+      value: execute_tool
+      if: ctx.aws?.bedrock_agentcore?.gateway?.tool?.name instanceof String && ctx.aws.bedrock_agentcore.gateway.tool.name != ''
+
+  - script:
+      tag: set_gen_ai_tool
+      description: >-
+        Gateway tools are named <target_name>___<tool_name>. gen_ai.tool.name gets
+        the tool name and gen_ai.tool.source.name gets the target name. The target
+        identifier in the log line stays in aws.bedrock_agentcore.gateway.target.
+      lang: painless
+      if: ctx.aws?.bedrock_agentcore?.gateway?.tool?.name instanceof String && ctx.aws.bedrock_agentcore.gateway.tool.name != ''
+      source: |
+        String full = ctx.aws.bedrock_agentcore.gateway.tool.name;
+        int i = full.indexOf('___');
+        Map tool = ['name': i >= 0 && i + 3 < full.length() ? full.substring(i + 3) : full, 'type': 'function'];
+        if (i > 0) {
+          tool.source = ['name': full.substring(0, i), 'type': 'gateway_target'];
+        }
+        ctx.gen_ai.tool = tool;
 
   - set:
       tag: set_event_outcome_success
