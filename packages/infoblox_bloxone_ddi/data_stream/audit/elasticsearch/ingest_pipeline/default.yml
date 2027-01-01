@@ -1,0 +1,138 @@
+---
+description: Parse Infoblox Portal audit logs.
+processors:
+  - set:
+      tag: set_ecs_version
+      field: ecs.version
+      value: '8.11.0'
+  - set:
+      tag: set_event_kind
+      field: event.kind
+      value: event
+  - set:
+      tag: set_event_category
+      field: event.category
+      value: [configuration]
+  - set:
+      tag: set_event_type
+      field: event.type
+      value: [info]
+  - rename:
+      tag: rename_message_to_event_original
+      field: message
+      target_field: event.original
+      ignore_missing: true
+      if: ctx.event?.original == null
+  - remove:
+      tag: remove_message
+      field: message
+      ignore_missing: true
+      if: ctx.event?.original != null
+  - json:
+      tag: parse_audit_event
+      field: event.original
+      target_field: infoblox_bloxone_ddi.audit
+  - fingerprint:
+      tag: fingerprint_audit_id
+      fields: [infoblox_bloxone_ddi.audit.id]
+      target_field: _id
+      ignore_missing: true
+  - date:
+      tag: parse_created_at
+      field: infoblox_bloxone_ddi.audit.created_at
+      target_field: '@timestamp'
+      formats: [ISO8601]
+      if: ctx.infoblox_bloxone_ddi?.audit?.created_at != null && ctx.infoblox_bloxone_ddi.audit.created_at != ''
+      on_failure:
+        - remove:
+            tag: remove_invalid_created_at
+            field: infoblox_bloxone_ddi.audit.created_at
+        - pipeline:
+            name: '{{ IngestPipeline "error" }}'
+  - set:
+      tag: set_event_id
+      field: event.id
+      copy_from: infoblox_bloxone_ddi.audit.id
+      ignore_empty_value: true
+  - set:
+      tag: set_event_action
+      field: event.action
+      copy_from: infoblox_bloxone_ddi.audit.action
+      ignore_empty_value: true
+  - set:
+      tag: set_user_name
+      field: user.name
+      copy_from: infoblox_bloxone_ddi.audit.user_name
+      ignore_empty_value: true
+  - append:
+      tag: append_related_user
+      field: related.user
+      value: '{{{user.name}}}'
+      if: ctx.user?.name != null && ctx.user.name != ''
+      allow_duplicates: false
+  - convert:
+      tag: convert_source_ip
+      field: infoblox_bloxone_ddi.audit.client_ip
+      target_field: source.ip
+      type: ip
+      if: ctx.infoblox_bloxone_ddi?.audit?.client_ip != null && ctx.infoblox_bloxone_ddi.audit.client_ip != ''
+      on_failure:
+        - pipeline:
+            name: '{{ IngestPipeline "error" }}'
+  - append:
+      tag: append_related_ip
+      field: related.ip
+      value: '{{{source.ip}}}'
+      if: ctx.source?.ip != null
+      allow_duplicates: false
+  - set:
+      tag: set_http_method
+      field: http.request.method
+      copy_from: infoblox_bloxone_ddi.audit.http_method
+      ignore_empty_value: true
+  - set:
+      tag: set_http_status_code
+      field: http.response.status_code
+      copy_from: infoblox_bloxone_ddi.audit.http_code
+      ignore_empty_value: true
+  - set:
+      tag: set_url_original
+      field: url.original
+      copy_from: infoblox_bloxone_ddi.audit.http_url
+      ignore_empty_value: true
+  - set:
+      tag: set_message
+      field: message
+      copy_from: infoblox_bloxone_ddi.audit.message
+      ignore_empty_value: true
+  - set:
+      tag: set_outcome_success
+      field: event.outcome
+      value: success
+      if: ctx.infoblox_bloxone_ddi?.audit?.result != null && ctx.infoblox_bloxone_ddi.audit.result.equalsIgnoreCase('success')
+  - set:
+      tag: set_outcome_failure
+      field: event.outcome
+      value: failure
+      if: ctx.infoblox_bloxone_ddi?.audit?.result != null && ctx.infoblox_bloxone_ddi.audit.result.equalsIgnoreCase('failure')
+  - script:
+      tag: drop_null_and_empty_values
+      description: Drops null and empty values recursively.
+      lang: painless
+      source: |
+        boolean dropEmptyFields(Object object) {
+          if (object == null || object == '') {
+            return true;
+          } else if (object instanceof Map) {
+            ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+            return ((Map) object).size() == 0;
+          } else if (object instanceof List) {
+            ((List) object).removeIf(value -> dropEmptyFields(value));
+            return ((List) object).length == 0;
+          }
+          return false;
+        }
+        dropEmptyFields(ctx);
+on_failure:
+  - pipeline:
+      name: '{{ IngestPipeline "error" }}'
