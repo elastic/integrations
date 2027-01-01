@@ -1,0 +1,78 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  api_token: {{escape_string api_token}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - api_token
+program: |-
+  state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
+  ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
+    request("GET", state.url.trim_right("/") + "/api/events/network-traffic?" + {
+      "start_date": [string(timestamp(since) - duration("10m"))],
+      "end_date": [until],
+      "page": [(state.?next_page.orValue(null) != null) ? string(int(state.next_page)) : "1"],
+      "page_size": [string(int(state.page_size))],
+    }.format_query()).with({"Header": {"Accept": ["application/json"], "Authorization": ["Token " + state.api_token]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+      resp.Body.decode_json().as(body,
+        (body.?data.orValue([])).as(data,
+          ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
+            (size(data) > 0 ? data.map(e, timestamp(e.window_end)).max().as(m, (prev == "" || m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
+              (size(body.?data.orValue([])) > 0 && int(body.page) < int(body.total_pages)).as(more, state.with({
+                "events": data.map(e, {"message": e.encode_json()}),
+                "want_more": more,
+                "next_page": more ? dyn(int(body.page) + 1) : null,
+                "until": more ? until : null,
+                "pending_since": more ? newest : null,
+                "cursor": more ? state.?cursor.orValue({"since": since}) : (newest == "" ? state.?cursor.orValue({"since": since}) : {"since": newest}),
+              }))
+            )
+          )
+        )
+      )
+    :
+      state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET /api/events/network-traffic: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
+          },
+        },
+        "want_more": false,
+        "next_page": null,
+        "until": null,
+        "pending_since": null,
+      })
+    )
+  ))
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
