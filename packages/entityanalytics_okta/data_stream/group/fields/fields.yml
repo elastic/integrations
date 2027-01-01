@@ -1,0 +1,55 @@
+- name: entityanalytics_okta
+  type: group
+  fields:
+    - name: group
+      type: group
+      fields:
+        - name: _links
+          type: flattened
+          description: Link relations for the group.
+        - name: created
+          type: date
+          description: Timestamp when the group was created.
+        - name: id
+          type: keyword
+          description: Unique identifier for the group.
+        - name: lastMembershipUpdated
+          type: date
+          description: Timestamp when the group's memberships last changed.
+        - name: lastUpdated
+          type: date
+          description: Timestamp when the group's profile last changed.
+        - name: objectClass
+          type: keyword
+          description: Determines the group's profile attributes.
+        - name: profile
+          type: group
+          fields:
+            - name: description
+              type: keyword
+              description: Human readable description of the group.
+            - name: name
+              type: keyword
+              description: Name of the group.
+        - name: type
+          type: keyword
+          description: Determines how a group's profile and memberships are managed, such as OKTA_GROUP or BUILT_IN.
+        - name: app_assignments
+          type: group
+          description: Applications assigned to the group, and what each one grants it.
+          fields:
+            - name: app_id
+              type: keyword
+              description: Identifier of the assigned application.
+            - name: app_name
+              type: keyword
+              description: Application name, such as amazon_aws for the AWS Account Federation integration.
+            - name: app_label
+              type: keyword
+              description: Display label of the assigned application.
+            - name: profile
+              type: flattened
+              description: The assignment profile verbatim. Its shape is specific to the application and to how role mapping was configured.
+            - name: roles
+              type: keyword
+              description: Role identifiers parsed from the assignment profile. For a cloud federation application these are the roles the group grants, which the cloud provider itself cannot report because its trust policy names the federation provider rather than the group.
