@@ -1,0 +1,92 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  key_id: {{escape_string key_id}}
+  secret_key: {{escape_string secret_key}}
+  initial_interval: {{initial_interval}}
+redact:
+  fields:
+    - secret_key
+    - token.value
+program: |-
+  ((state.?token.value.orValue(null) != null && timestamp(state.token.expires) > now + duration("60s")) ?
+    state.token
+  :
+    request("POST", state.url.trim_right("/") + "/api/v2/access/tokens").with({
+      "Header": {"X-LW-UAKS": [state.secret_key], "Content-Type": ["application/json"]},
+      "Body": bytes({"keyId": state.key_id, "expiryTime": 3600}.encode_json()),
+    }).do_request().as(tr, (tr.StatusCode >= 200 && tr.StatusCode < 300) ?
+      tr.Body.decode_json().as(t, {"value": t.token, "expires": string(now + duration("50m"))})
+    :
+      {"error": "POST /api/v2/access/tokens: " + string(tr.StatusCode) + " " + string(tr.Body)}
+    )).as(token, has(token.error) ?
+    state.with({"events": {"error": {"message": token.error}}, "want_more": false, "token": null})
+  :
+  state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
+  ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
+    request("GET", state.url.trim_right("/") + "/api/v2/" + ((state.?next_page.orValue(null) != null) ? string(state.next_page) : "Alerts?" + {
+      "startTime": [since],
+      "endTime": [until],
+    }.format_query())).with({"Header": {"Authorization": ["Bearer " + token.value]}}).do_request().as(resp, (resp.StatusCode == 200) ?
+      resp.Body.decode_json().as(body,
+        (body.?data.orValue([])).as(data,
+          ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
+            (size(data) > 0 ? data.map(e, timestamp(e.startTime)).max().as(m, (prev == "" || m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
+              (body.?paging.urls.nextPage.orValue(null) != null && body.paging.urls.nextPage.contains("/api/v2/")).as(more, state.with({
+  "token": token,
+                "events": data.map(e, {"message": e.encode_json()}),
+                "want_more": more,
+                "next_page": more ? dyn(body.paging.urls.nextPage.split("/api/v2/")[1]) : null,
+                "until": more ? until : null,
+                "pending_since": more ? newest : null,
+                "cursor": more ? state.?cursor.orValue({}) : (newest == "" ? state.?cursor.orValue({}) : {"since": newest}),
+              }))
+            )
+          )
+        )
+      )
+    :
+      state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET /api/v2/Alerts: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
+          },
+        },
+        "want_more": false,
+        "next_page": null,
+        "until": null,
+        "pending_since": null,
+      })
+    )
+  ))
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
