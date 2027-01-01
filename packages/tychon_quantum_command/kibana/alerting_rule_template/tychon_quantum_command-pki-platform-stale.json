@@ -1,0 +1,36 @@
+{
+    "id": "tychon_quantum_command-pki-platform-stale",
+    "type": "alerting_rule_template",
+    "managed": true,
+    "attributes": {
+        "name": "PKI Platform Stale",
+        "ruleTypeId": ".es-query",
+        "tags": [
+            "severity-high",
+            "high",
+            "pki"
+        ],
+        "schedule": {
+            "interval": "1h"
+        },
+        "params": {
+            "aggType": "count",
+            "esqlQuery": {
+                "esql": "FROM tychon-pki-read*\n| WHERE event.action == \"pki_scan_completed\"\n| STATS last_scan = MAX(event.created) BY platform = tychon.pki.platform.type\n| EVAL hours_since_scan = DATE_DIFF(\"hour\", last_scan, NOW())\n| WHERE hours_since_scan > 24\n| KEEP platform, last_scan, hours_since_scan"
+            },
+            "excludeHitsFromPreviousRun": true,
+            "groupBy": "all",
+            "searchType": "esqlQuery",
+            "size": 100,
+            "sourceFields": [],
+            "termSize": 5,
+            "threshold": [
+                0
+            ],
+            "thresholdComparator": ">",
+            "timeField": "@timestamp",
+            "timeWindowSize": 180,
+            "timeWindowUnit": "d"
+        }
+    }
+}

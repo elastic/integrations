@@ -1,0 +1,666 @@
+{
+    "attributes": {
+        "controlGroupInput": {
+            "chainingSystem": "HIERARCHICAL",
+            "controlStyle": "oneLine",
+            "ignoreParentSettingsJSON": {
+                "ignoreFilters": false,
+                "ignoreQuery": false,
+                "ignoreTimerange": false,
+                "ignoreValidations": false
+            },
+            "panelsJSON": {},
+            "showApplySelections": false
+        },
+        "description": "Operational view of all discovered certificates — quantum readiness, hygiene, key algorithms, and issuer coverage",
+        "kibanaSavedObjectMeta": {
+            "searchSourceJSON": {
+                "filter": [
+                    {
+                        "meta": {
+                            "alias": null,
+                            "disabled": false,
+                            "key": "data_stream.dataset",
+                            "negate": false,
+                            "params": {
+                                "query": "tychon_quantum_command.tychon_pqc"
+                            },
+                            "type": "phrase"
+                        },
+                        "query": {
+                            "match_phrase": {
+                                "data_stream.dataset": "tychon_quantum_command.tychon_pqc"
+                            }
+                        }
+                    }
+                ],
+                "query": {
+                    "language": "kuery",
+                    "query": ""
+                }
+            }
+        },
+        "optionsJSON": {
+            "hidePanelTitles": true,
+            "syncColors": false,
+            "syncCursor": true,
+            "syncTooltips": true,
+            "useMargins": false
+        },
+        "panelsJSON": [
+            {
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "savedVis": {
+                        "data": {
+                            "aggs": [],
+                            "searchSource": {
+                                "filter": [],
+                                "query": {
+                                    "language": "kuery",
+                                    "query": ""
+                                }
+                            }
+                        },
+                        "description": "",
+                        "id": "",
+                        "params": {
+                            "spec": "{\"$schema\":\"https://vega.github.io/schema/vega/v5.json\",\"config\":{\"kibana\":{\"restoreSignalValuesOnRefresh\":true}},\"padding\":{\"top\":0,\"bottom\":0,\"left\":0,\"right\":0},\"background\":\"#111111\",\"signals\":[{\"name\":\"total\",\"update\":\"length(data('d_total'))>0   ? data('d_total')[0].n   : 0\"},{\"name\":\"expired\",\"update\":\"length(data('d_expired'))>0 ? data('d_expired')[0].n : 0\"},{\"name\":\"exp30\",\"update\":\"length(data('d_exp30'))>0   ? data('d_exp30')[0].n   : 0\"},{\"name\":\"self\",\"update\":\"length(data('d_self'))>0    ? data('d_self')[0].n    : 0\"},{\"name\":\"legacy\",\"update\":\"length(data('d_legacy'))>0  ? data('d_legacy')[0].n  : 0\"},{\"name\":\"pqcvuln\",\"update\":\"length(data('d_pqcvuln'))>0 ? data('d_pqcvuln')[0].n : 0\"},{\"name\":\"bw\",\"update\":\"floor((width - 10) / 6) - 4\"},{\"name\":\"sel\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\"},\"update\":\"datum.filt ? (datum.k === sel ? null : datum.k) : sel\",\"force\":true}]},{\"name\":\"_kf\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\"},\"update\":\"datum.filt ? (isValid(datum.k) ? (datum.k !== sel ? kibanaRemoveFilter(datum.filt) : kibanaAddFilter(datum.filt)) : null) : null\",\"force\":true}]}],\"data\":[{\"name\":\"empty_state\",\"url\":{\"index\":\"tychon-pqc-certificates*,tychon-pqc-inventory*\",\"body\":{\"size\":0,\"track_total_hits\":true,\"query\":{\"bool\":{\"must\":[\"%dashboard_context-must_clause%\"],\"filter\":[\"%dashboard_context-filter_clause%\",{\"range\":{\"@timestamp\":{\"%timefilter%\":true}}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"certificates\"}}],\"must_not\":[{\"terms\":{\"tychon.record.dataset\":[\"private_key\",\"csr\"]}}]}},{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"inventory\"}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"exists\":{\"field\":\"x509.not_after\"}},{\"exists\":{\"field\":\"x509.signature_algorithm\"}}]}}]}}]}}],\"must_not\":[\"%dashboard_context-must_not_clause%\"]}}}},\"format\":{\"property\":\"\"}},{\"name\":\"d_total\",\"url\":{\"index\":\"tychon-pqc-certificates*,tychon-pqc-inventory*\",\"body\":{\"size\":0,\"aggs\":{\"v\":{\"filter\":{\"match_all\":{}}}},\"query\":{\"bool\":{\"must\":[\"%dashboard_context-must_clause%\"],\"filter\":[\"%dashboard_context-filter_clause%\",{\"range\":{\"@timestamp\":{\"%timefilter%\":true}}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"certificates\"}}],\"must_not\":[{\"terms\":{\"tychon.record.dataset\":[\"private_key\",\"csr\"]}}]}},{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"inventory\"}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"exists\":{\"field\":\"x509.not_after\"}},{\"exists\":{\"field\":\"x509.signature_algorithm\"}}]}}]}}]}}],\"must_not\":[\"%dashboard_context-must_not_clause%\"]}}}},\"format\":{\"property\":\"aggregations.v\"},\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.doc_count\"}]},{\"name\":\"d_expired\",\"url\":{\"index\":\"tychon-pqc-certificates*,tychon-pqc-inventory*\",\"body\":{\"size\":0,\"aggs\":{\"f\":{\"filter\":{\"bool\":{\"should\":[{\"range\":{\"tychon.certificate.not_after\":{\"lt\":\"now\"}}},{\"bool\":{\"filter\":[{\"range\":{\"x509.not_after\":{\"lt\":\"now\"}}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}}]}}],\"minimum_should_match\":1}}}},\"query\":{\"bool\":{\"must\":[\"%dashboard_context-must_clause%\"],\"filter\":[\"%dashboard_context-filter_clause%\",{\"range\":{\"@timestamp\":{\"%timefilter%\":true}}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"certificates\"}}],\"must_not\":[{\"terms\":{\"tychon.record.dataset\":[\"private_key\",\"csr\"]}}]}},{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"inventory\"}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"exists\":{\"field\":\"x509.not_after\"}},{\"exists\":{\"field\":\"x509.signature_algorithm\"}}]}}]}}]}}],\"must_not\":[\"%dashboard_context-must_not_clause%\"]}}}},\"format\":{\"property\":\"aggregations.f\"},\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.doc_count\"}]},{\"name\":\"d_exp30\",\"url\":{\"index\":\"tychon-pqc-certificates*,tychon-pqc-inventory*\",\"body\":{\"size\":0,\"aggs\":{\"f\":{\"filter\":{\"bool\":{\"should\":[{\"range\":{\"tychon.certificate.not_after\":{\"gte\":\"now\",\"lt\":\"now+30d\"}}},{\"bool\":{\"filter\":[{\"range\":{\"x509.not_after\":{\"gte\":\"now\",\"lt\":\"now+30d\"}}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}}]}}],\"minimum_should_match\":1}}}},\"query\":{\"bool\":{\"must\":[\"%dashboard_context-must_clause%\"],\"filter\":[\"%dashboard_context-filter_clause%\",{\"range\":{\"@timestamp\":{\"%timefilter%\":true}}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"certificates\"}}],\"must_not\":[{\"terms\":{\"tychon.record.dataset\":[\"private_key\",\"csr\"]}}]}},{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"inventory\"}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"exists\":{\"field\":\"x509.not_after\"}},{\"exists\":{\"field\":\"x509.signature_algorithm\"}}]}}]}}]}}],\"must_not\":[\"%dashboard_context-must_not_clause%\"]}}}},\"format\":{\"property\":\"aggregations.f\"},\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.doc_count\"}]},{\"name\":\"d_self\",\"url\":{\"index\":\"tychon-pqc-certificates*,tychon-pqc-inventory*\",\"body\":{\"size\":0,\"aggs\":{\"f\":{\"filter\":{\"bool\":{\"should\":[{\"term\":{\"tychon.certificate.is_self_signed\":true}},{\"bool\":{\"filter\":[{\"term\":{\"tychon.x509.is_self_signed\":true}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.is_self_signed\"}}]}}],\"minimum_should_match\":1}}}},\"query\":{\"bool\":{\"must\":[\"%dashboard_context-must_clause%\"],\"filter\":[\"%dashboard_context-filter_clause%\",{\"range\":{\"@timestamp\":{\"%timefilter%\":true}}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"certificates\"}}],\"must_not\":[{\"terms\":{\"tychon.record.dataset\":[\"private_key\",\"csr\"]}}]}},{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"inventory\"}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"exists\":{\"field\":\"x509.not_after\"}},{\"exists\":{\"field\":\"x509.signature_algorithm\"}}]}}]}}]}}],\"must_not\":[\"%dashboard_context-must_not_clause%\"]}}}},\"format\":{\"property\":\"aggregations.f\"},\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.doc_count\"}]},{\"name\":\"d_legacy\",\"url\":{\"index\":\"tychon-pqc-certificates*,tychon-pqc-inventory*\",\"body\":{\"size\":0,\"aggs\":{\"f\":{\"filter\":{\"term\":{\"tychon.omb.sig_tier\":\"LEGACY\"}}}},\"query\":{\"bool\":{\"must\":[\"%dashboard_context-must_clause%\"],\"filter\":[\"%dashboard_context-filter_clause%\",{\"range\":{\"@timestamp\":{\"%timefilter%\":true}}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"certificates\"}}],\"must_not\":[{\"terms\":{\"tychon.record.dataset\":[\"private_key\",\"csr\"]}}]}},{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"inventory\"}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"exists\":{\"field\":\"x509.not_after\"}},{\"exists\":{\"field\":\"x509.signature_algorithm\"}}]}}]}}]}}],\"must_not\":[\"%dashboard_context-must_not_clause%\"]}}}},\"format\":{\"property\":\"aggregations.f\"},\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.doc_count\"}]},{\"name\":\"d_pqcvuln\",\"url\":{\"index\":\"tychon-pqc-certificates*,tychon-pqc-inventory*\",\"body\":{\"size\":0,\"aggs\":{\"f\":{\"filter\":{\"terms\":{\"tychon.omb.sig_tier\":[\"CLASSICAL\",\"MODERN\",\"LEGACY\"]}}}},\"query\":{\"bool\":{\"must\":[\"%dashboard_context-must_clause%\"],\"filter\":[\"%dashboard_context-filter_clause%\",{\"range\":{\"@timestamp\":{\"%timefilter%\":true}}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"certificates\"}}],\"must_not\":[{\"terms\":{\"tychon.record.dataset\":[\"private_key\",\"csr\"]}}]}},{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"inventory\"}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"exists\":{\"field\":\"x509.not_after\"}},{\"exists\":{\"field\":\"x509.signature_algorithm\"}}]}}]}}]}}],\"must_not\":[\"%dashboard_context-must_not_clause%\"]}}}},\"format\":{\"property\":\"aggregations.f\"},\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.doc_count\"}]},{\"name\":\"tiles\",\"values\":[{\"k\":\"TOTAL\",\"ord\":0,\"clr\":\"#448aff\",\"bg\":\"#448aff18\",\"sig\":\"total\",\"filt\":null},{\"k\":\"EXPIRED\",\"ord\":1,\"clr\":\"#ef5350\",\"bg\":\"#ef535018\",\"sig\":\"expired\",\"filt\":{\"bool\":{\"should\":[{\"range\":{\"tychon.certificate.not_after\":{\"lt\":\"now\"}}},{\"bool\":{\"filter\":[{\"range\":{\"x509.not_after\":{\"lt\":\"now\"}}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}}]}}],\"minimum_should_match\":1}}},{\"k\":\"EXP 30D\",\"ord\":2,\"clr\":\"#ff7043\",\"bg\":\"#ff704318\",\"sig\":\"exp30\",\"filt\":{\"bool\":{\"should\":[{\"range\":{\"tychon.certificate.not_after\":{\"gte\":\"now\",\"lt\":\"now+30d\"}}},{\"bool\":{\"filter\":[{\"range\":{\"x509.not_after\":{\"gte\":\"now\",\"lt\":\"now+30d\"}}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}}]}}],\"minimum_should_match\":1}}},{\"k\":\"SELF-SIGNED\",\"ord\":3,\"clr\":\"#ffa726\",\"bg\":\"#ffa72618\",\"sig\":\"self\",\"filt\":{\"bool\":{\"should\":[{\"term\":{\"tychon.certificate.is_self_signed\":true}},{\"bool\":{\"filter\":[{\"term\":{\"tychon.x509.is_self_signed\":true}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.is_self_signed\"}}]}}],\"minimum_should_match\":1}}},{\"k\":\"LEGACY\",\"ord\":4,\"clr\":\"#ef5350\",\"bg\":\"#ef535018\",\"sig\":\"legacy\",\"filt\":{\"term\":{\"tychon.omb.sig_tier\":\"LEGACY\"}}},{\"k\":\"PQC VULN\",\"ord\":5,\"clr\":\"#ab47bc\",\"bg\":\"#ab47bc18\",\"sig\":\"pqcvuln\",\"filt\":{\"terms\":{\"tychon.omb.sig_tier\":[\"CLASSICAL\",\"MODERN\",\"LEGACY\"]}}}],\"transform\":[{\"type\":\"formula\",\"as\":\"x\",\"expr\":\"datum.ord * (bw + 4) + 8\"},{\"type\":\"formula\",\"as\":\"val\",\"expr\":\"datum.sig === 'total' ? total : datum.sig === 'expired' ? expired : datum.sig === 'exp30' ? exp30 : datum.sig === 'self' ? self : datum.sig === 'legacy' ? legacy : pqcvuln\"}]}],\"marks\":[{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":18},\"text\":{\"value\":\"CERTIFICATE INVENTORY\"},\"fill\":{\"value\":\"#cccccc\"},\"fontSize\":{\"value\":10},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1.5}}}},{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":34},\"text\":{\"value\":\"OPERATIONAL OVERVIEW  —  click a tile to filter the dashboard\"},\"fill\":{\"value\":\"#555555\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1}}}},{\"type\":\"rule\",\"encode\":{\"enter\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"value\":42},\"stroke\":{\"value\":\"#252525\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"rect\",\"name\":\"tile\",\"from\":{\"data\":\"tiles\"},\"encode\":{\"update\":{\"x\":{\"field\":\"x\"},\"y\":{\"value\":52},\"width\":{\"signal\":\"bw\"},\"height\":{\"value\":72},\"fill\":{\"signal\":\"datum.k === sel ? datum.bg : '#161616'\"},\"cornerRadius\":{\"value\":3},\"stroke\":{\"signal\":\"datum.k === sel ? datum.clr : (datum.val > 0 && datum.filt ? '#2a2a3a' : '#222222')\"},\"strokeWidth\":{\"signal\":\"datum.k === sel ? 2 : 1\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"tiles\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"datum.x + bw/2\"},\"y\":{\"value\":88},\"text\":{\"signal\":\"datum.val >= 1000 ? format(datum.val,'.3~s') : format(datum.val,',')\"},\"fill\":{\"signal\":\"datum.k === sel ? datum.clr : (datum.val > 0 ? datum.clr : '#3a3a3a')\"},\"fontSize\":{\"value\":22},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"center\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"tiles\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"datum.x + bw/2\"},\"y\":{\"value\":108},\"text\":{\"field\":\"k\"},\"fill\":{\"signal\":\"datum.k === sel ? datum.clr : '#666666'\"},\"fontSize\":{\"value\":9},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"center\"},\"letterSpacing\":{\"value\":1}}}},{\"type\":\"text\",\"encode\":{\"update\":{\"x\":{\"signal\":\"width / 2\"},\"y\":{\"signal\":\"height / 2 - 8\"},\"text\":{\"signal\":\"length(data('empty_state')) > 0 && data('empty_state')[0].hits.total.value === 0 ? 'NO DATA FOR CURRENT FILTERS / TIME RANGE' : ''\"},\"fill\":{\"value\":\"#666666\"},\"font\":{\"value\":\"monospace\"},\"fontSize\":{\"value\":11},\"fontWeight\":{\"value\":\"bold\"},\"align\":{\"value\":\"center\"},\"baseline\":{\"value\":\"middle\"},\"zindex\":{\"value\":100}}}},{\"type\":\"text\",\"encode\":{\"update\":{\"x\":{\"signal\":\"width / 2\"},\"y\":{\"signal\":\"height / 2 + 12\"},\"text\":{\"signal\":\"length(data('empty_state')) > 0 && data('empty_state')[0].hits.total.value === 0 ? 'Adjust dashboard filters or expand the selected time range.' : ''\"},\"fill\":{\"value\":\"#444444\"},\"font\":{\"value\":\"monospace\"},\"fontSize\":{\"value\":9},\"align\":{\"value\":\"center\"},\"baseline\":{\"value\":\"middle\"},\"zindex\":{\"value\":100}}}}]}"
+                        },
+                        "title": "CERT OPS — Inventory Header",
+                        "type": "vega",
+                        "uiState": {}
+                    }
+                },
+                "gridData": {
+                    "h": 8,
+                    "i": "74b385d6-da5a-438e-a0af-f1a77dab28db",
+                    "w": 48,
+                    "x": 0,
+                    "y": 2
+                },
+                "panelIndex": "74b385d6-da5a-438e-a0af-f1a77dab28db",
+                "title": "CERT OPS — Inventory Header",
+                "type": "visualization"
+            },
+            {
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "savedVis": {
+                        "data": {
+                            "aggs": [],
+                            "searchSource": {
+                                "filter": [],
+                                "query": {
+                                    "language": "kuery",
+                                    "query": ""
+                                }
+                            }
+                        },
+                        "description": "",
+                        "id": "",
+                        "params": {
+                            "spec": "{\"$schema\":\"https://vega.github.io/schema/vega/v5.json\",\"padding\":{\"top\":0,\"bottom\":0,\"left\":0,\"right\":0},\"background\":\"#FFFFFF\",\"signals\":[{\"name\":\"sel\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\",\"markname\":\"bg\"},\"update\":\"datum.t === sel ? null : datum.t\",\"force\":true}]},{\"name\":\"_kf\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\",\"markname\":\"bg\"},\"update\":\"datum.t === sel ? kibanaRemoveFilter({'match_phrase': {'tychon.omb.sig_tier': datum.t}}) : kibanaAddFilter({'match_phrase': {'tychon.omb.sig_tier': datum.t}})\",\"force\":true}]}],\"data\":[{\"name\":\"raw\",\"url\":{\"%context%\":true,\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"aggs\":{\"k\":{\"terms\":{\"field\":\"tychon.omb.sig_tier\",\"size\":10}}}}},\"format\":{\"property\":\"aggregations.k.buckets\"},\"transform\":[{\"type\":\"formula\",\"as\":\"t\",\"expr\":\"datum.key\"},{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.doc_count\"}]},{\"name\":\"tc\",\"source\":\"raw\",\"transform\":[{\"type\":\"aggregate\",\"groupby\":[\"t\"],\"ops\":[\"sum\"],\"fields\":[\"n\"],\"as\":[\"n\"]}]},{\"name\":\"mx\",\"source\":\"tc\",\"transform\":[{\"type\":\"aggregate\",\"ops\":[\"max\"],\"fields\":[\"n\"],\"as\":[\"v\"]}]},{\"name\":\"rows\",\"values\":[{\"t\":\"PQC READY\",\"lbl\":\"ML-DSA / Dilithium\",\"desc\":\"Post-quantum lattice signature — quantum-resistant, CNSA 2.0 approved\",\"badge\":\"PQC READY\",\"clr\":\"#166534\",\"bg\":\"#16653418\",\"ord\":0},{\"t\":\"MODERN\",\"lbl\":\"ECDSA  (P-256 / P-384)\",\"desc\":\"Elliptic curve — quantum-vulnerable via Shor's algorithm, must be replaced pre-2035\",\"badge\":\"QUANTUM VULN\",\"clr\":\"#92400E\",\"bg\":\"#92400E18\",\"ord\":1},{\"t\":\"CLASSICAL\",\"lbl\":\"RSA / SHA-256 RSA\",\"desc\":\"RSA — quantum-vulnerable via Shor's algorithm, harvest-now-decrypt-later risk today\",\"badge\":\"QUANTUM VULN\",\"clr\":\"#991B1B\",\"bg\":\"#991B1B18\",\"ord\":2},{\"t\":\"LEGACY\",\"lbl\":\"MD5 / SHA-1 RSA\",\"desc\":\"SHA-1/MD5 hash — classically broken and quantum-vulnerable, replace immediately\",\"badge\":\"QUANTUM VULN\",\"clr\":\"#991B1B\",\"bg\":\"#991B1B22\",\"ord\":3}],\"transform\":[{\"type\":\"lookup\",\"from\":\"tc\",\"key\":\"t\",\"fields\":[\"t\"],\"values\":[\"n\"],\"as\":[\"n\"],\"default\":0},{\"type\":\"formula\",\"as\":\"y\",\"expr\":\"datum.ord * 72 + 60\"}]}],\"marks\":[{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":16},\"y\":{\"value\":18},\"text\":{\"value\":\"CERTIFICATE SIGNATURE\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":10},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1.5}}}},{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":16},\"y\":{\"value\":38},\"text\":{\"value\":\"SIGNATURE ALGORITHM  —  click a tier to filter\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1}}}},{\"type\":\"rule\",\"encode\":{\"enter\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"value\":48},\"stroke\":{\"value\":\"#9CA3AF\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"rect\",\"name\":\"bg\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"signal\":\"width\"},\"height\":{\"value\":66},\"fill\":{\"signal\":\"datum.t===sel?'#D1D5DB':datum.n>0?'#E5E7EB':'#F3F4F6'\"},\"cursor\":{\"value\":\"pointer\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"value\":4},\"height\":{\"value\":66},\"fill\":{\"signal\":\"datum.n>0?datum.clr:'#9CA3AF'\"}}}},{\"type\":\"rule\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"signal\":\"datum.y + 65\"},\"stroke\":{\"value\":\"#D1D5DB\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":14},\"y\":{\"signal\":\"datum.y + 8\"},\"width\":{\"value\":82},\"height\":{\"value\":16},\"cornerRadius\":{\"value\":2},\"fill\":{\"signal\":\"datum.n>0 ? datum.bg : '#F3F4F6'\"},\"stroke\":{\"signal\":\"datum.n>0 ? datum.clr : '#9CA3AF'\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":55},\"y\":{\"signal\":\"datum.y + 20\"},\"text\":{\"field\":\"badge\"},\"fill\":{\"signal\":\"datum.n>0 ? datum.clr : '#383838'\"},\"fontSize\":{\"value\":8},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"center\"},\"letterSpacing\":{\"value\":0.8}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":106},\"y\":{\"signal\":\"datum.y + 24\"},\"text\":{\"field\":\"lbl\"},\"limit\":{\"signal\":\"width * 0.5\"},\"fill\":{\"signal\":\"datum.n>0?'#000000':'#000000'\"},\"fontSize\":{\"value\":13},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":106},\"y\":{\"signal\":\"datum.y + 44\"},\"text\":{\"field\":\"desc\"},\"limit\":{\"signal\":\"width * 0.56\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 38\"},\"text\":{\"signal\":\"datum.n >= 1000 ? format(datum.n,'.3~s') : format(datum.n,',')\"},\"fill\":{\"signal\":\"datum.t===sel ? datum.clr : datum.n>0 ? '#000000' : '#000000'\"},\"fontSize\":{\"value\":20},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.62\"},\"y\":{\"signal\":\"datum.y + 50\"},\"width\":{\"signal\":\"length(data('mx'))>0 && data('mx')[0].v > 0 ? (datum.n / data('mx')[0].v) * (width * 0.30) : 0\"},\"height\":{\"value\":6},\"cornerRadius\":{\"value\":2},\"fill\":{\"signal\":\"datum.clr + '55'\"}}}}]}"
+                        },
+                        "title": "CERT OPS — Quantum Tier",
+                        "type": "vega",
+                        "uiState": {}
+                    }
+                },
+                "gridData": {
+                    "h": 29,
+                    "i": "187d7c49-96d6-43fe-a3d7-ee51f605e0f5",
+                    "w": 16,
+                    "x": 0,
+                    "y": 10
+                },
+                "panelIndex": "187d7c49-96d6-43fe-a3d7-ee51f605e0f5",
+                "title": "CERT OPS — Quantum Tier",
+                "type": "visualization"
+            },
+            {
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "savedVis": {
+                        "data": {
+                            "aggs": [],
+                            "searchSource": {
+                                "filter": [],
+                                "query": {
+                                    "language": "kuery",
+                                    "query": ""
+                                }
+                            }
+                        },
+                        "description": "",
+                        "id": "",
+                        "params": {
+                            "spec": "{\"$schema\":\"https://vega.github.io/schema/vega/v5.json\",\"padding\":{\"top\":0,\"bottom\":0,\"left\":0,\"right\":0},\"background\":\"#FFFFFF\",\"signals\":[{\"name\":\"sel\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\",\"markname\":\"bg\"},\"update\":\"datum.k === sel ? null : datum.k\",\"force\":true}]},{\"name\":\"_kf\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\",\"markname\":\"bg\"},\"update\":\"datum.n > 0 ? (datum.k === sel ? kibanaRemoveFilter(datum.filt) : kibanaAddFilter(datum.filt)) : null\",\"force\":true}]}],\"data\":[{\"name\":\"raw\",\"url\":{\"%context%\":true,\"%timefield%\":\"@timestamp\",\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"aggs\":{\"expired\":{\"filter\":{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"range\":{\"tychon.certificate.not_after\":{\"lt\":\"now\"}}},{\"bool\":{\"filter\":[{\"range\":{\"x509.not_after\":{\"lt\":\"now\"}}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}}]}}]}}},\"exp30\":{\"filter\":{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"range\":{\"tychon.certificate.not_after\":{\"gte\":\"now\",\"lt\":\"now+30d\"}}},{\"bool\":{\"filter\":[{\"range\":{\"x509.not_after\":{\"gte\":\"now\",\"lt\":\"now+30d\"}}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}}]}}]}}},\"exp90\":{\"filter\":{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"range\":{\"tychon.certificate.not_after\":{\"gte\":\"now+30d\",\"lt\":\"now+90d\"}}},{\"bool\":{\"filter\":[{\"range\":{\"x509.not_after\":{\"gte\":\"now+30d\",\"lt\":\"now+90d\"}}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}}]}}]}}},\"selfsign\":{\"filter\":{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"term\":{\"tychon.certificate.is_self_signed\":true}},{\"bool\":{\"filter\":[{\"term\":{\"tychon.x509.is_self_signed\":true}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.is_self_signed\"}}]}}]}}},\"weakkey\":{\"filter\":{\"bool\":{\"filter\":[{\"terms\":{\"x509.public_key_algorithm\":[\"RSA\",\"DSA\",\"RSA-PSS\"]}},{\"range\":{\"x509.public_key_size\":{\"gt\":0,\"lte\":1024}}}]}}},\"total\":{\"filter\":{\"bool\":{\"should\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}},{\"exists\":{\"field\":\"x509.not_after\"}}],\"minimum_should_match\":1}}}}}},\"format\":{\"property\":\"aggregations\"},\"transform\":[{\"type\":\"formula\",\"as\":\"expired\",\"expr\":\"datum.expired  ? datum.expired.doc_count  : 0\"},{\"type\":\"formula\",\"as\":\"exp30\",\"expr\":\"datum.exp30    ? datum.exp30.doc_count    : 0\"},{\"type\":\"formula\",\"as\":\"exp90\",\"expr\":\"datum.exp90    ? datum.exp90.doc_count    : 0\"},{\"type\":\"formula\",\"as\":\"selfsign\",\"expr\":\"datum.selfsign ? datum.selfsign.doc_count : 0\"},{\"type\":\"formula\",\"as\":\"weakkey\",\"expr\":\"datum.weakkey  ? datum.weakkey.doc_count  : 0\"},{\"type\":\"formula\",\"as\":\"total\",\"expr\":\"datum.total ? datum.total.doc_count : 0\"}]},{\"name\":\"rows\",\"values\":[{\"k\":\"EXPIRED\",\"lbl\":\"Expired\",\"desc\":\"tychon.certificate.not_after < now — no longer trusted by any client\",\"sev\":\"critical\",\"clr\":\"#991B1B\",\"bg\":\"#991B1B18\",\"ord\":0,\"field\":\"expired\",\"filt\":{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"range\":{\"tychon.certificate.not_after\":{\"lt\":\"now\"}}},{\"bool\":{\"filter\":[{\"range\":{\"x509.not_after\":{\"lt\":\"now\"}}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}}]}}]}}},{\"k\":\"EXP 30D\",\"lbl\":\"Expiring in 30 days\",\"desc\":\"tychon.certificate.not_after within 30 days — immediate renewal required\",\"sev\":\"high\",\"clr\":\"#ff7043\",\"bg\":\"#ff704318\",\"ord\":1,\"field\":\"exp30\",\"filt\":{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"range\":{\"tychon.certificate.not_after\":{\"gte\":\"now\",\"lt\":\"now+30d\"}}},{\"bool\":{\"filter\":[{\"range\":{\"x509.not_after\":{\"gte\":\"now\",\"lt\":\"now+30d\"}}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}}]}}]}}},{\"k\":\"EXP 90D\",\"lbl\":\"Expiring in 90 days\",\"desc\":\"tychon.certificate.not_after within 90 days — plan renewal now\",\"sev\":\"medium\",\"clr\":\"#92400E\",\"bg\":\"#92400E18\",\"ord\":2,\"field\":\"exp90\",\"filt\":{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"range\":{\"tychon.certificate.not_after\":{\"gte\":\"now+30d\",\"lt\":\"now+90d\"}}},{\"bool\":{\"filter\":[{\"range\":{\"x509.not_after\":{\"gte\":\"now+30d\",\"lt\":\"now+90d\"}}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}}]}}]}}},{\"k\":\"SELF-SIGNED\",\"lbl\":\"Self-Signed\",\"desc\":\"tychon.certificate.is_self_signed = true — no CA trust chain, browser errors\",\"sev\":\"medium\",\"clr\":\"#92400E\",\"bg\":\"#92400E18\",\"ord\":3,\"field\":\"selfsign\",\"filt\":{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"term\":{\"tychon.certificate.is_self_signed\":true}},{\"bool\":{\"filter\":[{\"term\":{\"tychon.x509.is_self_signed\":true}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.is_self_signed\"}}]}}]}}},{\"k\":\"WEAK KEY\",\"lbl\":\"Weak Key ≤1024-bit\",\"desc\":\"RSA/DSA key ≤1024 bits — computationally breakable, must be replaced\",\"sev\":\"critical\",\"clr\":\"#991B1B\",\"bg\":\"#991B1B18\",\"ord\":4,\"field\":\"weakkey\",\"filt\":{\"bool\":{\"filter\":[{\"terms\":{\"x509.public_key_algorithm\":[\"RSA\",\"DSA\",\"RSA-PSS\"]}},{\"range\":{\"x509.public_key_size\":{\"gt\":0,\"lte\":1024}}}]}}}],\"transform\":[{\"type\":\"lookup\",\"from\":\"raw\",\"key\":\"total\",\"fields\":[\"ord\"],\"values\":[\"expired\",\"exp30\",\"exp90\",\"selfsign\",\"weakkey\",\"total\"],\"as\":[\"v_expired\",\"v_exp30\",\"v_exp90\",\"v_selfsign\",\"v_weakkey\",\"v_total\"],\"default\":0},{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.field==='expired' ? (length(data('raw'))>0?data('raw')[0].expired:0) : datum.field==='exp30' ? (length(data('raw'))>0?data('raw')[0].exp30:0) : datum.field==='exp90' ? (length(data('raw'))>0?data('raw')[0].exp90:0) : datum.field==='selfsign' ? (length(data('raw'))>0?data('raw')[0].selfsign:0) : (length(data('raw'))>0?data('raw')[0].weakkey:0)\"},{\"type\":\"formula\",\"as\":\"tot\",\"expr\":\"length(data('raw'))>0 ? data('raw')[0].total : 1\"},{\"type\":\"formula\",\"as\":\"pct\",\"expr\":\"datum.tot > 0 ? datum.n / datum.tot : 0\"},{\"type\":\"formula\",\"as\":\"y\",\"expr\":\"datum.ord * 68 + 52\"}]}],\"marks\":[{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":18},\"text\":{\"value\":\"CERTIFICATE HYGIENE\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":10},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1.5}}}},{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":34},\"text\":{\"value\":\"OPERATIONAL ISSUES  —  expiry · trust · key strength\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1}}}},{\"type\":\"rule\",\"encode\":{\"enter\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"value\":42},\"stroke\":{\"value\":\"#9CA3AF\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"rect\",\"name\":\"bg\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"signal\":\"width\"},\"height\":{\"value\":62},\"fill\":{\"signal\":\"datum.k===sel ? '#D1D5DB' : datum.n>0 ? datum.bg : '#F3F4F6'\"},\"cursor\":{\"value\":\"pointer\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"value\":4},\"height\":{\"value\":62},\"fill\":{\"signal\":\"datum.n>0 ? datum.clr : '#9CA3AF'\"}}}},{\"type\":\"rule\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"signal\":\"datum.y + 61\"},\"stroke\":{\"value\":\"#E5E7EB\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":16},\"y\":{\"signal\":\"datum.y + 22\"},\"text\":{\"field\":\"lbl\"},\"limit\":{\"signal\":\"width * 0.55\"},\"fill\":{\"signal\":\"datum.n>0 ? '#000000' : '#000000'\"},\"fontSize\":{\"value\":13},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":16},\"y\":{\"signal\":\"datum.y + 40\"},\"text\":{\"field\":\"desc\"},\"limit\":{\"signal\":\"width * 0.55\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.62\"},\"y\":{\"signal\":\"datum.y + 7\"},\"width\":{\"value\":72},\"height\":{\"value\":16},\"cornerRadius\":{\"value\":2},\"fill\":{\"signal\":\"datum.n>0 ? datum.bg : '#F3F4F6'\"},\"stroke\":{\"signal\":\"datum.n>0 ? datum.clr : '#9CA3AF'\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.62 + 36\"},\"y\":{\"signal\":\"datum.y + 19\"},\"text\":{\"field\":\"sev\"},\"fill\":{\"signal\":\"datum.n>0 ? datum.clr : '#383838'\"},\"fontSize\":{\"value\":8},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"center\"},\"letterSpacing\":{\"value\":1}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.62\"},\"y\":{\"signal\":\"datum.y + 29\"},\"width\":{\"value\":72},\"height\":{\"value\":14},\"cornerRadius\":{\"value\":2},\"fill\":{\"value\":\"#F3F4F6\"},\"stroke\":{\"signal\":\"datum.n > 0 ? '#6B7280' : '#D1D5DB'\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.62 + 36\"},\"y\":{\"signal\":\"datum.y + 40\"},\"text\":{\"signal\":\"datum.tot > 0 ? format(datum.pct * 100, '.1f') + '%' : '—'\"},\"fill\":{\"value\":\"#666666\"},\"fontSize\":{\"value\":8},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"center\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 36\"},\"text\":{\"signal\":\"datum.n > 0 ? (datum.n >= 1000 ? format(datum.n,'.3~s') : format(datum.n,',')) : '—'\"},\"fill\":{\"signal\":\"datum.k===sel ? datum.clr : datum.n>0 ? '#000000' : '#000000'\"},\"fontSize\":{\"value\":20},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}}]}"
+                        },
+                        "title": "Certificate Hygiene",
+                        "type": "vega",
+                        "uiState": {}
+                    }
+                },
+                "gridData": {
+                    "h": 29,
+                    "i": "48d7d98f-27df-4c04-a736-8e772da0b028",
+                    "w": 16,
+                    "x": 16,
+                    "y": 10
+                },
+                "panelIndex": "48d7d98f-27df-4c04-a736-8e772da0b028",
+                "title": "Certificate Hygiene",
+                "type": "visualization"
+            },
+            {
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "savedVis": {
+                        "data": {
+                            "aggs": [],
+                            "searchSource": {
+                                "filter": [],
+                                "query": {
+                                    "language": "kuery",
+                                    "query": ""
+                                }
+                            }
+                        },
+                        "description": "",
+                        "id": "",
+                        "params": {
+                            "spec": "{\"$schema\":\"https://vega.github.io/schema/vega/v5.json\",\"padding\":{\"top\":0,\"bottom\":0,\"left\":0,\"right\":0},\"background\":\"#FFFFFF\",\"signals\":[{\"name\":\"sel\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\",\"markname\":\"bg\"},\"update\":\"datum.k === sel ? null : datum.k\",\"force\":true}]},{\"name\":\"_kf\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\",\"markname\":\"bg\"},\"update\":\"datum.k === sel ? kibanaRemoveFilter({'match_phrase': {'x509.issuer.organization': datum.k}}) : kibanaAddFilter({'match_phrase': {'x509.issuer.organization': datum.k}})\",\"force\":true}]}],\"data\":[{\"name\":\"raw\",\"url\":{\"%context%\":true,\"%timefield%\":\"@timestamp\",\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"aggs\":{\"by_issuer\":{\"terms\":{\"field\":\"x509.issuer.organization\",\"size\":10,\"order\":{\"_count\":\"desc\"}}}}}},\"format\":{\"property\":\"aggregations.by_issuer.buckets\"},\"transform\":[{\"type\":\"formula\",\"as\":\"k\",\"expr\":\"datum.key\"},{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.doc_count\"},{\"type\":\"collect\",\"sort\":{\"field\":\"n\",\"order\":\"descending\"}},{\"type\":\"window\",\"ops\":[\"rank\"],\"as\":[\"rnk\"]},{\"type\":\"formula\",\"as\":\"y\",\"expr\":\"(datum.rnk - 1) * 52 + 52\"},{\"type\":\"formula\",\"as\":\"clr\",\"expr\":\"datum.rnk === 1 ? '#1D4ED8' : datum.rnk === 2 ? '#4db6ac' : datum.rnk <= 5 ? '#546e7a' : '#37474f'\"}]},{\"name\":\"mx\",\"source\":\"raw\",\"transform\":[{\"type\":\"aggregate\",\"ops\":[\"max\"],\"fields\":[\"n\"],\"as\":[\"v\"]}]}],\"marks\":[{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":18},\"text\":{\"value\":\"TOP ISSUING CAs\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":10},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1.5}}}},{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":34},\"text\":{\"value\":\"CERTIFICATE AUTHORITY  —  who issued your certificates  ·  click to filter\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1}}}},{\"type\":\"rule\",\"encode\":{\"enter\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"value\":42},\"stroke\":{\"value\":\"#9CA3AF\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"rect\",\"name\":\"bg\",\"from\":{\"data\":\"raw\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"signal\":\"width\"},\"height\":{\"value\":46},\"fill\":{\"signal\":\"datum.k===sel ? '#D1D5DB' : '#F3F4F6'\"},\"cursor\":{\"value\":\"pointer\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"raw\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"value\":3},\"height\":{\"value\":46},\"fill\":{\"field\":\"clr\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"raw\"},\"encode\":{\"update\":{\"x\":{\"value\":30},\"y\":{\"signal\":\"datum.y + 17\"},\"text\":{\"signal\":\"format(datum.rnk, 'd') + '.'\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":10},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"raw\"},\"encode\":{\"update\":{\"x\":{\"value\":36},\"y\":{\"signal\":\"datum.y + 17\"},\"text\":{\"field\":\"k\"},\"limit\":{\"signal\":\"width * 0.62\"},\"fill\":{\"signal\":\"datum.k===sel ? datum.clr : '#000000'\"},\"fontSize\":{\"value\":12},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"raw\"},\"encode\":{\"update\":{\"x\":{\"value\":36},\"y\":{\"signal\":\"datum.y + 24\"},\"width\":{\"signal\":\"length(data('mx'))>0 && data('mx')[0].v > 0 ? (datum.n / data('mx')[0].v) * (width * 0.62) : 0\"},\"height\":{\"value\":5},\"cornerRadius\":{\"value\":2},\"fill\":{\"signal\":\"datum.k===sel ? datum.clr : datum.clr + '66'\"}}}},{\"type\":\"rule\",\"from\":{\"data\":\"raw\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"signal\":\"datum.y + 45\"},\"stroke\":{\"value\":\"#E5E7EB\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"raw\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 20\"},\"text\":{\"signal\":\"datum.n >= 1000 ? format(datum.n,'.3~s') : format(datum.n,',')\"},\"fill\":{\"signal\":\"datum.k===sel ? datum.clr : '#000000'\"},\"fontSize\":{\"value\":14},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}}]}"
+                        },
+                        "title": "CERT OPS — Top Issuing CAs",
+                        "type": "vega",
+                        "uiState": {}
+                    }
+                },
+                "gridData": {
+                    "h": 29,
+                    "i": "df2ef032-250b-40c9-93de-3f6211bddac5",
+                    "w": 16,
+                    "x": 32,
+                    "y": 10
+                },
+                "panelIndex": "df2ef032-250b-40c9-93de-3f6211bddac5",
+                "title": "CERT OPS — Top Issuing CAs",
+                "type": "visualization"
+            },
+            {
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "savedVis": {
+                        "data": {
+                            "aggs": [],
+                            "searchSource": {
+                                "filter": [],
+                                "query": {
+                                    "language": "kuery",
+                                    "query": ""
+                                }
+                            }
+                        },
+                        "description": "",
+                        "id": "",
+                        "params": {
+                            "spec": "{\"$schema\":\"https://vega.github.io/schema/vega/v5.json\",\"padding\":{\"top\":0,\"bottom\":0,\"left\":0,\"right\":0},\"background\":\"#FFFFFF\",\"signals\":[{\"name\":\"sel\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\",\"markname\":\"bg\"},\"update\":\"datum.k === sel ? null : datum.k\",\"force\":true}]},{\"name\":\"_kf\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\",\"markname\":\"bg\"},\"update\":\"datum.k === sel ? kibanaRemoveFilter({'match_phrase': {'x509.public_key_algorithm': datum.k}}) : kibanaAddFilter({'match_phrase': {'x509.public_key_algorithm': datum.k}})\",\"force\":true}]}],\"data\":[{\"name\":\"raw\",\"url\":{\"%context%\":true,\"%timefield%\":\"@timestamp\",\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"aggs\":{\"by_algo\":{\"terms\":{\"field\":\"x509.public_key_algorithm\",\"size\":10}},\"total\":{\"value_count\":{\"field\":\"id\"}}}}},\"format\":{\"property\":\"aggregations.by_algo.buckets\"},\"transform\":[{\"type\":\"formula\",\"as\":\"k\",\"expr\":\"datum.key\"},{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.doc_count\"}]},{\"name\":\"tot\",\"url\":{\"%context%\":true,\"%timefield%\":\"@timestamp\",\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"aggs\":{\"v\":{\"value_count\":{\"field\":\"id\"}}}}},\"format\":{\"property\":\"aggregations.v\"},\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.value\"}]},{\"name\":\"palette\",\"values\":[{\"k\":\"RSA\",\"clr\":\"#92400E\",\"bg\":\"#92400E18\",\"lbl\":\"RSA\",\"desc\":\"Rivest–Shamir–Adleman — quantum-vulnerable via Shor's algorithm\"},{\"k\":\"ECDSA\",\"clr\":\"#1D4ED8\",\"bg\":\"#1D4ED818\",\"lbl\":\"ECDSA\",\"desc\":\"Elliptic curve — quantum-vulnerable, efficient on classical hardware\"},{\"k\":\"DSA\",\"clr\":\"#991B1B\",\"bg\":\"#991B1B18\",\"lbl\":\"DSA\",\"desc\":\"Digital Signature Algorithm — deprecated, should not be in new certs\"},{\"k\":\"unknown_der\",\"clr\":\"#78909c\",\"bg\":\"#78909c18\",\"lbl\":\"Unknown DER\",\"desc\":\"DER-encoded cert with unrecognized key OID\"},{\"k\":\"unknown_pem\",\"clr\":\"#78909c\",\"bg\":\"#78909c18\",\"lbl\":\"Unknown PEM\",\"desc\":\"PEM-encoded cert with unrecognized key OID\"},{\"k\":\"ML-DSA\",\"clr\":\"#166534\",\"bg\":\"#16653418\",\"lbl\":\"ML-DSA\",\"desc\":\"Lattice-based PQC signature — CNSA 2.0 quantum-resistant\"},{\"k\":\"SLH-DSA\",\"clr\":\"#166534\",\"bg\":\"#16653418\",\"lbl\":\"SLH-DSA\",\"desc\":\"Hash-based PQC signature — CNSA 2.0 quantum-resistant\"},{\"k\":\"FN-DSA\",\"clr\":\"#166534\",\"bg\":\"#16653418\",\"lbl\":\"FN-DSA\",\"desc\":\"Falcon lattice signature — CNSA 2.0 quantum-resistant\"}]},{\"name\":\"rows\",\"source\":\"raw\",\"transform\":[{\"type\":\"lookup\",\"from\":\"palette\",\"key\":\"k\",\"fields\":[\"k\"],\"values\":[\"clr\",\"bg\",\"lbl\",\"desc\"],\"as\":[\"clr\",\"bg\",\"lbl\",\"desc\"],\"default\":\"#78909c\"},{\"type\":\"formula\",\"as\":\"clr\",\"expr\":\"datum.clr  || '#78909c'\"},{\"type\":\"formula\",\"as\":\"bg\",\"expr\":\"datum.bg   || '#78909c18'\"},{\"type\":\"formula\",\"as\":\"lbl\",\"expr\":\"datum.lbl  || datum.k\"},{\"type\":\"formula\",\"as\":\"desc\",\"expr\":\"datum.desc || 'Unrecognized key algorithm'\"},{\"type\":\"collect\",\"sort\":{\"field\":\"n\",\"order\":\"descending\"}},{\"type\":\"window\",\"ops\":[\"rank\"],\"as\":[\"rnk\"]},{\"type\":\"formula\",\"as\":\"y\",\"expr\":\"(datum.rnk - 1) * 70 + 52\"},{\"type\":\"formula\",\"as\":\"tot\",\"expr\":\"length(data('tot'))>0 ? data('tot')[0].n : 1\"},{\"type\":\"formula\",\"as\":\"pct\",\"expr\":\"datum.tot > 0 ? datum.n / datum.tot : 0\"},{\"type\":\"formula\",\"as\":\"bw\",\"expr\":\"width * 0.58 - 110\"}]},{\"name\":\"mx\",\"source\":\"rows\",\"transform\":[{\"type\":\"aggregate\",\"ops\":[\"max\"],\"fields\":[\"n\"],\"as\":[\"v\"]}]}],\"marks\":[{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":18},\"text\":{\"value\":\"KEY ALGORITHM\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":10},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1.5}}}},{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":34},\"text\":{\"value\":\"PUBLIC KEY TYPE  —  click to filter\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1}}}},{\"type\":\"rule\",\"encode\":{\"enter\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"value\":42},\"stroke\":{\"value\":\"#9CA3AF\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"rect\",\"name\":\"bg\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"signal\":\"width\"},\"height\":{\"value\":64},\"fill\":{\"signal\":\"datum.k===sel ? '#D1D5DB' : datum.n>0 ? '#E5E7EB' : '#F3F4F6'\"},\"cursor\":{\"value\":\"pointer\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"value\":4},\"height\":{\"value\":64},\"fill\":{\"field\":\"clr\"}}}},{\"type\":\"rule\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"signal\":\"datum.y + 63\"},\"stroke\":{\"value\":\"#D1D5DB\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":14},\"y\":{\"signal\":\"datum.y + 22\"},\"text\":{\"field\":\"lbl\"},\"limit\":{\"signal\":\"width * 0.4\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":13},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":14},\"y\":{\"signal\":\"datum.y + 40\"},\"text\":{\"field\":\"desc\"},\"limit\":{\"signal\":\"width * 0.56\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.58\"},\"y\":{\"signal\":\"datum.y + 22\"},\"width\":{\"signal\":\"length(data('mx'))>0 && data('mx')[0].v > 0 ? (datum.n / data('mx')[0].v) * (width * 0.30) : 0\"},\"height\":{\"value\":10},\"cornerRadius\":{\"value\":2},\"fill\":{\"signal\":\"datum.k===sel ? datum.clr : datum.clr + '88'\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 36\"},\"text\":{\"signal\":\"datum.n >= 1000 ? format(datum.n,'.3~s') : format(datum.n,',')\"},\"fill\":{\"signal\":\"datum.k===sel ? datum.clr : '#000000'\"},\"fontSize\":{\"value\":18},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 50\"},\"text\":{\"signal\":\"format(datum.pct * 100, '.1f') + '%'\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}}]}"
+                        },
+                        "title": "CERT OPS — Key Algorithm",
+                        "type": "vega",
+                        "uiState": {}
+                    }
+                },
+                "gridData": {
+                    "h": 30,
+                    "i": "65669cd8-396b-410c-bc9b-ee3389ef8017",
+                    "w": 16,
+                    "x": 0,
+                    "y": 39
+                },
+                "panelIndex": "65669cd8-396b-410c-bc9b-ee3389ef8017",
+                "title": "CERT OPS — Key Algorithm",
+                "type": "visualization"
+            },
+            {
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "savedVis": {
+                        "data": {
+                            "aggs": [],
+                            "searchSource": {
+                                "filter": [],
+                                "query": {
+                                    "language": "kuery",
+                                    "query": ""
+                                }
+                            }
+                        },
+                        "description": "",
+                        "id": "",
+                        "params": {
+                            "spec": "{\"$schema\":\"https://vega.github.io/schema/vega/v5.json\",\"padding\":{\"top\":0,\"bottom\":0,\"left\":0,\"right\":0},\"background\":\"#FFFFFF\",\"signals\":[{\"name\":\"sel\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\",\"markname\":\"bg\"},\"update\":\"datum.k === sel ? null : datum.k\",\"force\":true}]},{\"name\":\"_kf\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\",\"markname\":\"bg\"},\"update\":\"datum.k === sel ? kibanaRemoveFilter({'match_phrase': {'x509.public_key_size': datum.sz}}) : kibanaAddFilter({'match_phrase': {'x509.public_key_size': datum.sz}})\",\"force\":true}]}],\"data\":[{\"name\":\"raw\",\"url\":{\"%context%\":true,\"%timefield%\":\"@timestamp\",\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"aggs\":{\"by_size\":{\"terms\":{\"field\":\"x509.public_key_size\",\"size\":15,\"order\":{\"_count\":\"desc\"}}},\"total\":{\"value_count\":{\"field\":\"id\"}}}}},\"format\":{\"property\":\"aggregations.by_size.buckets\"},\"transform\":[{\"type\":\"formula\",\"as\":\"sz\",\"expr\":\"datum.key\"},{\"type\":\"formula\",\"as\":\"k\",\"expr\":\"toString(datum.key) + '-bit'\"},{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.doc_count\"},{\"type\":\"formula\",\"as\":\"clr\",\"expr\":\"'#448aff'\"},{\"type\":\"formula\",\"as\":\"bg\",\"expr\":\"'#448aff18'\"},{\"type\":\"formula\",\"as\":\"tier\",\"expr\":\"'KEY SIZE'\"},{\"type\":\"formula\",\"as\":\"desc\",\"expr\":\"'Observed public key size: ' + datum.key + ' bits'\"},{\"type\":\"collect\",\"sort\":{\"field\":\"n\",\"order\":\"descending\"}},{\"type\":\"window\",\"ops\":[\"rank\"],\"as\":[\"rnk\"]},{\"type\":\"formula\",\"as\":\"y\",\"expr\":\"(datum.rnk - 1) * 70 + 52\"}]},{\"name\":\"tot\",\"url\":{\"%context%\":true,\"%timefield%\":\"@timestamp\",\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"aggs\":{\"v\":{\"value_count\":{\"field\":\"id\"}}}}},\"format\":{\"property\":\"aggregations.v\"},\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.value\"}]},{\"name\":\"mx\",\"source\":\"raw\",\"transform\":[{\"type\":\"aggregate\",\"ops\":[\"max\"],\"fields\":[\"n\"],\"as\":[\"v\"]}]},{\"name\":\"rows\",\"source\":\"raw\",\"transform\":[{\"type\":\"formula\",\"as\":\"tot\",\"expr\":\"length(data('tot'))>0 ? data('tot')[0].n : 1\"},{\"type\":\"formula\",\"as\":\"pct\",\"expr\":\"datum.tot > 0 ? datum.n / datum.tot : 0\"}]}],\"marks\":[{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":18},\"text\":{\"value\":\"KEY SIZE DISTRIBUTION\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":10},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1.5}}}},{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":34},\"text\":{\"value\":\"BIT STRENGTH  —  click to filter  ·  CNSA 2.0 requires RSA ≥3072 or ECDSA P-384\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1}}}},{\"type\":\"rule\",\"encode\":{\"enter\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"value\":42},\"stroke\":{\"value\":\"#9CA3AF\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"rect\",\"name\":\"bg\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"signal\":\"width\"},\"height\":{\"value\":64},\"fill\":{\"signal\":\"datum.k===sel ? '#D1D5DB' : '#F3F4F6'\"},\"cursor\":{\"value\":\"pointer\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"value\":4},\"height\":{\"value\":64},\"fill\":{\"field\":\"clr\"}}}},{\"type\":\"rule\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"signal\":\"datum.y + 63\"},\"stroke\":{\"value\":\"#D1D5DB\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":14},\"y\":{\"signal\":\"datum.y + 22\"},\"text\":{\"field\":\"k\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":13},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":14},\"y\":{\"signal\":\"datum.y + 40\"},\"text\":{\"field\":\"desc\"},\"limit\":{\"signal\":\"width * 0.55\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.58\"},\"y\":{\"signal\":\"datum.y + 7\"},\"width\":{\"value\":64},\"height\":{\"value\":16},\"cornerRadius\":{\"value\":2},\"fill\":{\"field\":\"bg\"},\"stroke\":{\"field\":\"clr\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.58 + 32\"},\"y\":{\"signal\":\"datum.y + 19\"},\"text\":{\"field\":\"tier\"},\"fill\":{\"field\":\"clr\"},\"fontSize\":{\"value\":8},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"center\"},\"letterSpacing\":{\"value\":0.8}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.58\"},\"y\":{\"signal\":\"datum.y + 27\"},\"width\":{\"signal\":\"length(data('mx'))>0 && data('mx')[0].v > 0 ? (datum.n / data('mx')[0].v) * 64 : 0\"},\"height\":{\"value\":12},\"cornerRadius\":{\"value\":2},\"fill\":{\"signal\":\"datum.clr + '55'\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 36\"},\"text\":{\"signal\":\"datum.n >= 1000 ? format(datum.n,'.3~s') : format(datum.n,',')\"},\"fill\":{\"signal\":\"datum.k===sel ? datum.clr : '#000000'\"},\"fontSize\":{\"value\":18},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 50\"},\"text\":{\"signal\":\"format(datum.pct * 100, '.1f') + '%'\"},\"fill\":{\"value\":\"#000000\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}}]}"
+                        },
+                        "title": "CERT OPS — Key Size Distribution",
+                        "type": "vega",
+                        "uiState": {}
+                    }
+                },
+                "gridData": {
+                    "h": 30,
+                    "i": "3a8c4d30-8553-4034-91da-f7010ef7b182",
+                    "w": 16,
+                    "x": 16,
+                    "y": 39
+                },
+                "panelIndex": "3a8c4d30-8553-4034-91da-f7010ef7b182",
+                "title": "CERT OPS — Key Size Distribution",
+                "type": "visualization"
+            },
+            {
+                "embeddableConfig": {
+                    "description": "",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "savedVis": {
+                        "data": {
+                            "aggs": [],
+                            "searchSource": {
+                                "filter": [],
+                                "query": {
+                                    "language": "kuery",
+                                    "query": ""
+                                }
+                            }
+                        },
+                        "description": "",
+                        "id": "",
+                        "params": {
+                            "spec": "{\"$schema\":\"https://vega.github.io/schema/vega/v5.json\",\"config\":{\"kibana\":{\"restoreSignalValuesOnRefresh\":true}},\"padding\":{\"top\":0,\"bottom\":0,\"left\":0,\"right\":0},\"background\":\"#111111\",\"signals\":[{\"name\":\"sel\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\"},\"update\":\"datum.k === sel ? null : datum.k\",\"force\":true}]},{\"name\":\"_kf\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\"},\"update\":\"isValid(datum.k) ? (datum.k !== sel ? kibanaRemoveFilter({'match_phrase': {'x509.signature_algorithm': datum.k}}) : kibanaAddFilter({'match_phrase': {'x509.signature_algorithm': datum.k}})) : null\",\"force\":true}]}],\"data\":[{\"name\":\"empty_state\",\"url\":{\"%context%\":true,\"%timefield%\":\"@timestamp\",\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"track_total_hits\":true}},\"format\":{\"property\":\"\"}},{\"name\":\"raw\",\"url\":{\"%context%\":true,\"%timefield%\":\"@timestamp\",\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"aggs\":{\"by_sig\":{\"terms\":{\"field\":\"x509.signature_algorithm\",\"size\":15,\"order\":{\"_count\":\"desc\"}}},\"total\":{\"value_count\":{\"field\":\"tychon.record.id\"}}}}},\"format\":{\"property\":\"aggregations.by_sig.buckets\"},\"transform\":[{\"type\":\"formula\",\"as\":\"k\",\"expr\":\"datum.key\"},{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.doc_count\"},{\"type\":\"formula\",\"as\":\"tier\",\"expr\":\"datum.key === 'MD5-RSA' ? 'BROKEN' : datum.key === 'DSA-SHA1' || datum.key === 'SHA1-RSA' ? 'LEGACY' : datum.key === 'ECDSA-SHA256' || datum.key === 'ECDSA-SHA384' || datum.key === 'ECDSA-SHA512' ? 'MODERN' : datum.key === 'SHA256-RSA' || datum.key === 'SHA384-RSA' || datum.key === 'SHA512-RSA' ? 'CLASSICAL' : test(regexp('^(ML-DSA(-44|-65|-87)?|SLH-DSA(-(SHA2|SHAKE)-(128|192|256)[SF])?)$', 'i'), datum.key) ? 'PQC READY' : 'UNKNOWN'\"},{\"type\":\"formula\",\"as\":\"clr\",\"expr\":\"datum.tier === 'BROKEN' || datum.tier === 'LEGACY' ? '#ef5350' : datum.tier === 'MODERN' ? '#448aff' : datum.tier === 'CLASSICAL' ? '#ffa726' : datum.tier === 'PQC READY' ? '#00c853' : '#555555'\"},{\"type\":\"formula\",\"as\":\"bg\",\"expr\":\"datum.clr + '18'\"},{\"type\":\"formula\",\"as\":\"desc\",\"expr\":\"datum.key === 'MD5-RSA' ? 'MD5 collision attacks are trivial — critically broken' : datum.key === 'SHA1-RSA' ? 'SHA-1 deprecated — browsers reject, fails compliance' : datum.key === 'DSA-SHA1' ? 'DSA with SHA-1 — both deprecated, remove immediately' : datum.key === 'SHA256-RSA' ? 'RSA with SHA-256 — dominant classical standard' : datum.key === 'SHA384-RSA' ? 'RSA with SHA-384 — stronger hash, still quantum-vulnerable' : datum.key === 'SHA512-RSA' ? 'RSA with SHA-512 — strongest classical RSA variant' : datum.key === 'ECDSA-SHA256' ? 'ECDSA with SHA-256 — modern, efficient, quantum-vulnerable' : datum.key === 'ECDSA-SHA384' ? 'ECDSA with SHA-384 — CNSA 1.0 approved, quantum-vulnerable' : 'Signature algorithm'\"},{\"type\":\"filter\",\"expr\":\"datum.k !== 'N/A' && datum.k !== '0'\"},{\"type\":\"collect\",\"sort\":{\"field\":\"n\",\"order\":\"descending\"}},{\"type\":\"window\",\"ops\":[\"rank\"],\"as\":[\"rnk\"]},{\"type\":\"formula\",\"as\":\"y\",\"expr\":\"(datum.rnk - 1) * 66 + 52\"}]},{\"name\":\"tot\",\"url\":{\"%context%\":true,\"%timefield%\":\"@timestamp\",\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"aggs\":{\"v\":{\"value_count\":{\"field\":\"tychon.record.id\"}}}}},\"format\":{\"property\":\"aggregations.v\"},\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.value\"}]},{\"name\":\"mx\",\"source\":\"raw\",\"transform\":[{\"type\":\"aggregate\",\"ops\":[\"max\"],\"fields\":[\"n\"],\"as\":[\"v\"]}]},{\"name\":\"rows\",\"source\":\"raw\",\"transform\":[{\"type\":\"formula\",\"as\":\"tot\",\"expr\":\"length(data('tot'))>0 ? data('tot')[0].n : 1\"},{\"type\":\"formula\",\"as\":\"pct\",\"expr\":\"datum.tot > 0 ? datum.n / datum.tot : 0\"}]}],\"marks\":[{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":18},\"text\":{\"value\":\"SIGNATURE ALGORITHM\"},\"fill\":{\"value\":\"#cccccc\"},\"fontSize\":{\"value\":10},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1.5}}}},{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":34},\"text\":{\"value\":\"HOW CERTIFICATES ARE SIGNED  —  click to filter\"},\"fill\":{\"value\":\"#555555\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1}}}},{\"type\":\"rule\",\"encode\":{\"enter\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"value\":42},\"stroke\":{\"value\":\"#252525\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"rect\",\"name\":\"bg\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"signal\":\"width\"},\"height\":{\"value\":60},\"fill\":{\"signal\":\"datum.k===sel ? '#1c1c2e' : '#161616'\"},\"cursor\":{\"value\":\"pointer\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"value\":4},\"height\":{\"value\":60},\"fill\":{\"field\":\"clr\"}}}},{\"type\":\"rule\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"signal\":\"datum.y + 59\"},\"stroke\":{\"value\":\"#222222\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":14},\"y\":{\"signal\":\"datum.y + 20\"},\"text\":{\"field\":\"k\"},\"limit\":{\"signal\":\"width * 0.42\"},\"fill\":{\"value\":\"#e8e8e8\"},\"fontSize\":{\"value\":13},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":14},\"y\":{\"signal\":\"datum.y + 38\"},\"text\":{\"field\":\"desc\"},\"limit\":{\"signal\":\"width * 0.55\"},\"fill\":{\"value\":\"#555555\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.60\"},\"y\":{\"signal\":\"datum.y + 6\"},\"width\":{\"value\":68},\"height\":{\"value\":15},\"cornerRadius\":{\"value\":2},\"fill\":{\"field\":\"bg\"},\"stroke\":{\"field\":\"clr\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.60 + 34\"},\"y\":{\"signal\":\"datum.y + 18\"},\"text\":{\"field\":\"tier\"},\"fill\":{\"field\":\"clr\"},\"fontSize\":{\"value\":8},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"center\"},\"letterSpacing\":{\"value\":0.8}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 32\"},\"text\":{\"signal\":\"datum.n >= 1000 ? format(datum.n,'.3~s') : format(datum.n,',')\"},\"fill\":{\"signal\":\"datum.k===sel ? datum.clr : '#dddddd'\"},\"fontSize\":{\"value\":18},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 47\"},\"text\":{\"signal\":\"format(datum.pct * 100, '.1f') + '%'\"},\"fill\":{\"value\":\"#555555\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}},{\"type\":\"text\",\"encode\":{\"update\":{\"x\":{\"signal\":\"width / 2\"},\"y\":{\"signal\":\"height / 2 - 8\"},\"text\":{\"signal\":\"length(data('empty_state')) > 0 && data('empty_state')[0].hits.total.value === 0 ? 'NO DATA FOR CURRENT FILTERS / TIME RANGE' : ''\"},\"fill\":{\"value\":\"#666666\"},\"font\":{\"value\":\"monospace\"},\"fontSize\":{\"value\":11},\"fontWeight\":{\"value\":\"bold\"},\"align\":{\"value\":\"center\"},\"baseline\":{\"value\":\"middle\"},\"zindex\":{\"value\":100}}}},{\"type\":\"text\",\"encode\":{\"update\":{\"x\":{\"signal\":\"width / 2\"},\"y\":{\"signal\":\"height / 2 + 12\"},\"text\":{\"signal\":\"length(data('empty_state')) > 0 && data('empty_state')[0].hits.total.value === 0 ? 'Adjust dashboard filters or expand the selected time range.' : ''\"},\"fill\":{\"value\":\"#444444\"},\"font\":{\"value\":\"monospace\"},\"fontSize\":{\"value\":9},\"align\":{\"value\":\"center\"},\"baseline\":{\"value\":\"middle\"},\"zindex\":{\"value\":100}}}}]}"
+                        },
+                        "title": "CERT OPS — Signature Algorithm",
+                        "type": "vega",
+                        "uiState": {}
+                    }
+                },
+                "gridData": {
+                    "h": 30,
+                    "i": "3fa6122b-517f-47d6-b194-2fcea3de3332",
+                    "w": 16,
+                    "x": 32,
+                    "y": 39
+                },
+                "panelIndex": "3fa6122b-517f-47d6-b194-2fcea3de3332",
+                "title": "CERT OPS — Signature Algorithm",
+                "type": "visualization"
+            },
+            {
+                "embeddableConfig": {
+                    "description": "Certificate lifetime buckets: automated (≤90d) through legacy (>5yr) with key management system insight",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "savedVis": {
+                        "data": {
+                            "aggs": [],
+                            "searchSource": {
+                                "filter": [],
+                                "query": {
+                                    "language": "kuery",
+                                    "query": ""
+                                }
+                            }
+                        },
+                        "description": "Certificate lifetime buckets: automated (≤90d) through legacy (>5yr) with key management system insight",
+                        "id": "",
+                        "params": {
+                            "spec": "{\"$schema\":\"https://vega.github.io/schema/vega/v5.json\",\"config\":{\"kibana\":{\"restoreSignalValuesOnRefresh\":true}},\"padding\":{\"top\":0,\"bottom\":0,\"left\":0,\"right\":0},\"background\":\"#111111\",\"signals\":[{\"name\":\"sel\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\"},\"update\":\"datum.k === sel ? null : datum.k\",\"force\":true}]},{\"name\":\"_kf\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\"},\"update\":\"datum.n > 0 ? (isValid(datum.k) ? (datum.k !== sel ? kibanaRemoveFilter(datum.filt) : kibanaAddFilter(datum.filt)) : null) : null\",\"force\":true}]}],\"data\":[{\"name\":\"empty_state\",\"url\":{\"%context%\":true,\"%timefield%\":\"@timestamp\",\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"track_total_hits\":true}},\"format\":{\"property\":\"\"}},{\"name\":\"raw\",\"url\":{\"%context%\":true,\"%timefield%\":\"@timestamp\",\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"aggs\":{\"le90d\":{\"filter\":{\"bool\":{\"filter\":[{\"script\":{\"script\":{\"lang\":\"painless\",\"source\":\"def dateValue(def fields, String name) { if (!fields.containsKey(name) || fields[name].size() == 0) return null; def value = fields[name].value; return value instanceof String ? null : value; } def nb = dateValue(doc, 'tychon.certificate.not_before'); if (nb == null) nb = dateValue(doc, 'x509.not_before'); def na = dateValue(doc, 'tychon.certificate.not_after'); if (na == null) na = dateValue(doc, 'x509.not_after'); if (nb == null || na == null) return false; long elapsed = na.toInstant().toEpochMilli() - nb.toInstant().toEpochMilli(); if (elapsed < 0) return false; long days = elapsed / 86400000L; return days >= params.min && (params.max == null || days <= params.max);\",\"params\":{\"min\":0,\"max\":90}}}},{\"bool\":{\"should\":[{\"range\":{\"tychon.certificate.not_after\":{\"gt\":\"now\"}}},{\"bool\":{\"filter\":[{\"range\":{\"x509.not_after\":{\"gt\":\"now\"}}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}}]}}],\"minimum_should_match\":1}}]}}},\"le1yr\":{\"filter\":{\"script\":{\"script\":{\"lang\":\"painless\",\"source\":\"def dateValue(def fields, String name) { if (!fields.containsKey(name) || fields[name].size() == 0) return null; def value = fields[name].value; return value instanceof String ? null : value; } def nb = dateValue(doc, 'tychon.certificate.not_before'); if (nb == null) nb = dateValue(doc, 'x509.not_before'); def na = dateValue(doc, 'tychon.certificate.not_after'); if (na == null) na = dateValue(doc, 'x509.not_after'); if (nb == null || na == null) return false; long elapsed = na.toInstant().toEpochMilli() - nb.toInstant().toEpochMilli(); if (elapsed < 0) return false; long days = elapsed / 86400000L; return days >= params.min && (params.max == null || days <= params.max);\",\"params\":{\"min\":91,\"max\":365}}}}},\"le825d\":{\"filter\":{\"script\":{\"script\":{\"lang\":\"painless\",\"source\":\"def dateValue(def fields, String name) { if (!fields.containsKey(name) || fields[name].size() == 0) return null; def value = fields[name].value; return value instanceof String ? null : value; } def nb = dateValue(doc, 'tychon.certificate.not_before'); if (nb == null) nb = dateValue(doc, 'x509.not_before'); def na = dateValue(doc, 'tychon.certificate.not_after'); if (na == null) na = dateValue(doc, 'x509.not_after'); if (nb == null || na == null) return false; long elapsed = na.toInstant().toEpochMilli() - nb.toInstant().toEpochMilli(); if (elapsed < 0) return false; long days = elapsed / 86400000L; return days >= params.min && (params.max == null || days <= params.max);\",\"params\":{\"min\":366,\"max\":825}}}}},\"le5yr\":{\"filter\":{\"script\":{\"script\":{\"lang\":\"painless\",\"source\":\"def dateValue(def fields, String name) { if (!fields.containsKey(name) || fields[name].size() == 0) return null; def value = fields[name].value; return value instanceof String ? null : value; } def nb = dateValue(doc, 'tychon.certificate.not_before'); if (nb == null) nb = dateValue(doc, 'x509.not_before'); def na = dateValue(doc, 'tychon.certificate.not_after'); if (na == null) na = dateValue(doc, 'x509.not_after'); if (nb == null || na == null) return false; long elapsed = na.toInstant().toEpochMilli() - nb.toInstant().toEpochMilli(); if (elapsed < 0) return false; long days = elapsed / 86400000L; return days >= params.min && (params.max == null || days <= params.max);\",\"params\":{\"min\":826,\"max\":1825}}}}},\"gt5yr\":{\"filter\":{\"script\":{\"script\":{\"lang\":\"painless\",\"source\":\"def dateValue(def fields, String name) { if (!fields.containsKey(name) || fields[name].size() == 0) return null; def value = fields[name].value; return value instanceof String ? null : value; } def nb = dateValue(doc, 'tychon.certificate.not_before'); if (nb == null) nb = dateValue(doc, 'x509.not_before'); def na = dateValue(doc, 'tychon.certificate.not_after'); if (na == null) na = dateValue(doc, 'x509.not_after'); if (nb == null || na == null) return false; long elapsed = na.toInstant().toEpochMilli() - nb.toInstant().toEpochMilli(); if (elapsed < 0) return false; long days = elapsed / 86400000L; return days >= params.min && (params.max == null || days <= params.max);\",\"params\":{\"min\":1826,\"max\":null}}}}},\"total\":{\"filter\":{\"script\":{\"script\":{\"lang\":\"painless\",\"source\":\"def dateValue(def fields, String name) { if (!fields.containsKey(name) || fields[name].size() == 0) return null; def value = fields[name].value; return value instanceof String ? null : value; } def nb = dateValue(doc, 'tychon.certificate.not_before'); if (nb == null) nb = dateValue(doc, 'x509.not_before'); def na = dateValue(doc, 'tychon.certificate.not_after'); if (na == null) na = dateValue(doc, 'x509.not_after'); if (nb == null || na == null) return false; long elapsed = na.toInstant().toEpochMilli() - nb.toInstant().toEpochMilli(); if (elapsed < 0) return false; long days = elapsed / 86400000L; return days >= params.min && (params.max == null || days <= params.max);\",\"params\":{\"min\":0,\"max\":null}}}}}}}},\"format\":{\"property\":\"aggregations\"},\"transform\":[{\"type\":\"formula\",\"as\":\"le90d\",\"expr\":\"datum.le90d  ? datum.le90d.doc_count  : 0\"},{\"type\":\"formula\",\"as\":\"le1yr\",\"expr\":\"datum.le1yr  ? datum.le1yr.doc_count  : 0\"},{\"type\":\"formula\",\"as\":\"le825d\",\"expr\":\"datum.le825d ? datum.le825d.doc_count : 0\"},{\"type\":\"formula\",\"as\":\"le5yr\",\"expr\":\"datum.le5yr  ? datum.le5yr.doc_count  : 0\"},{\"type\":\"formula\",\"as\":\"gt5yr\",\"expr\":\"datum.gt5yr  ? datum.gt5yr.doc_count  : 0\"},{\"type\":\"formula\",\"as\":\"total\",\"expr\":\"datum.total.doc_count\"}]},{\"name\":\"rows\",\"values\":[{\"k\":\"le90d\",\"lbl\":\"Automated  ≤90 days\",\"mgmt\":\"KEY MGT SYSTEM\",\"desc\":\"Almost certainly managed by ACME / Let's Encrypt / cert-manager — short lifetime is a signature of automated issuance\",\"clr\":\"#00c853\",\"bg\":\"#00c85318\",\"ord\":0,\"field\":\"le90d\",\"filt\":{\"bool\":{\"filter\":[{\"script\":{\"script\":{\"lang\":\"painless\",\"source\":\"def dateValue(def fields, String name) { if (!fields.containsKey(name) || fields[name].size() == 0) return null; def value = fields[name].value; return value instanceof String ? null : value; } def nb = dateValue(doc, 'tychon.certificate.not_before'); if (nb == null) nb = dateValue(doc, 'x509.not_before'); def na = dateValue(doc, 'tychon.certificate.not_after'); if (na == null) na = dateValue(doc, 'x509.not_after'); if (nb == null || na == null) return false; long elapsed = na.toInstant().toEpochMilli() - nb.toInstant().toEpochMilli(); if (elapsed < 0) return false; long days = elapsed / 86400000L; return days >= params.min && (params.max == null || days <= params.max);\",\"params\":{\"min\":0,\"max\":90}}}},{\"bool\":{\"should\":[{\"range\":{\"tychon.certificate.not_after\":{\"gt\":\"now\"}}},{\"bool\":{\"filter\":[{\"range\":{\"x509.not_after\":{\"gt\":\"now\"}}}],\"must_not\":[{\"exists\":{\"field\":\"tychon.certificate.not_after\"}}]}}],\"minimum_should_match\":1}}]}}},{\"k\":\"le1yr\",\"lbl\":\"Short-lived  ≤1 year\",\"mgmt\":\"LIKELY MANAGED\",\"desc\":\"Annual lifetime pattern — may be automated renewal or disciplined manual rotation by an ops team\",\"clr\":\"#4db6ac\",\"bg\":\"#4db6ac18\",\"ord\":1,\"field\":\"le1yr\",\"filt\":{\"script\":{\"script\":{\"lang\":\"painless\",\"source\":\"def dateValue(def fields, String name) { if (!fields.containsKey(name) || fields[name].size() == 0) return null; def value = fields[name].value; return value instanceof String ? null : value; } def nb = dateValue(doc, 'tychon.certificate.not_before'); if (nb == null) nb = dateValue(doc, 'x509.not_before'); def na = dateValue(doc, 'tychon.certificate.not_after'); if (na == null) na = dateValue(doc, 'x509.not_after'); if (nb == null || na == null) return false; long elapsed = na.toInstant().toEpochMilli() - nb.toInstant().toEpochMilli(); if (elapsed < 0) return false; long days = elapsed / 86400000L; return days >= params.min && (params.max == null || days <= params.max);\",\"params\":{\"min\":91,\"max\":365}}}}},{\"k\":\"le825d\",\"lbl\":\"Modern  ≤825 days\",\"mgmt\":\"CA ISSUED\",\"desc\":\"Within Apple / browser maximum trust limit (825 days) — actively issued by a real CA, rotation expected\",\"clr\":\"#448aff\",\"bg\":\"#448aff18\",\"ord\":2,\"field\":\"le825d\",\"filt\":{\"script\":{\"script\":{\"lang\":\"painless\",\"source\":\"def dateValue(def fields, String name) { if (!fields.containsKey(name) || fields[name].size() == 0) return null; def value = fields[name].value; return value instanceof String ? null : value; } def nb = dateValue(doc, 'tychon.certificate.not_before'); if (nb == null) nb = dateValue(doc, 'x509.not_before'); def na = dateValue(doc, 'tychon.certificate.not_after'); if (na == null) na = dateValue(doc, 'x509.not_after'); if (nb == null || na == null) return false; long elapsed = na.toInstant().toEpochMilli() - nb.toInstant().toEpochMilli(); if (elapsed < 0) return false; long days = elapsed / 86400000L; return days >= params.min && (params.max == null || days <= params.max);\",\"params\":{\"min\":366,\"max\":825}}}}},{\"k\":\"le5yr\",\"lbl\":\"Long-lived  ≤5 years\",\"mgmt\":\"MANUAL\",\"desc\":\"826–1825 day lifetime — manually managed, no automated rotation, quantum risk grows over the certificate's life\",\"clr\":\"#ffa726\",\"bg\":\"#ffa72618\",\"ord\":3,\"field\":\"le5yr\",\"filt\":{\"script\":{\"script\":{\"lang\":\"painless\",\"source\":\"def dateValue(def fields, String name) { if (!fields.containsKey(name) || fields[name].size() == 0) return null; def value = fields[name].value; return value instanceof String ? null : value; } def nb = dateValue(doc, 'tychon.certificate.not_before'); if (nb == null) nb = dateValue(doc, 'x509.not_before'); def na = dateValue(doc, 'tychon.certificate.not_after'); if (na == null) na = dateValue(doc, 'x509.not_after'); if (nb == null || na == null) return false; long elapsed = na.toInstant().toEpochMilli() - nb.toInstant().toEpochMilli(); if (elapsed < 0) return false; long days = elapsed / 86400000L; return days >= params.min && (params.max == null || days <= params.max);\",\"params\":{\"min\":826,\"max\":1825}}}}},{\"k\":\"gt5yr\",\"lbl\":\"Legacy  > 5 years\",\"mgmt\":\"LEGACY / MANUAL\",\"desc\":\"5+ year validity — definitely manually issued; each year of remaining life increases the window for harvest-now-decrypt-later attacks\",\"clr\":\"#ef5350\",\"bg\":\"#ef535018\",\"ord\":4,\"field\":\"gt5yr\",\"filt\":{\"script\":{\"script\":{\"lang\":\"painless\",\"source\":\"def dateValue(def fields, String name) { if (!fields.containsKey(name) || fields[name].size() == 0) return null; def value = fields[name].value; return value instanceof String ? null : value; } def nb = dateValue(doc, 'tychon.certificate.not_before'); if (nb == null) nb = dateValue(doc, 'x509.not_before'); def na = dateValue(doc, 'tychon.certificate.not_after'); if (na == null) na = dateValue(doc, 'x509.not_after'); if (nb == null || na == null) return false; long elapsed = na.toInstant().toEpochMilli() - nb.toInstant().toEpochMilli(); if (elapsed < 0) return false; long days = elapsed / 86400000L; return days >= params.min && (params.max == null || days <= params.max);\",\"params\":{\"min\":1826,\"max\":null}}}}}],\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"length(data('raw'))>0 ? (datum.field==='le90d' ? data('raw')[0].le90d : datum.field==='le1yr' ? data('raw')[0].le1yr : datum.field==='le825d' ? data('raw')[0].le825d : datum.field==='le5yr' ? data('raw')[0].le5yr : data('raw')[0].gt5yr) : 0\"},{\"type\":\"formula\",\"as\":\"tot\",\"expr\":\"length(data('raw')) > 0 ? data('raw')[0].total : 0\"},{\"type\":\"formula\",\"as\":\"pct\",\"expr\":\"datum.tot > 0 ? datum.n / datum.tot : 0\"},{\"type\":\"formula\",\"as\":\"y\",\"expr\":\"datum.ord * 72 + 52\"}]},{\"name\":\"mx\",\"source\":\"rows\",\"transform\":[{\"type\":\"aggregate\",\"ops\":[\"max\"],\"fields\":[\"n\"],\"as\":[\"v\"]}]}],\"marks\":[{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":18},\"text\":{\"value\":\"CERTIFICATE LONGEVITY\"},\"fill\":{\"value\":\"#cccccc\"},\"fontSize\":{\"value\":10},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1.5}}}},{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":34},\"text\":{\"value\":\"CERTIFICATE LIFETIME  —  short = automated key management  ·  long = manual / legacy\"},\"fill\":{\"value\":\"#555555\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1}}}},{\"type\":\"rule\",\"encode\":{\"enter\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"value\":42},\"stroke\":{\"value\":\"#252525\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"rect\",\"name\":\"bg\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"signal\":\"width\"},\"height\":{\"value\":66},\"fill\":{\"signal\":\"datum.k===sel ? '#1c1c2e' : datum.n>0 ? '#161616' : '#121212'\"},\"cursor\":{\"value\":\"pointer\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"value\":4},\"height\":{\"value\":66},\"fill\":{\"signal\":\"datum.n>0 ? datum.clr : '#2a2a2a'\"}}}},{\"type\":\"rule\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"signal\":\"datum.y + 65\"},\"stroke\":{\"value\":\"#1e1e1e\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":14},\"y\":{\"signal\":\"datum.y + 22\"},\"text\":{\"field\":\"lbl\"},\"limit\":{\"signal\":\"width * 0.52\"},\"fill\":{\"signal\":\"datum.n>0 ? '#e8e8e8' : '#444444'\"},\"fontSize\":{\"value\":12},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":14},\"y\":{\"signal\":\"datum.y + 42\"},\"text\":{\"field\":\"desc\"},\"limit\":{\"signal\":\"width * 0.74\"},\"fill\":{\"value\":\"#555555\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.76\"},\"y\":{\"signal\":\"datum.y + 8\"},\"width\":{\"value\":82},\"height\":{\"value\":16},\"cornerRadius\":{\"value\":2},\"fill\":{\"signal\":\"datum.n>0 ? datum.bg : '#1a1a1a'\"},\"stroke\":{\"signal\":\"datum.n>0 ? datum.clr : '#2a2a2a'\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.76 + 41\"},\"y\":{\"signal\":\"datum.y + 20\"},\"text\":{\"field\":\"mgmt\"},\"fill\":{\"signal\":\"datum.n>0 ? datum.clr : '#383838'\"},\"fontSize\":{\"value\":8},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"center\"},\"letterSpacing\":{\"value\":0.8}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width * 0.76\"},\"y\":{\"signal\":\"datum.y + 28\"},\"width\":{\"signal\":\"length(data('mx'))>0 && data('mx')[0].v > 0 ? (datum.n / data('mx')[0].v) * 82 : 0\"},\"height\":{\"value\":8},\"cornerRadius\":{\"value\":2},\"fill\":{\"signal\":\"datum.clr + '44'\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 36\"},\"text\":{\"signal\":\"datum.n > 0 ? (datum.n >= 1000 ? format(datum.n,'.3~s') : format(datum.n,',')) : '—'\"},\"fill\":{\"signal\":\"datum.k===sel ? datum.clr : datum.n>0 ? '#dddddd' : '#333333'\"},\"fontSize\":{\"value\":20},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 52\"},\"text\":{\"signal\":\"datum.tot > 0 && datum.n > 0 ? format(datum.pct * 100, '.1f') + '%' : ''\"},\"fill\":{\"value\":\"#555555\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}},{\"type\":\"text\",\"encode\":{\"update\":{\"x\":{\"signal\":\"width / 2\"},\"y\":{\"signal\":\"height / 2 - 8\"},\"text\":{\"signal\":\"length(data('empty_state')) > 0 && data('empty_state')[0].hits.total.value === 0 ? 'NO DATA FOR CURRENT FILTERS / TIME RANGE' : ''\"},\"fill\":{\"value\":\"#666666\"},\"font\":{\"value\":\"monospace\"},\"fontSize\":{\"value\":11},\"fontWeight\":{\"value\":\"bold\"},\"align\":{\"value\":\"center\"},\"baseline\":{\"value\":\"middle\"},\"zindex\":{\"value\":100}}}},{\"type\":\"text\",\"encode\":{\"update\":{\"x\":{\"signal\":\"width / 2\"},\"y\":{\"signal\":\"height / 2 + 12\"},\"text\":{\"signal\":\"length(data('empty_state')) > 0 && data('empty_state')[0].hits.total.value === 0 ? 'Adjust dashboard filters or expand the selected time range.' : ''\"},\"fill\":{\"value\":\"#444444\"},\"font\":{\"value\":\"monospace\"},\"fontSize\":{\"value\":9},\"align\":{\"value\":\"center\"},\"baseline\":{\"value\":\"middle\"},\"zindex\":{\"value\":100}}}}]}"
+                        },
+                        "title": "Certificate Longevity",
+                        "type": "vega",
+                        "uiState": {}
+                    }
+                },
+                "gridData": {
+                    "h": 22,
+                    "i": "d2ae0bd5-2c42-4bb1-a4e7-a80b31524be2",
+                    "w": 24,
+                    "x": 0,
+                    "y": 69
+                },
+                "panelIndex": "d2ae0bd5-2c42-4bb1-a4e7-a80b31524be2",
+                "title": "Certificate Longevity",
+                "type": "visualization"
+            },
+            {
+                "embeddableConfig": {
+                    "description": "File system disk scan vs live TLS port capture — how each certificate was discovered",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "savedVis": {
+                        "data": {
+                            "aggs": [],
+                            "searchSource": {
+                                "filter": [],
+                                "query": {
+                                    "language": "kuery",
+                                    "query": ""
+                                }
+                            }
+                        },
+                        "description": "File system disk scan vs live TLS port capture — how each certificate was discovered",
+                        "id": "",
+                        "params": {
+                            "spec": "{\"$schema\":\"https://vega.github.io/schema/vega/v5.json\",\"config\":{\"kibana\":{\"restoreSignalValuesOnRefresh\":true}},\"padding\":{\"top\":0,\"bottom\":0,\"left\":0,\"right\":0},\"background\":\"#111111\",\"signals\":[{\"name\":\"sel\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\"},\"update\":\"datum.k === sel ? null : datum.k\",\"force\":true}]},{\"name\":\"_kf\",\"value\":null,\"on\":[{\"events\":{\"type\":\"click\"},\"update\":\"datum.n > 0 ? (isValid(datum.k) ? (datum.k !== sel ? kibanaRemoveFilter(datum.filt) : kibanaAddFilter(datum.filt)) : null) : null\",\"force\":true}]}],\"data\":[{\"name\":\"d_fs\",\"url\":{\"index\":\"tychon-pqc-certificates*\",\"body\":{\"size\":0,\"query\":{\"bool\":{\"must\":[\"%dashboard_context-must_clause%\",{\"range\":{\"@timestamp\":{\"%timefilter%\":true}}},{\"term\":{\"tychon.type\":\"filesystem\"}}],\"filter\":[\"%dashboard_context-filter_clause%\"],\"must_not\":[\"%dashboard_context-must_not_clause%\",{\"terms\":{\"tychon.record.dataset\":[\"private_key\",\"csr\"]}}]}},\"aggs\":{\"v\":{\"value_count\":{\"field\":\"tychon.record.id\"}}}}},\"format\":{\"property\":\"aggregations.v\"},\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.value || 0\"}]},{\"name\":\"d_port\",\"url\":{\"index\":\"tychon-pqc-inventory*\",\"body\":{\"size\":0,\"query\":{\"bool\":{\"must\":[\"%dashboard_context-must_clause%\",{\"range\":{\"@timestamp\":{\"%timefilter%\":true}}},{\"term\":{\"tychon.index\":\"inventory\"}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"exists\":{\"field\":\"x509.not_after\"}},{\"exists\":{\"field\":\"x509.signature_algorithm\"}}]}}],\"filter\":[\"%dashboard_context-filter_clause%\"],\"must_not\":[\"%dashboard_context-must_not_clause%\"]}},\"aggs\":{\"v\":{\"value_count\":{\"field\":\"tychon.type\"}}}}},\"format\":{\"property\":\"aggregations.v\"},\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.value || 0\"}]},{\"name\":\"rows\",\"values\":[{\"k\":\"fs\",\"ord\":0,\"lbl\":\"File System\",\"badge\":\"DISK\",\"sub\":\"Certificates read from disk — PEM/DER files, keystores, application bundles\",\"desc\":\"Found by crawling the local filesystem. Source path is known. These certs may not be actively serving traffic — they could be backups, bundled CA roots, or application trust stores.\",\"clr\":\"#448aff\",\"bg\":\"#448aff18\",\"icon\":\"⎙\",\"filt\":{\"bool\":{\"filter\":[{\"term\":{\"tychon.type\":\"filesystem\"}}],\"must_not\":[{\"terms\":{\"tychon.record.dataset\":[\"private_key\",\"csr\"]}}]}}},{\"k\":\"port\",\"ord\":1,\"lbl\":\"Port / Network\",\"badge\":\"NETWORK\",\"sub\":\"Certificates captured live from TLS handshakes on open network ports\",\"desc\":\"Captured during an active TLS scan. These certs are definitely in use serving live traffic. Quantum readiness score and cipher suite are also available for these entries.\",\"clr\":\"#00c853\",\"bg\":\"#00c85318\",\"icon\":\"⚡\",\"filt\":{\"bool\":{\"filter\":[{\"term\":{\"tychon.index\":\"inventory\"}},{\"bool\":{\"minimum_should_match\":1,\"should\":[{\"exists\":{\"field\":\"x509.not_after\"}},{\"exists\":{\"field\":\"x509.signature_algorithm\"}}]}}]}}}],\"transform\":[{\"type\":\"formula\",\"as\":\"n\",\"expr\":\"datum.k === 'fs' ? (length(data('d_fs'))>0 ? data('d_fs')[0].n : 0) : (length(data('d_port'))>0 ? data('d_port')[0].n : 0)\"},{\"type\":\"formula\",\"as\":\"y\",\"expr\":\"datum.ord * 134 + 52\"}]}],\"marks\":[{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":18},\"text\":{\"value\":\"CERTIFICATE SOURCE\"},\"fill\":{\"value\":\"#cccccc\"},\"fontSize\":{\"value\":10},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1.5}}}},{\"type\":\"text\",\"encode\":{\"enter\":{\"x\":{\"value\":14},\"y\":{\"value\":34},\"text\":{\"value\":\"HOW CERTIFICATES WERE DISCOVERED  —  file scan vs live TLS capture\"},\"fill\":{\"value\":\"#555555\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"letterSpacing\":{\"value\":1}}}},{\"type\":\"rule\",\"encode\":{\"enter\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"value\":42},\"stroke\":{\"value\":\"#252525\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"rect\",\"name\":\"row_bg\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"signal\":\"width\"},\"height\":{\"value\":128},\"fill\":{\"signal\":\"datum.k === sel ? '#1c1c2e' : '#161616'\"},\"cursor\":{\"value\":\"pointer\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"y\":{\"field\":\"y\"},\"width\":{\"value\":4},\"height\":{\"value\":128},\"fill\":{\"signal\":\"datum.n > 0 ? datum.clr : '#2a2a2a'\"}}}},{\"type\":\"rule\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":0},\"x2\":{\"signal\":\"width\"},\"y\":{\"signal\":\"datum.y + 127\"},\"stroke\":{\"value\":\"#1e1e1e\"}}}},{\"type\":\"rect\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":14},\"y\":{\"signal\":\"datum.y + 10\"},\"width\":{\"value\":56},\"height\":{\"value\":18},\"cornerRadius\":{\"value\":2},\"fill\":{\"signal\":\"datum.n > 0 ? datum.bg : '#1a1a1a'\"},\"stroke\":{\"signal\":\"datum.n > 0 ? datum.clr : '#2a2a2a'\"},\"strokeWidth\":{\"value\":1}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":42},\"y\":{\"signal\":\"datum.y + 23\"},\"text\":{\"field\":\"badge\"},\"fill\":{\"signal\":\"datum.n > 0 ? datum.clr : '#333333'\"},\"fontSize\":{\"value\":8},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"center\"},\"letterSpacing\":{\"value\":0.8}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":78},\"y\":{\"signal\":\"datum.y + 24\"},\"text\":{\"field\":\"lbl\"},\"fill\":{\"signal\":\"datum.n > 0 ? '#e8e8e8' : '#444444'\"},\"fontSize\":{\"value\":14},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":14},\"y\":{\"signal\":\"datum.y + 44\"},\"text\":{\"field\":\"sub\"},\"limit\":{\"signal\":\"width * 0.82\"},\"fill\":{\"value\":\"#666666\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"value\":14},\"y\":{\"signal\":\"datum.y + 64\"},\"text\":{\"field\":\"desc\"},\"limit\":{\"signal\":\"width * 0.64\"},\"fill\":{\"value\":\"#444444\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 70\"},\"text\":{\"signal\":\"datum.n > 0 ? (datum.n >= 1000 ? format(datum.n, '.3~s') : format(datum.n, ',')) : '—'\"},\"fill\":{\"signal\":\"datum.n > 0 ? datum.clr : '#333333'\"},\"fontSize\":{\"value\":32},\"fontWeight\":{\"value\":\"bold\"},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}},{\"type\":\"text\",\"from\":{\"data\":\"rows\"},\"encode\":{\"update\":{\"x\":{\"signal\":\"width - 10\"},\"y\":{\"signal\":\"datum.y + 88\"},\"text\":{\"value\":\"certificates\"},\"fill\":{\"value\":\"#3a3a3a\"},\"fontSize\":{\"value\":9},\"font\":{\"value\":\"monospace\"},\"align\":{\"value\":\"right\"}}}},{\"type\":\"text\",\"encode\":{\"update\":{\"x\":{\"signal\":\"width / 2\"},\"y\":{\"signal\":\"height / 2 - 8\"},\"text\":{\"signal\":\"(length(data('d_fs')) === 0 || data('d_fs')[0].n === 0) && (length(data('d_port')) === 0 || data('d_port')[0].n === 0) ? 'NO DATA FOR CURRENT FILTERS / TIME RANGE' : ''\"},\"fill\":{\"value\":\"#666666\"},\"font\":{\"value\":\"monospace\"},\"fontSize\":{\"value\":11},\"fontWeight\":{\"value\":\"bold\"},\"align\":{\"value\":\"center\"},\"baseline\":{\"value\":\"middle\"},\"zindex\":{\"value\":100}}}},{\"type\":\"text\",\"encode\":{\"update\":{\"x\":{\"signal\":\"width / 2\"},\"y\":{\"signal\":\"height / 2 + 12\"},\"text\":{\"signal\":\"(length(data('d_fs')) === 0 || data('d_fs')[0].n === 0) && (length(data('d_port')) === 0 || data('d_port')[0].n === 0) ? 'Adjust dashboard filters or expand the selected time range.' : ''\"},\"fill\":{\"value\":\"#444444\"},\"font\":{\"value\":\"monospace\"},\"fontSize\":{\"value\":9},\"align\":{\"value\":\"center\"},\"baseline\":{\"value\":\"middle\"},\"zindex\":{\"value\":100}}}}]}"
+                        },
+                        "title": "Certificate Source Type",
+                        "type": "vega",
+                        "uiState": {}
+                    }
+                },
+                "gridData": {
+                    "h": 22,
+                    "i": "ce89de35-28cf-4f8c-82a1-215539f77bad",
+                    "w": 24,
+                    "x": 24,
+                    "y": 69
+                },
+                "panelIndex": "ce89de35-28cf-4f8c-82a1-215539f77bad",
+                "title": "Certificate Source Type",
+                "type": "visualization"
+            },
+            {
+                "embeddableConfig": {
+                    "description": "Per-cert records sorted by earliest expiry. FILE=disk scan, PORT=live TLS. Paginated server-side — scales to any size.",
+                    "enhancements": {
+                        "dynamicActions": {
+                            "events": []
+                        }
+                    },
+                    "grid": {}
+                },
+                "gridData": {
+                    "h": 38,
+                    "i": "3a5ae8e6-acd0-40f9-a6fb-488f44a55e32",
+                    "w": 48,
+                    "x": 0,
+                    "y": 91
+                },
+                "panelIndex": "3a5ae8e6-acd0-40f9-a6fb-488f44a55e32",
+                "panelRefName": "panel_3a5ae8e6-acd0-40f9-a6fb-488f44a55e32",
+                "title": "Certificate Inventory Detail",
+                "type": "search"
+            },
+            {
+                "embeddableConfig": {
+                    "enhancements": {},
+                    "attributes": {
+                        "layout": "horizontal",
+                        "links": [
+                            {
+                                "destinationRefName": "link_1414855f-0323-4abe-b433-2a9c14b47dbe_dashboard",
+                                "id": "1414855f-0323-4abe-b433-2a9c14b47dbe",
+                                "label": "Inventory",
+                                "options": {
+                                    "openInNewTab": false,
+                                    "useCurrentDateRange": false,
+                                    "useCurrentFilters": false
+                                },
+                                "order": 0,
+                                "type": "dashboardLink"
+                            },
+                            {
+                                "destinationRefName": "link_c5d80414-fdb2-4132-ab7b-17aa61622fd2_dashboard",
+                                "id": "c5d80414-fdb2-4132-ab7b-17aa61622fd2",
+                                "label": "Application Report",
+                                "options": {
+                                    "openInNewTab": false,
+                                    "useCurrentDateRange": false,
+                                    "useCurrentFilters": false
+                                },
+                                "order": 1,
+                                "type": "dashboardLink"
+                            },
+                            {
+                                "destinationRefName": "link_b76becec-e6ee-4e5b-9818-6edf5d64d634_dashboard",
+                                "id": "b76becec-e6ee-4e5b-9818-6edf5d64d634",
+                                "label": "Application Detail",
+                                "options": {
+                                    "openInNewTab": false,
+                                    "useCurrentDateRange": false,
+                                    "useCurrentFilters": false
+                                },
+                                "order": 2,
+                                "type": "dashboardLink"
+                            },
+                            {
+                                "destinationRefName": "link_237f235c-d314-4ce5-bb0e-8f8b0251c5bf_dashboard",
+                                "id": "237f235c-d314-4ce5-bb0e-8f8b0251c5bf",
+                                "label": "Application Crypto Inventory",
+                                "order": 3,
+                                "type": "dashboardLink"
+                            },
+                            {
+                                "destinationRefName": "link_d721e0ac-c083-4622-9ead-ad935764cd17_dashboard",
+                                "id": "d721e0ac-c083-4622-9ead-ad935764cd17",
+                                "label": "Certificate Report",
+                                "options": {
+                                    "openInNewTab": false,
+                                    "useCurrentDateRange": true,
+                                    "useCurrentFilters": false
+                                },
+                                "order": 4,
+                                "type": "dashboardLink"
+                            },
+                            {
+                                "destinationRefName": "link_a3ad9126-0015-4f84-bb07-6b2e66f361dc_dashboard",
+                                "id": "a3ad9126-0015-4f84-bb07-6b2e66f361dc",
+                                "label": "Keystores & Key Material",
+                                "order": 5,
+                                "type": "dashboardLink"
+                            },
+                            {
+                                "destinationRefName": "link_1c22d611-8d16-4e72-aa90-925233272d9d_dashboard",
+                                "id": "1c22d611-8d16-4e72-aa90-925233272d9d",
+                                "label": "Crypto Libraries",
+                                "order": 6,
+                                "type": "dashboardLink"
+                            },
+                            {
+                                "destinationRefName": "link_ef9d9a34-4790-4032-8f53-999bcd2881b7_dashboard",
+                                "id": "ef9d9a34-4790-4032-8f53-999bcd2881b7",
+                                "label": "Application Connections Topology",
+                                "order": 7,
+                                "type": "dashboardLink"
+                            },
+                            {
+                                "destinationRefName": "link_1040651c-b4d6-440b-8bf1-2a9e9278e23d_dashboard",
+                                "id": "1040651c-b4d6-440b-8bf1-2a9e9278e23d",
+                                "label": "IPSec & VPN Security",
+                                "order": 8,
+                                "type": "dashboardLink"
+                            },
+                            {
+                                "destinationRefName": "link_8cd6534e-2ad8-454e-a840-5690f98c796a_dashboard",
+                                "id": "8cd6534e-2ad8-454e-a840-5690f98c796a",
+                                "label": "Installed Applications",
+                                "order": 9,
+                                "type": "dashboardLink"
+                            },
+                            {
+                                "destinationRefName": "link_c5dac31f-3ac5-4373-8943-8a0bab9ac402_dashboard",
+                                "id": "c5dac31f-3ac5-4373-8943-8a0bab9ac402",
+                                "label": "Cost Analysis",
+                                "options": {
+                                    "openInNewTab": false,
+                                    "useCurrentDateRange": false,
+                                    "useCurrentFilters": false
+                                },
+                                "order": 10,
+                                "type": "dashboardLink"
+                            },
+                            {
+                                "destinationRefName": "link_f201eb24-5820-40b0-8141-33547e90bdee_dashboard",
+                                "id": "f201eb24-5820-40b0-8141-33547e90bdee",
+                                "label": "PKI Platform and CA Intelligence",
+                                "order": 11,
+                                "type": "dashboardLink"
+                            },
+                            {
+                                "destinationRefName": "link_757ff392-034d-41d6-b2a7-558b167812ae_dashboard",
+                                "id": "757ff392-034d-41d6-b2a7-558b167812ae",
+                                "label": "CAMP Integration Health",
+                                "order": 12,
+                                "type": "dashboardLink"
+                            }
+                        ]
+                    },
+                    "hidePanelTitles": true
+                },
+                "gridData": {
+                    "h": 2,
+                    "i": "b91d4fab-656f-4858-b157-61555eafca12",
+                    "w": 48,
+                    "x": 0,
+                    "y": 0
+                },
+                "panelIndex": "b91d4fab-656f-4858-b157-61555eafca12",
+                "type": "links"
+            }
+        ],
+        "timeRestore": false,
+        "title": "[TYCHON Quantum Command]  Certificate Operations Dashboard",
+        "version": 3
+    },
+    "coreMigrationVersion": "8.8.0",
+    "created_at": "2026-12-17T16:00:56.829Z",
+    "id": "tychon_quantum_command-b9c268f9-49e2-4157-8afc-fa962367d4c0",
+    "references": [
+        {
+            "id": "tychon_quantum_command-7ae52109-4455-4d0a-940e-0fdfc65d9cc0",
+            "name": "3a5ae8e6-acd0-40f9-a6fb-488f44a55e32:panel_3a5ae8e6-acd0-40f9-a6fb-488f44a55e32",
+            "type": "search"
+        },
+        {
+            "id": "tychon_quantum_command-4b1609c9-68e9-47df-89bd-fc677dacca03",
+            "name": "tag-ref-4b1609c9-68e9-47df-89bd-fc677dacca03",
+            "type": "tag"
+        },
+        {
+            "id": "tychon_quantum_command-dde6d027-85d8-45a2-8c0e-c0330d1af70c",
+            "name": "tag-ref-dde6d027-85d8-45a2-8c0e-c0330d1af70c",
+            "type": "tag"
+        },
+        {
+            "id": "tychon_quantum_command-865ee05c-9d3b-4ff1-8437-6e4ef68e8e2c",
+            "name": "tag-ref-865ee05c-9d3b-4ff1-8437-6e4ef68e8e2c",
+            "type": "tag"
+        },
+        {
+            "id": "tychon_quantum_command-adf10056-fbcc-4298-9b58-1be58a37e3f2",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_1414855f-0323-4abe-b433-2a9c14b47dbe_dashboard",
+            "type": "dashboard"
+        },
+        {
+            "id": "tychon_quantum_command-eb0cc2aa-f1ab-4d36-91b9-663ccf2c22ee",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_c5d80414-fdb2-4132-ab7b-17aa61622fd2_dashboard",
+            "type": "dashboard"
+        },
+        {
+            "id": "tychon_quantum_command-df293699-5c33-46fa-9bd6-ac5358188e9b",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_b76becec-e6ee-4e5b-9818-6edf5d64d634_dashboard",
+            "type": "dashboard"
+        },
+        {
+            "id": "tychon_quantum_command-993439c9-cc28-49cb-9cc9-c38243dc2447",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_237f235c-d314-4ce5-bb0e-8f8b0251c5bf_dashboard",
+            "type": "dashboard"
+        },
+        {
+            "id": "tychon_quantum_command-b9c268f9-49e2-4157-8afc-fa962367d4c0",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_d721e0ac-c083-4622-9ead-ad935764cd17_dashboard",
+            "type": "dashboard"
+        },
+        {
+            "id": "tychon_quantum_command-2bb98891-d2d6-4244-a445-430063d2a21d",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_a3ad9126-0015-4f84-bb07-6b2e66f361dc_dashboard",
+            "type": "dashboard"
+        },
+        {
+            "id": "tychon_quantum_command-5eb6a004-eea0-4a2b-99cb-786250aada4f",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_1c22d611-8d16-4e72-aa90-925233272d9d_dashboard",
+            "type": "dashboard"
+        },
+        {
+            "id": "tychon_quantum_command-2b40c761-c56a-4483-b80e-90da3252bcbe",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_ef9d9a34-4790-4032-8f53-999bcd2881b7_dashboard",
+            "type": "dashboard"
+        },
+        {
+            "id": "tychon_quantum_command-d2a2c04a-9c97-4141-8964-df6c82ebc9bd",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_1040651c-b4d6-440b-8bf1-2a9e9278e23d_dashboard",
+            "type": "dashboard"
+        },
+        {
+            "id": "tychon_quantum_command-82523844-a86f-49f2-a77a-56f3504d6727",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_8cd6534e-2ad8-454e-a840-5690f98c796a_dashboard",
+            "type": "dashboard"
+        },
+        {
+            "id": "tychon_quantum_command-c7ad90f6-a097-4ff0-bdc7-e25b1fb12484",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_c5dac31f-3ac5-4373-8943-8a0bab9ac402_dashboard",
+            "type": "dashboard"
+        },
+        {
+            "id": "tychon_quantum_command-d362203b-230d-4d57-9676-77f6f0d48052",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_f201eb24-5820-40b0-8141-33547e90bdee_dashboard",
+            "type": "dashboard"
+        },
+        {
+            "id": "tychon_quantum_command-598e96de-fcef-41a2-82e4-f110bcc8261a",
+            "name": "b91d4fab-656f-4858-b157-61555eafca12:link_757ff392-034d-41d6-b2a7-558b167812ae_dashboard",
+            "type": "dashboard"
+        }
+    ],
+    "type": "dashboard",
+    "typeMigrationVersion": "10.2.0"
+}

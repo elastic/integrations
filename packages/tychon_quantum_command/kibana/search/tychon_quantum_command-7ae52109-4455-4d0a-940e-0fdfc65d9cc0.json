@@ -1,0 +1,54 @@
+{
+    "attributes": {
+        "columns": [
+            "observer.hostname",
+            "tychon.type",
+            "x509.subject.common_name",
+            "tychon.certificate.issuer_common_name",
+            "x509.issuer.common_name",
+            "tychon.omb.sig_tier",
+            "tychon.crypto.grade",
+            "cert_days_remaining",
+            "cert_total_days",
+            "tychon.certificate.not_after",
+            "x509.not_after",
+            "tychon.certificate.is_self_signed",
+            "file.path",
+            "server.ip",
+            "server.port"
+        ],
+        "description": "All certs — FILE (disk scan) and PORT (live TLS). Sorted by earliest expiry. Scales via server-side pagination.",
+        "kibanaSavedObjectMeta": {
+            "searchSourceJSON": {
+                "filter": [],
+                "highlightAll": true,
+                "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.index",
+                "query": {
+                    "language": "kuery",
+                    "query": "(tychon.index: certificates AND NOT tychon.record.dataset: (private_key OR csr)) OR (tychon.index: inventory AND (x509.not_after: * OR x509.signature_algorithm: *))"
+                },
+                "version": true
+            }
+        },
+        "sort": [
+            [
+                "cert_days_remaining",
+                "asc"
+            ]
+        ],
+        "title": "Certificate Inventory Detail",
+        "version": 1
+    },
+    "coreMigrationVersion": "8.8.0",
+    "created_at": "2026-12-17T16:00:56.829Z",
+    "id": "tychon_quantum_command-7ae52109-4455-4d0a-940e-0fdfc65d9cc0",
+    "references": [
+        {
+            "id": "tychon_quantum_command-6d81e31c-58e0-4bcf-8e37-4003ca7f92b5",
+            "name": "kibanaSavedObjectMeta.searchSourceJSON.index",
+            "type": "index-pattern"
+        }
+    ],
+    "type": "search",
+    "typeMigrationVersion": "10.5.0"
+}
