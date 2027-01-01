@@ -1,0 +1,38 @@
+rules:
+- path: /restapi/oauth/token
+  methods:
+  - POST
+  request_headers:
+    Authorization:
+    - Basic dGVzdC1jbGllbnQtaWQ6dGVzdC1jbGllbnQtc2VjcmV0
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"tok-abc123\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 3600\n}"
+- path: /restapi/v1.0/account/~/audit-trail/search
+  methods:
+  - POST
+  request_headers: &id001
+    Authorization:
+    - Bearer tok-abc123
+  request_body: /.*"page":2.*/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"records\": [\n    {\n      \"id\": \"9835bead-397b-4ba8-b457-73f07ab79999\",\n      \"eventTime\": \"2026-12-01T10:00:00.000Z\",\n      \"initiator\": {\n        \"extensionId\": \"402539300008\",\n        \"extensionNumber\": \"101\",\n        \"name\": \"Alice Smith\",\n        \"role\": \"Super Admin\"\n      },\n      \"actionId\": \"CHANGE_USER_INFO\",\n      \"eventType\": \"DELETE\",\n      \"accountId\": \"403858014008\",\n      \"accountName\": \"Example Corp\",\n      \"target\": {\n        \"objectId\": \"0\",\n        \"objectType\": \"Company\",\n        \"name\": \"Example Corp\"\n      },\n      \"clientIp\": \"203.0.113.10\",\n      \"details\": {\n        \"parameters\": []\n      },\n      \"comment\": \"Cleanup\"\n    }\n  ],\n  \"paging\": {\n    \"page\": 2,\n    \"perPage\": 2,\n    \"total\": 2,\n    \"totalFound\": 3\n  }\n}"
+- path: /restapi/v1.0/account/~/audit-trail/search
+  methods:
+  - POST
+  request_headers: *id001
+  request_body: /.*"page":1.*/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"records\": [\n    {\n      \"id\": \"9835bead-397b-4ba8-b457-73f07ab79997\",\n      \"eventTime\": \"2026-12-01T10:10:00.000Z\",\n      \"initiator\": {\n        \"extensionId\": \"402539300008\",\n        \"extensionNumber\": \"101\",\n        \"name\": \"Alice Smith\",\n        \"role\": \"Super Admin\"\n      },\n      \"actionId\": \"CHANGE_SECRET_INFO\",\n      \"eventType\": \"UPDATE\",\n      \"accountId\": \"403858014008\",\n      \"accountName\": \"Example Corp\",\n      \"target\": {\n        \"objectId\": \"404611540004\",\n        \"objectType\": \"Extension\",\n        \"name\": \"Charlie Williams\",\n        \"extensionNumber\": \"103\",\n        \"siteId\": \"871836004\"\n      },\n      \"clientIp\": \"203.0.113.10\",\n      \"details\": {\n        \"parameters\": [\n          {\n            \"key\": \"settingName\",\n            \"value\": \"Password\"\n          }\n        ]\n      }\n    },\n    {\n      \"id\": \"9835bead-397b-4ba8-b457-73f07ab79998\"\
+      ,\n      \"eventTime\": \"2026-12-01T10:05:00.000Z\",\n      \"initiator\": {\n        \"extensionId\": \"402539300008\",\n        \"extensionNumber\": \"101\",\n        \"name\": \"Alice Smith\",\n        \"role\": \"Super Admin\"\n      },\n      \"actionId\": \"CHANGE_USER_INFO\",\n      \"eventType\": \"UPDATE\",\n      \"accountId\": \"403858014008\",\n      \"accountName\": \"Example Corp\",\n      \"target\": {\n        \"objectId\": \"404611540004\",\n        \"objectType\": \"Extension\",\n        \"name\": \"Charlie Williams\",\n        \"extensionNumber\": \"103\",\n        \"siteId\": \"871836004\"\n      },\n      \"clientIp\": \"203.0.113.10\",\n      \"details\": {\n        \"parameters\": [\n          {\n            \"key\": \"settingName\",\n            \"value\": \"Email\"\n          }\n        ]\n      }\n    }\n  ],\n  \"paging\": {\n    \"page\": 1,\n    \"perPage\": 2,\n    \"total\": 2,\n    \"totalFound\": 3\n  }\n}"
