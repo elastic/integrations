@@ -240,6 +240,19 @@ spec:
               type: string
               examples:
                 - "cloud-security-posture-management"
+            release:
+              description: >
+                The maturity level of the agentless deployment mode for this policy template.
+                If not defined, Kibana will provide a default value based on agentless platform maturity.
+                Packages where agentless is the only deployment mode, should defer to the package's top-level `version`.
+                Only evaluated in Kibana 9.5.0 or later.
+              type: string
+              enum:
+                - beta
+                - ga
+              examples:
+                - beta
+                - ga
             resources:
               description: >
                 The computing resources specifications for the Agentless deployment.
