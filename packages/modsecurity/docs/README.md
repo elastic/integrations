@@ -93,6 +93,25 @@ To configure ModSecurity for log collection, follow these steps to enable JSON-f
     *   For Nginx, run `sudo systemctl restart nginx`.
     *   For Apache, run `sudo systemctl restart apache2` or `sudo systemctl restart httpd`.
 
+**Sensitive data in audit logs**: Audit logs can contain sensitive data, such as the `Authorization` and `Cookie` request headers (part `B`) and request bodies if you add part `C` or `I`. In ModSecurity v2 (Apache `mod_security2`), you can mask this data in the audit log with the `sanitiseArg`, `sanitiseMatched`, `sanitiseMatchedBytes`, `sanitiseRequestHeader`, and `sanitiseResponseHeader` actions. These actions replace the data with asterisks. They affect only the audit log, not the Apache access log or debug logs. For example, this ModSecurity v2 rule masks the `Authorization` request header:
+
+```
+SecAction "phase:1,nolog,pass,id:135,sanitiseRequestHeader:Authorization"
+```
+
+Refer to the [ModSecurity v2 reference manual](https://github.com/owasp-modsecurity/ModSecurity/wiki/Reference-Manual-(v2.x)#sanitiseRequestHeader) for details on each action.
+
+These actions don't apply to ModSecurity v3 (libmodsecurity, used with Nginx): its reference manual lists them as not supported. With v3, avoid logging the data in the first place, for example by not enabling parts `C` and `I`. Part `B` can't be left out, because the integration reads the URL and user agent from it, so restrict read access to the audit log file.
+
+Audit log data that can end up in Elasticsearch:
+
+* Only a few request headers are indexed as fields, such as `Host` and `User-Agent`. Other headers, such as `Authorization` and `Cookie`, are not.
+* With the Apache pipeline, request and response bodies from the audit log are indexed in `http.request.body.content` and `http.response.body.content`. Request bodies come from part `C` or `I`, and response bodies from part `E`. Leave these parts out to keep bodies out of Elasticsearch.
+* Rule matches are indexed in `modsec.audit.messages` and `modsec.audit.details`, and can contain the matched value, for example part of a header or argument.
+* The full audit log line, with all headers, is kept in `event.original` when **Preserve original event** is enabled.
+* Events that fail in the Apache or Nginx pipeline keep `event.original` and the decoded audit log fields under `json`, including all headers.
+* Events whose server or connector names neither Apache nor Nginx are not parsed. They keep the decoded audit log fields under `json`, including all headers, and keep `event.original` only when **Preserve original event** is enabled.
+
 ### Set up steps in Kibana
 
 To set up the integration in Kibana, follow these steps:
