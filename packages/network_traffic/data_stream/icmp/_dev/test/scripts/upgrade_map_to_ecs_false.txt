@@ -37,8 +37,10 @@ exec jq '[.hits.hits[]._source | (has("icmp") and (has("network_traffic") | not)
 stdout '^true$'
 
 # Install the current version from disk and upgrade the policy to it.
+# Since Kibana 9.5.7, Fleet rejects an upgrade that crosses a breaking change
+# unless the request acknowledges it.
 add_package -profile ${CONFIG_PROFILES}/${PROFILE}
-upgrade_package_latest -profile ${CONFIG_PROFILES}/${PROFILE}
+upgrade_package_latest -acknowledge_breaking_changes -profile ${CONFIG_PROFILES}/${PROFILE}
 stdout 'upgraded package '${PACKAGE_NAME}
 
 # The restarted input reads the capture again, which gives a second document
