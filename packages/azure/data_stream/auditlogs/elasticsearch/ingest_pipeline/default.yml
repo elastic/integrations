@@ -82,10 +82,27 @@ processors:
       field: azure.auditlogs.properties.result
       target_field: event.outcome
       if: "ctx?.azure?.auditlogs?.properties?.result != null && ctx.azure.auditlogs.properties.result instanceof String && (ctx.azure.auditlogs.properties.result.toLowerCase() == 'success' || ctx.azure.auditlogs.properties.result.toLowerCase() == 'failure')"
-  - rename:
-      tag: rename_azure_auditlogs_level_to_log_level_addcc801
+  - convert:
+      tag: convert_azure_auditlogs_Level_to_log_level_3f32879c
+      field: azure.auditlogs.Level
+      target_field: log.level
+      type: string
+      ignore_missing: true
+      if: ctx.log?.level == null
+  - convert:
+      tag: convert_azure_auditlogs_level_to_log_level_addcc801
       field: azure.auditlogs.level
       target_field: log.level
+      type: string
+      ignore_missing: true
+      if: ctx.log?.level == null
+  - remove:
+      tag: remove_azure_auditlogs_Level_c1b0a2d4
+      field: azure.auditlogs.Level
+      ignore_missing: true
+  - remove:
+      tag: remove_azure_auditlogs_level_5e7f9a13
+      field: azure.auditlogs.level
       ignore_missing: true
   - remove:
       tag: remove_azure_auditlogs_time_759788da
@@ -215,11 +232,6 @@ processors:
       tag: rename_azure_auditlogs_properties_operationType_to_azure_auditlogs_properties_operation_type_1462a34b
       field: azure.auditlogs.properties.operationType
       target_field: azure.auditlogs.properties.operation_type
-      ignore_missing: true
-  - rename:
-      tag: rename_azure_auditlogs_Level_to_azure_auditlogs_level_3f32879c
-      field: azure.auditlogs.Level
-      target_field: azure.auditlogs.level
       ignore_missing: true
   - rename:
       tag: rename_azure_auditlogs_properties_additional_details_userAgent_to_azure_auditlogs_properties_additional_details_user_agent_4d0302e9
