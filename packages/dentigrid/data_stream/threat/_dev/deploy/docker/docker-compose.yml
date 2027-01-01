@@ -1,0 +1,11 @@
+version: '2.3'
+services:
+  dentigrid-log-writer:
+    image: alpine:3.20
+    volumes:
+      - ../../..:/pkg:ro
+      - ${SERVICE_LOGS_DIR:-/tmp/dentigrid-logs}:/var/log/dentigrid-out
+    command: >
+      sh -c 'cp /pkg/_dev/test/pipeline/test-dentigrid-threat-sample.log /var/log/dentigrid-out/dentigrid.log &&
+      echo "" >> /var/log/dentigrid-out/dentigrid.log &&
+      tail -f /dev/null'
