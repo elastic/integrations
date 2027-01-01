@@ -1,0 +1,78 @@
+title: "Prefixes"
+type: logs
+streams:
+  - input: httpjson
+    title: "Collect NetBox Prefixes"
+    description: "Collect prefixes from NetBox via the NetBox API"
+    enabled: true
+    template_path: httpjson.yml.hbs
+    vars:
+      - name: full_snapshot
+        type: bool
+        title: Collect Full Prefix Snapshots
+        description: Collect every prefix matching the configured query parameters on each snapshot interval. Enable this to maintain the packaged latest-prefix lookup transform.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: full_snapshot_interval
+        type: text
+        title: Full Snapshot Interval
+        description: How often to collect a complete prefix snapshot when full snapshot mode is enabled. Supports Go duration syntax (e.g., 24h).
+        multi: false
+        required: true
+        show_user: true
+        default: 24h
+      - name: query_parameters
+        type: text
+        title: NetBox Query Parameters
+        description: Optional URL-encoded query parameters used to filter prefix collection, without a leading question mark (for example, tenant_id=1&family=4).
+        multi: false
+        required: false
+        show_user: true
+      - name: initial_interval
+        type: text
+        title: Initial Interval
+        description: How far back to pull data from NetBox on the first request. Supports Go duration syntax (e.g., 24h, 168h).
+        multi: false
+        required: true
+        show_user: true
+        default: 24h
+      - name: limit
+        type: integer
+        title: Limit
+        description: Number of events to fetch on each request
+        show_user: false
+        required: true
+        default: 50
+      - name: interval
+        type: text
+        title: Interval to query NetBox API
+        description: Go Duration syntax (eg. 10s)
+        show_user: false
+        required: true
+        default: 1h
+      - name: tags
+        type: text
+        title: Tags
+        multi: true
+        show_user: false
+        default:
+          - forwarded
+          - netbox-prefixes
+      - name: preserve_original_event
+        required: true
+        show_user: true
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`
+        type: bool
+        multi: false
+        default: false
+      - name: processors
+        type: yaml
+        title: Processors
+        multi: false
+        required: false
+        show_user: false
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/guide/en/beats/filebeat/current/filtering-and-enhancing-data.html) for details.
