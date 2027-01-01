@@ -1,0 +1,40 @@
+rules:
+- path: /auth/oauth2/v2/token
+  methods:
+  - POST
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"tok-abc123\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 3600\n}"
+- path: /api/2/events
+  methods:
+  - GET
+  query_params:
+    after_cursor: cursor-page-2
+    limit: '2'
+  request_headers:
+    Authorization:
+    - Bearer tok-abc123
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"status\": {\n    \"error\": false,\n    \"code\": 200,\n    \"type\": \"success\",\n    \"message\": \"Success\"\n  },\n  \"pagination\": {\n    \"before_cursor\": \"cursor-page-1\",\n    \"after_cursor\": null\n  },\n  \"data\": [\n    {\n      \"id\": 999999003,\n      \"created_at\": \"2026-12-01T10:20:45.000Z\",\n      \"account_id\": 123456,\n      \"user_id\": 4410003,\n      \"event_type_id\": 13,\n      \"ipaddr\": \"192.0.2.44\",\n      \"actor_user_id\": 4410009,\n      \"actor_user_name\": \"Admin User\",\n      \"user_name\": \"Mary Major\",\n      \"role_id\": 22001,\n      \"role_name\": \"Engineering\",\n      \"group_id\": null,\n      \"risk_score\": 0\n    }\n  ]\n}"
+- path: /api/2/events
+  methods:
+  - GET
+  query_params:
+    limit: '2'
+  request_headers:
+    Authorization:
+    - Bearer tok-abc123
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"status\": {\n    \"error\": false,\n    \"code\": 200,\n    \"type\": \"success\",\n    \"message\": \"Success\"\n  },\n  \"pagination\": {\n    \"before_cursor\": null,\n    \"after_cursor\": \"cursor-page-2\"\n  },\n  \"data\": [\n    {\n      \"id\": 999999001,\n      \"created_at\": \"2026-12-01T10:15:30.123Z\",\n      \"account_id\": 123456,\n      \"user_id\": 4410001,\n      \"event_type_id\": 5,\n      \"notes\": null,\n      \"ipaddr\": \"203.0.113.10\",\n      \"actor_user_id\": 4410001,\n      \"actor_user_name\": \"Jane Doe\",\n      \"user_name\": \"Jane Doe\",\n      \"assuming_acting_user_id\": null,\n      \"role_id\": null,\n      \"role_name\": null,\n      \"app_id\": 870001,\n      \"app_name\": \"Salesforce\",\n      \"group_id\": null,\n      \"group_name\": null,\n      \"otp_device_id\": null,\n      \"otp_device_name\": null,\n      \"policy_id\": null,\n      \"policy_name\": null,\n      \"actor_system\": \"\",\n      \"custom_message\": null,\n\
+      \      \"operation_name\": null,\n      \"directory_sync_run_id\": null,\n      \"directory_id\": null,\n      \"resolution\": null,\n      \"client_id\": null,\n      \"resource_type_id\": null,\n      \"error_description\": null,\n      \"proxy_ip\": null,\n      \"risk_score\": 12,\n      \"risk_reasons\": \"Login from a new device\",\n      \"risk_cookie_id\": null,\n      \"browser_fingerprint\": null\n    },\n    {\n      \"id\": 999999002,\n      \"created_at\": \"2026-12-01T10:16:02.456Z\",\n      \"account_id\": 123456,\n      \"user_id\": 4410002,\n      \"event_type_id\": 6,\n      \"notes\": \"Invalid password\",\n      \"ipaddr\": \"198.51.100.77\",\n      \"actor_user_id\": null,\n      \"actor_user_name\": null,\n      \"user_name\": \"John Smith\",\n      \"app_id\": null,\n      \"app_name\": null,\n      \"risk_score\": 87,\n      \"risk_reasons\": \"Impossible travel\",\n      \"error_description\": \"Authentication failed\"\n    }\n  ]\n}"
