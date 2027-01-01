@@ -287,7 +287,10 @@ processors:
         }
         Object toolResult(def v) {
           if (v instanceof String) {
-            try { return Json.load(v); } catch (Exception e) { return v; }
+            String t = v.trim();
+            if (t.startsWith('{') || t.startsWith('[')) {
+              try { return Json.load(t); } catch (Exception e) { return v; }
+            }
           }
           return v;
         }
