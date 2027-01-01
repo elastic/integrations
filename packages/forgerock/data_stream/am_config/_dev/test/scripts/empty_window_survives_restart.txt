@@ -1,0 +1,160 @@
+# An empty result page must advance the cursor, and that cursor must still be
+# there after the agent restarts.
+#
+# Phase 1 answers every poll with an empty result. The input publishes two
+# markers so httpjson stores endTime; the pipeline drops both, so nothing is
+# indexed. The mock records that endTime.
+#
+# The agent is then stopped, every endTime recorded before the stop is frozen,
+# and the agent is started again. The mock returns one record only when
+# beginTime equals one of those endTimes. A restart that lost the cursor asks
+# for now - initial_interval instead, gets another empty page, and the record
+# never arrives.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:docker] skip 'Skipping test requiring absent docker command'
+
+exec mkdir -p fr-mock/data
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -container_name AGENT_CONTAINER -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} fr-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# The agent can take a minute to start. Wait until a poll has been recorded,
+# then one more interval so that poll's markers are ACKed before the stop.
+exec sh -c 'for i in $(seq 1 90); do test -s fr-mock/data/end_times && exit 0; sleep 2; done; echo "mock never saw a request" >&2; exit 1'
+sleep 20s
+
+# Stop before enabling the record. Markers still queued at shutdown are not
+# ACKed, so the saved cursor can be any endTime recorded before the stop.
+# Accept all of them. A lost cursor asks for now - initial_interval, which is
+# an hour older than every recorded endTime.
+exec docker stop -t 60 ${AGENT_CONTAINER}
+exec sh -c 'awk "NF" fr-mock/data/end_times | sort -u > fr-mock/data/expected_begin'
+exec test -s fr-mock/data/expected_begin
+exec touch fr-mock/data/serve
+exec docker start ${AGENT_CONTAINER}
+
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 1 -confirm 20s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '[.hits.hits[]._source.event.id | select(. != null)] | join(",")' got_docs.json
+stdout '^cursor-after-empty$'
+
+exec jq '[.hits.hits[]._source.event.original // "" | select(contains("_empty_page_marker"))] | length' got_docs.json
+stdout '^0$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down fr-mock
+
+-- test_config.yaml --
+input: httpjson
+vars:
+  tenant_url: http://svc-fr-mock:8080
+  api_key: abcd
+  api_secret: efgh
+  interval: 10s
+  initial_interval: 1h
+  enable_request_tracer: false
+data_stream:
+  vars: ~
+
+-- fr-mock/docker-compose.yml --
+services:
+  fr-mock:
+    image: python:3.12-alpine
+    hostname: fr-mock
+    ports:
+      - "8080"
+    volumes:
+      - ./mock.py:/mock.py:ro
+      - ./data:/data
+    command:
+      - python
+      - /mock.py
+
+-- fr-mock/mock.py --
+#!/usr/bin/env python3
+"""Return one am-config record only when beginTime is the frozen endTime."""
+
+import json
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import unquote, urlparse
+
+END_TIMES = "/data/end_times"
+EXPECTED_BEGIN = "/data/expected_begin"
+SERVE = "/data/serve"
+
+EVENT = {
+    "result": [
+        {
+            "payload": {
+                "_id": "cursor-after-empty",
+                "eventName": "AM-CONFIG-CHANGE",
+                "level": "INFO",
+                "source": "audit",
+                "timestamp": "2022-09-20T14:40:10.664Z",
+                "topic": "config",
+            },
+            "timestamp": "2022-09-20T14:40:10.683108703Z",
+            "type": "application/json",
+            "source": "am-config",
+        }
+    ],
+    "resultCount": 1,
+    "pagedResultsCookie": None,
+}
+EMPTY = {"result": [], "resultCount": 0, "pagedResultsCookie": None}
+
+
+def read_lines(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return [line.strip() for line in handle if line.strip()]
+    except OSError:
+        return []
+
+
+def query_params(path):
+    params = {}
+    for part in urlparse(path).query.split("&"):
+        if not part or "=" not in part:
+            continue
+        key, value = part.split("=", 1)
+        # unquote leaves '+' intact. parse_qs would turn a timezone '+' into a space.
+        params[unquote(key)] = unquote(value)
+    return params
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        params = query_params(self.path)
+        end = params.get("endTime", "")
+        begin = params.get("beginTime", "")
+        source = params.get("source", "")
+        if end:
+            with open(END_TIMES, "a", encoding="utf-8") as handle:
+                handle.write(end + "\n")
+        expected = set(read_lines(EXPECTED_BEGIN))
+        serve = os.path.exists(SERVE) and begin in expected and source == "am-config"
+        body = EVENT if serve else EMPTY
+        raw = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("X-Rate-Limit-Remaining", "10")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def log_message(self, fmt, *args):
+        print(fmt % args, flush=True)
+
+
+if __name__ == "__main__":
+    os.makedirs("/data", exist_ok=True)
+    HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
