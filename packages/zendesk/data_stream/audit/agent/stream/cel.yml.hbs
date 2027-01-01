@@ -1,0 +1,82 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  initial_interval: {{initial_interval}}
+  batch_size: {{batch_size}}
+  email: {{escape_string email}}
+  api_token: {{escape_string api_token}}
+redact:
+  fields:
+    - api_token
+program: |-
+  state.?cursor.since.orValue(string(now - duration(state.initial_interval))).as(since,
+  ((state.?until.orValue(null) != null) ? state.until : string(now)).as(until,
+    request("GET", state.url.trim_right("/") + "/api/v2/audit_logs?" + {
+      "page[size]": [string(state.batch_size)],
+      "sort": ["created_at"],
+      "filter[created_at][]": [since, until],
+      ?"page[after]": (state.?next_page.orValue(null) != null) ? optional.of([string(state.next_page)]) : optional.none(),
+    }.format_query()).with({"Header": {
+      "Accept": ["application/json"],
+      "Authorization": ["Basic " + base64(state.email + "/token:" + state.api_token)],
+    }}).do_request().as(resp, (resp.StatusCode == 200) ?
+      resp.Body.decode_json().as(body,
+        (body.?audit_logs.orValue([])).as(data,
+          ((state.?pending_since.orValue(null) != null) ? state.pending_since : state.?cursor.since.orValue("")).as(prev,
+            (size(data) > 0 ? data.map(e, timestamp(e.created_at)).max().as(m, (prev == "" || m > timestamp(prev)) ? string(m) : prev) : prev).as(newest,
+              (body.?meta.has_more.orValue(false) && body.?meta.after_cursor.orValue(null) != null).as(more, state.with({
+                "events": data.map(e, {"message": e.encode_json()}),
+                "want_more": more,
+                "next_page": more ? dyn(body.meta.after_cursor) : null,
+                "until": more ? until : null,
+                "pending_since": more ? newest : null,
+                "cursor": more ? state.?cursor.orValue({}) : (newest == "" ? state.?cursor.orValue({}) : {"since": newest}),
+              }))
+            )
+          )
+        )
+      )
+    :
+      state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET /api/v2/audit_logs: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
+          },
+        },
+        "want_more": false,
+        "next_page": null,
+        "until": null,
+        "pending_since": null,
+      })
+    )
+  ))
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
