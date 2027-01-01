@@ -807,6 +807,11 @@ processors:
           }
         }
         return true;
+  - lowercase:
+      field: user.email
+      tag: lowercase_user_email
+      ignore_missing: true
+      description: Email addresses are case-insensitive. Lowercases the address so that the same user has the same identity in every data stream.
   - dissect:
       field: user.email
       tag: dissect_user_name_and_domain_from_user_email
@@ -866,6 +871,19 @@ processors:
         }
         if (ctx.related == null) {
           ctx.related = new HashMap();
+        }
+        ctx.related.user = new ArrayList(users);
+  - script:
+      lang: painless
+      tag: script_lowercase_related_user_emails
+      description: >-
+        Email addresses are case-insensitive. Lowercases the email addresses in
+        related.user, like user.email, and lists each value once.
+      if: ctx.related?.user instanceof List
+      source: |-
+        Set users = new LinkedHashSet();
+        for (def u : ctx.related.user) {
+          users.add(u instanceof String && u.contains('@') ? u.toLowerCase(Locale.ROOT) : u);
         }
         ctx.related.user = new ArrayList(users);
 

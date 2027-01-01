@@ -447,12 +447,6 @@ processors:
       allow_duplicates: false
       if: ctx.google_workspace?.chrome?.actor?.profile_id != null
   - append:
-      field: related.user
-      tag: append_actor_email_into_related_user_9c7c24fd
-      value: '{{{google_workspace.chrome.actor.email}}}'
-      allow_duplicates: false
-      if: ctx.google_workspace?.chrome?.actor?.email != null
-  - append:
       field: related.ip
       tag: append_ip_address_into_related_ip_1bed3861
       value: '{{{google_workspace.chrome.ip_address}}}'
@@ -498,10 +492,21 @@ processors:
       field: google_workspace.chrome.device_user
       tag: grok_device_user_8afc84cb
       patterns:
-        - '%{DATA:_tmp.user_leading_domain}\\%{DATA:user.name}@%{GREEDYDATA:user.domain}'
+        - '%{DATA:_tmp.user_leading_domain}\\%{DATA:_tmp.email_user_name}@%{GREEDYDATA:_tmp.email_user_domain}'
         - '%{DATA:user.domain}\\%{GREEDYDATA:user.name}'
-        - '%{DATA:user.name}@%{GREEDYDATA:user.domain}'
+        - '%{DATA:_tmp.email_user_name}@%{GREEDYDATA:_tmp.email_user_domain}'
         - '%{GREEDYDATA:user.name}'
+      ignore_missing: true
+  - lowercase:
+      field: _tmp.email_user_name
+      tag: lowercase_device_user_email_name_into_user_name
+      target_field: user.name
+      ignore_missing: true
+      description: Email addresses are case-insensitive. Lowercases the name and domain of a device user that is an email address, like user.email. Windows account names keep their case.
+  - lowercase:
+      field: _tmp.email_user_domain
+      tag: lowercase_device_user_email_domain_into_user_domain
+      target_field: user.domain
       ignore_missing: true
   - remove:
       field: _tmp
@@ -568,6 +573,30 @@ processors:
       tag: set_user_email_from_chrome_actor_email_1951d47c
       copy_from: google_workspace.chrome.actor.email
       ignore_empty_value: true
+  - lowercase:
+      field: user.email
+      tag: lowercase_user_email
+      ignore_missing: true
+      description: Email addresses are case-insensitive. Lowercases the actor's address so that the same user has the same identity in every data stream.
+  - append:
+      field: related.user
+      tag: append_actor_email_into_related_user_9c7c24fd
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+  - script:
+      lang: painless
+      tag: script_lowercase_related_user_emails
+      description: >-
+        Email addresses are case-insensitive. Lowercases the email addresses in
+        related.user, like user.email, and lists each value once.
+      if: ctx.related?.user instanceof List
+      source: |-
+        Set users = new LinkedHashSet();
+        for (def u : ctx.related.user) {
+          users.add(u instanceof String && u.contains('@') ? u.toLowerCase(Locale.ROOT) : u);
+        }
+        ctx.related.user = new ArrayList(users);
   - set:
       field: event.id
       tag: set_event_id_from_uniqueQualifier_0c6a801d

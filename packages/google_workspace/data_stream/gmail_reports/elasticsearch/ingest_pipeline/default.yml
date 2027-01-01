@@ -675,6 +675,11 @@ processors:
       copy_from: google_workspace.gmail_reports.event_info.client_context.session_context.delegate_user_email
       ignore_empty_value: true
       override: true
+  - lowercase:
+      field: user.email
+      tag: lowercase_user_email
+      ignore_missing: true
+      description: Email addresses are case-insensitive. Lowercases the address so that the same user has the same identity in every data stream.
   - script:
       lang: painless
       tag: script_to_extract_user_name_and_domain
@@ -943,7 +948,8 @@ processors:
   - append:
       field: related.user
       tag: append_event_info_client_context_session_context_delegate_user_email_into_related_user
-      value: '{{{google_workspace.gmail_reports.event_info.client_context.session_context.delegate_user_email}}}'
+      description: user.email holds the delegate's address, lowercased.
+      value: '{{{user.email}}}'
       allow_duplicates: false
       if: ctx.google_workspace?.gmail_reports?.event_info?.client_context?.session_context?.delegate_user_email != null
   - foreach:
@@ -976,6 +982,19 @@ processors:
           tag: append_triggered_rule_info_policy_holder_address_into_related_user
           value: '{{{_ingest._value.policy_holder_address}}}'
           allow_duplicates: false
+  - script:
+      lang: painless
+      tag: script_lowercase_related_user_emails
+      description: >-
+        Email addresses are case-insensitive. Lowercases the email addresses in
+        related.user, like user.email, and lists each value once.
+      if: ctx.related?.user instanceof List
+      source: |-
+        Set users = new LinkedHashSet();
+        for (def u : ctx.related.user) {
+          users.add(u instanceof String && u.contains('@') ? u.toLowerCase(Locale.ROOT) : u);
+        }
+        ctx.related.user = new ArrayList(users);
   - append:
       field: related.ip
       tag: append_gmail_ip_address_into_related_ip

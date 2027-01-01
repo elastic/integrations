@@ -603,6 +603,11 @@ processors:
       tag: set_user_email_from_gmail_event_info_client_context_session_context_delegate_user_email_e04be152
       copy_from: google_workspace.gmail.event_info.client_context.session_context.delegate_user_email
       ignore_empty_value: true
+  - lowercase:
+      field: user.email
+      tag: lowercase_user_email
+      ignore_missing: true
+      description: Email addresses are case-insensitive. Lowercases the address so that the same user has the same identity in every data stream.
   - set:
       field: user.name
       tag: set_user_name_from_user_email_33c76d52
@@ -773,9 +778,9 @@ processors:
   - append:
       field: related.user
       tag: append_event_info_client_context_session_context_delegate_user_email_into_related_user_dafbc5c9
-      value: '{{{google_workspace.gmail.event_info.client_context.session_context.delegate_user_email}}}'
+      value: '{{{user.email}}}'
       allow_duplicates: false
-      if: ctx.google_workspace?.gmail?.event_info?.client_context?.session_context?.delegate_user_email != null
+      if: ctx.user?.email != null
   - append:
       field: related.user
       tag: append_user_email_into_related_user_e28005e4
@@ -812,6 +817,19 @@ processors:
           tag: append_triggered_rule_info_policy_holder_address_into_related_user_8b862499
           value: '{{{_ingest._value.policy_holder_address}}}'
           allow_duplicates: false
+  - script:
+      lang: painless
+      tag: script_lowercase_related_user_emails
+      description: >-
+        Email addresses are case-insensitive. Lowercases the email addresses in
+        related.user, like user.email, and lists each value once.
+      if: ctx.related?.user instanceof List
+      source: |-
+        Set users = new LinkedHashSet();
+        for (def u : ctx.related.user) {
+          users.add(u instanceof String && u.contains('@') ? u.toLowerCase(Locale.ROOT) : u);
+        }
+        ctx.related.user = new ArrayList(users);
   - foreach:
       tag: foreach_google_workspace_gmail_message_info_connection_info_authenticated_domain_be77471b
       field: google_workspace.gmail.message_info.connection_info.authenticated_domain

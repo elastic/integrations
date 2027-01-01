@@ -142,6 +142,11 @@ processors:
       field: google_workspace.actor.email
       copy_from: source.user.email
       ignore_empty_value: true
+  - lowercase:
+      tag: lowercase_source_user_email
+      field: source.user.email
+      ignore_missing: true
+      description: Email addresses are case-insensitive. Lowercases the actor's address so that the same user has the same identity in every data stream.
   - set:
       tag: set_user_email_371886fa
       field: user.email
@@ -307,6 +312,19 @@ processors:
       value: '{{{source.user.email}}}'
       if: ctx.source?.user?.name != null
       allow_duplicates: false
+  - script:
+      lang: painless
+      tag: script_lowercase_related_user_emails
+      description: >-
+        Email addresses are case-insensitive. Lowercases the email addresses in
+        related.user, like user.email, and lists each value once.
+      if: ctx.related?.user instanceof List
+      source: |-
+        Set users = new LinkedHashSet();
+        for (def u : ctx.related.user) {
+          users.add(u instanceof String && u.contains('@') ? u.toLowerCase(Locale.ROOT) : u);
+        }
+        ctx.related.user = new ArrayList(users);
   - script:
       tag: script_map_event_parameters_into_key_267008ad
       lang: painless

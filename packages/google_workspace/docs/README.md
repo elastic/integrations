@@ -334,7 +334,7 @@ The data stream calls `https://admin.googleapis.com`. You can change this with t
   | `RETURN_REQUESTED`, `RETURN_ARRIVED`, `SHIPPED`, `UNKNOWN`, absent or any other value | not set |
 
 - ChromeOS devices have no hostname. `host.name` is the serial number, or else the device ID. The asset ID set by an administrator goes in `host.entity.display_name`.
-- The assigned user (`google_workspace.chromeos_devices.annotated_user`) is free text that administrators can edit. It is copied to `user.email`, `user.name` and `user.domain` only when it is an email address.
+- The assigned user (`google_workspace.chromeos_devices.annotated_user`) is free text that administrators can edit. It is copied to `user.email`, `user.name` and `user.domain`, in lowercase, only when it is an email address.
 - `host.ip` holds the devices' local IP addresses. The public (WAN) addresses are shared by many devices behind the same NAT, so they are only in `related.ip` and `google_workspace.chromeos_devices.last_known_network.wan_ip_address`.
 - Google returns some values in either camelCase or upper case, for example `chromeOs` or `CHROME_OS`. They are kept as received.
 - Telemetry reports, such as CPU, memory, disk volume and active time reports, are not indexed. They are only in `event.original` when **Preserve original event** is on.
@@ -880,7 +880,7 @@ An example event for `users` looks as following:
 | google_workspace.users.locations.floor_name | Floor name or number. | keyword |
 | google_workspace.users.locations.floor_section | Floor section. | keyword |
 | google_workspace.users.locations.type | The type of the location (`custom`, `default` or `desk`). | keyword |
-| google_workspace.users.manager_email | The value of the user's `manager` relations, normally the manager's email address. | keyword |
+| google_workspace.users.manager_email | The value of the user's `manager` relations, normally the manager's email address. Lowercased, like `user.email`. | keyword |
 | google_workspace.users.name.display_name | The user's display name. | keyword |
 | google_workspace.users.name.family_name | The user's last name. | keyword |
 | google_workspace.users.name.full_name | The user's full name formed by concatenating the first and last name values. Copied to `user.full_name`. | keyword |
@@ -1440,24 +1440,24 @@ An example event for `login` looks as following:
 {
     "@timestamp": "2022-05-04T15:04:05.000Z",
     "agent": {
-        "ephemeral_id": "5c8ef506-9c6f-42a4-a355-a439129305b0",
-        "id": "57a41a13-a06f-4050-9451-8b40bc4df38b",
-        "name": "elastic-agent-96730",
+        "ephemeral_id": "1cc24422-e0da-414b-8a4a-0ea7e5cc5902",
+        "id": "4b68df5c-0aa7-448f-9c89-628d334f3535",
+        "name": "elastic-agent-82642",
         "type": "filebeat",
-        "version": "8.19.4"
+        "version": "9.5.0"
     },
     "data_stream": {
         "dataset": "google_workspace.login",
-        "namespace": "70737",
+        "namespace": "56116",
         "type": "logs"
     },
     "ecs": {
         "version": "9.5.0"
     },
     "elastic_agent": {
-        "id": "57a41a13-a06f-4050-9451-8b40bc4df38b",
+        "id": "4b68df5c-0aa7-448f-9c89-628d334f3535",
         "snapshot": false,
-        "version": "8.19.4"
+        "version": "9.5.0"
     },
     "event": {
         "action": "account_disabled_password_leak",
@@ -1465,11 +1465,12 @@ An example event for `login` looks as following:
         "category": [
             "iam"
         ],
-        "created": "2026-08-21T07:43:05.339Z",
+        "created": "2026-12-27T11:58:36.765Z",
         "dataset": "google_workspace.login",
         "id": "1",
-        "ingested": "2026-08-21T07:43:08Z",
+        "ingested": "2026-12-27T11:58:40Z",
         "kind": "event",
+        "module": "google_workspace",
         "original": "{\"actor\":{\"callerType\":\"USER\",\"email\":\"foo@bar.com\",\"profileId\":1},\"events\":{\"name\":\"account_disabled_password_leak\",\"parameters\":[{\"name\":\"affected_email_address\",\"value\":\"foo@elastic.co\"}],\"type\":\"account_warning\"},\"id\":{\"applicationName\":\"login\",\"customerId\":\"1\",\"time\":\"2022-05-04T15:04:05Z\",\"uniqueQualifier\":1},\"ipAddress\":\"98.235.162.24\",\"kind\":\"admin#reports#activity\",\"ownerDomain\":\"elastic.com\"}",
         "provider": "login",
         "type": [
@@ -1503,7 +1504,6 @@ An example event for `login` looks as following:
             "98.235.162.24"
         ],
         "user": [
-            "foo",
             "foo"
         ]
     },
