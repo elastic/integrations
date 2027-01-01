@@ -1,0 +1,25 @@
+rules:
+- path: /api/orgs/example-org/auditlogs/v2
+  methods:
+  - GET
+  query_params:
+    continuationToken: '1796119261'
+  request_headers: &id001
+    Authorization:
+    - token test-api-key
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"auditLogEvents\": [\n    {\n      \"timestamp\": 1796119320,\n      \"sourceIP\": \"203.0.113.99\",\n      \"event\": \"user-login\",\n      \"description\": \"User login failed.\",\n      \"user\": {\n        \"name\": \"Jane Doe\",\n        \"githubLogin\": \"jane\",\n        \"avatarUrl\": \"https://avatars.example.com/jane\"\n      },\n      \"authFailure\": true\n    }\n  ]\n}"
+- path: /api/orgs/example-org/auditlogs/v2
+  methods:
+  - GET
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"continuationToken\": \"1796119261\",\n  \"auditLogEvents\": [\n    {\n      \"timestamp\": 1796119200,\n      \"sourceIP\": \"203.0.113.10\",\n      \"event\": \"member-added\",\n      \"description\": \"A member was added to an organization.\",\n      \"user\": {\n        \"name\": \"Jane Doe\",\n        \"githubLogin\": \"jane\",\n        \"avatarUrl\": \"https://avatars.example.com/jane\"\n      },\n      \"reqOrgAdmin\": true\n    },\n    {\n      \"timestamp\": 1796119260,\n      \"sourceIP\": \"198.51.100.20\",\n      \"event\": \"stack-deleted\",\n      \"description\": \"Deleted the stack shop/production.\",\n      \"user\": {\n        \"name\": \"Sam Smith\",\n        \"githubLogin\": \"sam\",\n        \"avatarUrl\": \"https://avatars.example.com/sam\"\n      },\n      \"tokenID\": \"5f1c\",\n      \"tokenName\": \"ci\",\n      \"reqStackAdmin\": true\n    }\n  ]\n}"
