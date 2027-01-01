@@ -1,0 +1,69 @@
+# A run that stops with an error is resumed at the next interval. The first repository is
+# collected, the second one answers 401 once, so the run stops with an error document. The
+# interval is 30 seconds. At the next interval the same sweep continues (same sweep_started_at)
+# with the second repository, which is collected. The first repository is not collected again:
+# a second collection would get an SBOM with another documentNamespace (and so another _id),
+# so it would be a second document. The error document of a repeated failure has the same _id,
+# so the test uses a failure that happens once. The mock answers in a loop, so the
+# test stops checking before the next sweep starts.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+mkdir github-dependencies-stop-on-error
+cp ${PACKAGE_ROOT}/_dev/deploy/docker/files/config-stop-on-error.yml github-dependencies-stop-on-error/config.yml
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} github-dependencies-stop-on-error
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# One SBOM document for each repository and one error document, then 5 seconds without a new
+# document. The next sweep starts 30 seconds after the end of the resumed one, so it is not
+# part of this check.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 3 -confirm 5s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '.hits.total.value' got_docs.json
+stdout '^3$'
+exec jq -r '[.hits.hits[]._source | select(.event.kind == "asset") | .github.dependencies.repository.full_name] | sort | join(",")' got_docs.json
+stdout '^example-org/repo-a,example-org/repo-b$'
+exec jq -r '.hits.hits[]._source | select(.event.kind == "event") | [.error.type, (.http.response.status_code|tostring), .github.dependencies.repository.full_name] | join(",")' got_docs.json
+stdout '^get_repository,401,example-org/repo-b$'
+# The documents of both runs belong to the same sweep.
+exec jq -r '[.hits.hits[]._source.github.dependencies.sweep_started_at] | unique | length' got_docs.json
+stdout '^1$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down github-dependencies-stop-on-error
+
+-- github-dependencies-stop-on-error/docker-compose.yml --
+version: '2.3'
+services:
+  github-dependencies-stop-on-error:
+    image: docker.elastic.co/observability/stream:v0.23.0
+    hostname: github-dependencies-stop-on-error
+    ports:
+      - 8090
+    environment:
+      PORT: '8090'
+    volumes:
+      - ./config.yml:/config.yml:ro
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/config.yml
+-- test_config.yaml --
+input: cel
+vars: ~
+data_stream:
+  vars:
+    api_url: http://github-dependencies-stop-on-error:8090
+    access_token: test-token
+    repositories:
+      - example-org/repo-a
+      - example-org/repo-b
+    max_pending_reports: 1
+    report_check_interval: 1s
+    interval: 30s

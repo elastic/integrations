@@ -1,0 +1,34 @@
+wait_for_data_timeout: 1m
+input: cel
+deployer: docker
+service: github-dependencies-organization
+vars: ~
+data_stream:
+  vars:
+    api_url: http://{{Hostname}}:{{Port}}
+    access_token: test-token
+    owner: example-org
+    include_repositories:
+      - Repo-Alpha
+      - REPO-BETA
+      - repo-archived
+      - repo-excluded
+      - repo-expired
+      - repo-external-fork
+      - repo-large
+      - repo-no-graph
+      - repo-root-only
+    exclude_repositories:
+      - Repo-Excluded
+    interval: 24h
+    report_check_interval: 2s
+    batch_size: 3
+# Documents: 4 SBOMs (alpha, beta, large, root-only) and 2 errors (no-graph, expired).
+# repo-archived is archived and in the include list, but Include archived repositories is off (the default),
+# so it gets no request and no document (the mock would answer a report request, which would add a document).
+# repo-expired is not archived, so the expired report case runs.
+# repo-not-included is not in the include list and repo-excluded is in the exclude list.
+# The include and exclude lists are written in other letter cases than the names (names are compared without case).
+# repo-external-fork is in the include list but is owned by another account, so it must not be collected.
+assert:
+  hit_count: 6
