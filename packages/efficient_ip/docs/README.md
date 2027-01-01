@@ -10,6 +10,8 @@ The EfficientIP integration for Elastic collects and parses logs from [Efficient
 
 This integration is tested with EfficientIP version 8.4.7e.
 
+This integration requires Kibana and Elastic Agent 9.4.0 or later.
+
 This integration requires an active Elastic Agent enrolled in a Fleet policy.
 
 ### How it works
@@ -55,10 +57,10 @@ Elastic Agent is required to stream data from the syslog receiver and ship the d
 Configure your EfficientIP appliance to forward events to the Elastic Agent host:
 
 1. Access the EfficientIP administration interface.
-2. Navigate to **System Settings** > **Logging** or **Event Forwarding**.
-3. Select **Syslog** as the destination type.
+2. Navigate to **Administration** > **Monitoring** > **Configuration**.
+3. Add a remote syslog target with protocol **UDP**.
 4. Enter the syslog receiver host IP address and the port configured in the integration (default is `9028`).
-5. Verify the connection and enable syslog forwarding.
+5. Enable forwarding of the DNS (`named`) and DHCP (`dhcpd`, `dhcpdv6`) logs and save.
 
 Refer to the EfficientIP documentation for your version for detailed configuration steps specific to your deployment.
 
@@ -74,7 +76,7 @@ To add the integration to your Elastic Agent policy, follow these steps:
 #### UDP input configuration
 
 This input collects logs over a UDP socket. Configure the following settings:
-- **Listen Address**: The interface address to bind the UDP listener. Set to `0.0.0.0` to listen on all interfaces. Default: `localhost`.
+- **Listen Address**: The interface address to bind the UDP listener. Set to `0.0.0.0` to listen on all interfaces. Default: `0.0.0.0`.
 - **Listen Port**: The UDP port number to receive syslog traffic. Default: `9028`.
 - **Preserve original event**: If enabled, this preserves a raw copy of the original event in the `event.original` field. Default: `false`.
 - **Tags**: Custom tags for the event. Default: `forwarded`, `efficientip-log`.
@@ -132,10 +134,10 @@ An example event for `log` looks as following:
         "id": "94853842-3f7f-487f-a32c-5fa1786d9315",
         "name": "elastic-agent-27269",
         "type": "filebeat",
-        "version": "9.3.3"
+        "version": "9.4.0"
     },
     "client": {
-        "ip": "10.1.0.42",
+        "ip": "198.51.100.42",
         "port": 56474
     },
     "data_stream": {
@@ -169,7 +171,7 @@ An example event for `log` looks as following:
     "elastic_agent": {
         "id": "94853842-3f7f-487f-a32c-5fa1786d9315",
         "snapshot": false,
-        "version": "9.3.3"
+        "version": "9.4.0"
     },
     "event": {
         "agent_id_status": "verified",
@@ -186,20 +188,20 @@ An example event for `log` looks as following:
         ]
     },
     "host": {
-        "name": "eip-dns-test01"
+        "name": "example-dns-01"
     },
     "input": {
         "type": "udp"
     },
     "log": {
         "source": {
-            "address": "172.19.0.3:49548"
+            "address": "192.0.2.250:49548"
         },
         "syslog": {
             "priority": 13
         }
     },
-    "message": "client 10.1.0.42#56474: query: euc-common.online.example.com IN A  (10.100.0.1)",
+    "message": "client 198.51.100.42#56474: query: euc-common.online.example.com IN A  (192.0.2.254)",
     "network": {
         "protocol": "dns"
     },
@@ -211,12 +213,12 @@ An example event for `log` looks as following:
             "euc-common.online.example.com"
         ],
         "ip": [
-            "10.100.0.1",
-            "10.1.0.42"
+            "192.0.2.254",
+            "198.51.100.42"
         ]
     },
     "server": {
-        "ip": "10.100.0.1"
+        "ip": "192.0.2.254"
     },
     "tags": [
         "forwarded",
