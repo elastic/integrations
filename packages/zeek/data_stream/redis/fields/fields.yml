@@ -1,0 +1,29 @@
+- name: zeek.redis
+  type: group
+  fields:
+    - name: cmd
+      type: group
+      fields:
+        - name: name
+          type: keyword
+          description: |
+            The name of the Redis command as sent by the client, for example `SET` or `GET`. For multi-word commands such as `CONFIG GET` only the first word is logged.
+        - name: key
+          type: keyword
+          description: |
+            The key the command operates on, if the command is known to take a key.
+        - name: value
+          type: keyword
+          description: |
+            The value the command writes, if the command is known to take a value. Zeek 9.0 and later truncate this to `Redis::max_value_size` bytes (250 by default).
+    - name: success
+      type: boolean
+      description: |
+        Whether the command succeeded. Only set if the server responded.
+    - name: reply
+      type: group
+      fields:
+        - name: value
+          type: keyword
+          description: |
+            The string representation of the server reply. For failed commands this is the Redis error message, for example `NOAUTH Authentication required.`. Zeek 9.0 and later truncate this to `Redis::max_value_size` bytes (250 by default).
