@@ -899,6 +899,62 @@ processors:
       field: _temp.operation
       target_field: fortimanager.log.operation
       ignore_missing: true
+  - script:
+      tag: script_auth_ecs_4f8c1a2b
+      lang: painless
+      description: Set ECS authentication fields for FortiManager and FortiAnalyzer login and logout events.
+      if: ctx.fortimanager?.log != null && ctx.event != null
+      source: |-
+        def log = ctx.fortimanager.log;
+        String op = log.operation instanceof String ? log.operation.toLowerCase() : '';
+        String action = ctx.event.action instanceof String ? ctx.event.action.toLowerCase() : '';
+        boolean isLogout = op == 'logout' || op == 'log out' || action == 'logout';
+        boolean isLogin = !isLogout && (op == 'login' || op == 'log in' || action == 'login' || (action == 'fail' && (op == 'login' || op == 'log in')));
+        if (!isLogin && !isLogout) {
+          return;
+        }
+        if (!(ctx.event.category instanceof List)) {
+          ctx.event.category = [];
+        }
+        if (!ctx.event.category.contains('authentication')) {
+          ctx.event.category.add('authentication');
+        }
+        String type = isLogin ? 'start' : 'end';
+        if (!(ctx.event.type instanceof List)) {
+          ctx.event.type = [];
+        }
+        if (!ctx.event.type.contains(type)) {
+          ctx.event.type.add(type);
+        }
+        if (ctx.event.action == null || action == 'fail') {
+          ctx.event.action = isLogin ? 'login' : 'logout';
+        }
+        if (ctx.event.outcome == null) {
+          String vendorAction = log.action instanceof String ? log.action.toLowerCase() : '';
+          if (vendorAction == 'fail') {
+            ctx.event.outcome = 'failure';
+          } else {
+            String changes = log.changes instanceof String ? log.changes.toLowerCase() : '';
+            String desc = log.desc instanceof String ? log.desc.toLowerCase() : '';
+            String msg = log.msg instanceof String ? log.msg.toLowerCase() : '';
+            // changes and msg quote user and profile names, so drop quoted values before matching.
+            String detail = /'[^']*'/.matcher(changes + ' ' + msg).replaceAll(' ');
+            // desc is fixed vendor text, so it takes precedence over changes and msg.
+            for (String text : [desc, detail]) {
+              boolean failed = text =~ /(?:^|[^a-z0-9])(?:unsuccessfully|unsuccessful|failure|failed|fail)(?:[^a-z0-9]|$)/;
+              boolean succeeded = text =~ /(?:^|[^a-z0-9])(?:successfully|successful|success)(?:[^a-z0-9]|$)/;
+              if (failed != succeeded) {
+                ctx.event.outcome = failed ? 'failure' : 'success';
+                break;
+              }
+            }
+          }
+        }
+      on_failure:
+        - append:
+            tag: append_error_message_auth_ecs_9d2e7b31
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
   - rename:
       tag: rename__temp_objattr_to_fortimanager_log_obj_attr_7f16c0c2
       field: _temp.objattr
