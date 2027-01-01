@@ -1,0 +1,63 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  initial_interval: {{initial_interval}}
+  token_id: {{escape_string token_id}}
+  token_secret: {{escape_string token_secret}}
+redact:
+  fields:
+    - token_secret
+program: |-
+  request("GET", state.url.trim_right("/") + "/api2/json/cluster/log?max=500").with({"Header": {
+    "Authorization": ["PVEAPIToken=" + state.token_id + "=" + state.token_secret],
+  }}).do_request().as(resp, (resp.StatusCode == 200) ?
+    resp.Body.decode_json().as(body, int(state.?cursor.last.orValue(int(now) - duration(state.initial_interval).getSeconds())).as(last,
+      body.?data.orValue([]).filter(e, has(e.time) && int(e.time) > last).as(fresh, state.with({
+        "events": fresh.map(e, {"message": e.encode_json()}),
+        "want_more": false,
+        "cursor": (size(fresh) > 0) ? {"last": fresh.map(e, int(e.time)).max()} : state.?cursor.orValue({}),
+      }))
+    ))
+  :
+    state.with({
+        "events": {
+          "error": {
+            "code": string(resp.StatusCode),
+            "id": string(resp.Status),
+            "message": "GET /api2/json/cluster/log: " + (size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status) + " (" + string(resp.StatusCode) + ")"),
+          },
+        },
+        "want_more": false,
+        "next_page": null,
+        "until": null,
+        "pending_since": null,
+      })
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}
