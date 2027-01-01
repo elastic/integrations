@@ -1,0 +1,170 @@
+# Page 2 of the first TAXII poll fails while Initial Interval is set. The next
+# poll must repeat the request from the original added_after, not from a later
+# one calculated from Initial Interval, or older indicators are skipped.
+#
+# Poll 1: page 1 returns an indicator, page 2 returns a 400. A 400 is used
+#         because the HTTP client retries a 5xx.
+# Poll 2: page 1 returns the same indicator, which is rejected as a duplicate,
+#         and page 2 returns the older indicator.
+# Poll 3: added_after is the newest date header of poll 2.
+#
+# The mock writes the added_after of the request into each description.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} taxii-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# Three indicators and the page 2 error.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 4 -confirm 20s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '.hits.hits[]._source.error.code // empty' got_docs.json
+stdout -count=1 '^400$'
+
+exec jq -r '[.hits.hits[]._source.stix.id // empty] | sort | .[]' got_docs.json
+cmp stdout want_ids.txt
+
+# Page 1 is from poll 1 and page 2 is from poll 2, so a single distinct value
+# means that poll 2 used the added_after of poll 1.
+exec jq -r '[.hits.hits[]._source.threat.indicator.description // empty | select(startswith("page"))] | length' got_docs.json
+stdout '^2$'
+exec jq -r '[.hits.hits[]._source.threat.indicator.description // empty | select(startswith("page")) | sub("^page [12] "; "")] | unique | .[]' got_docs.json
+stdout -count=1 '^added_after=[0-9T:.-]+Z$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down taxii-mock
+
+-- want_ids.txt --
+indicator--1b6e0d52-4c8f-4a3e-9d17-5f2a8c7b3e01
+indicator--2c7f1e63-5d90-4b4f-8e28-6a3b9d8c4f02
+indicator--3d802f74-6ea1-4c50-9f39-7b4cae9d5a03
+-- test_config.yaml --
+input: cel
+data_stream:
+  vars:
+    url: http://svc-taxii-mock:8080/taxii2/root/collections/5e0c9a37-2b4d-4f81-a6c3-8d1f7e2b9a60/objects/
+    enable_taxii: true
+    interval: 10s
+    initial_interval: 24h
+    ioc_expiration_duration: 5d
+    enable_request_tracer: false
+-- taxii-mock/docker-compose.yml --
+version: '2.3'
+services:
+  taxii-mock:
+    image: docker.elastic.co/observability/stream:v0.18.0
+    hostname: taxii-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+-- taxii-mock/config.yml --
+rules:
+  - path: /taxii2/root/collections/5e0c9a37-2b4d-4f81-a6c3-8d1f7e2b9a60/objects/
+    methods: ["GET"]
+    query_params:
+      added_after: "2024-05-15T09:12:16.432000Z"
+      next: null
+    responses:
+      - status_code: 200
+        headers:
+          X-TAXII-Date-Added-First: "2024-05-15T09:12:16.432Z"
+          X-TAXII-Date-Added-Last: "2024-05-15T09:12:16.432Z"
+          Content-Type: "application/taxii+json;version=2.1"
+        body: |-
+          {
+            "more": false,
+            "objects": [
+              {
+                "type": "indicator",
+                "spec_version": "2.1",
+                "id": "indicator--3d802f74-6ea1-4c50-9f39-7b4cae9d5a03",
+                "created": "2024-05-15T09:12:16.432Z",
+                "modified": "2024-05-15T09:12:16.432Z",
+                "name": "poll-3.example.com",
+                "description": "returned only when added_after is the stored cursor",
+                "pattern": "[domain-name:value = 'poll-3.example.com']",
+                "pattern_type": "stix",
+                "pattern_version": "2.1",
+                "valid_from": "2024-05-15T09:12:16.432Z"
+              }
+            ]
+          }
+  - path: /taxii2/root/collections/5e0c9a37-2b4d-4f81-a6c3-8d1f7e2b9a60/objects/
+    methods: ["GET"]
+    query_params:
+      added_after: '{added_after:[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z}'
+      next: 'page_2'
+    responses:
+      - status_code: 400
+        headers:
+          Content-Type: "application/taxii+json;version=2.1"
+        body: |-
+          {"title": "page 2 failed"}
+      - status_code: 200
+        headers:
+          X-TAXII-Date-Added-First: "2024-05-14T09:12:16.432Z"
+          X-TAXII-Date-Added-Last: "2024-05-14T09:12:16.432Z"
+          Content-Type: "application/taxii+json;version=2.1"
+        body: |-
+          {
+            "more": false,
+            "objects": [
+              {
+                "type": "indicator",
+                "spec_version": "2.1",
+                "id": "indicator--2c7f1e63-5d90-4b4f-8e28-6a3b9d8c4f02",
+                "created": "2024-05-14T09:12:16.432Z",
+                "modified": "2024-05-14T09:12:16.432Z",
+                "name": "page-2.example.com",
+                "description": "page 2 added_after={{ .request.vars.added_after }}",
+                "pattern": "[domain-name:value = 'page-2.example.com']",
+                "pattern_type": "stix",
+                "pattern_version": "2.1",
+                "valid_from": "2024-05-14T09:12:16.432Z"
+              }
+            ]
+          }
+  - path: /taxii2/root/collections/5e0c9a37-2b4d-4f81-a6c3-8d1f7e2b9a60/objects/
+    methods: ["GET"]
+    query_params:
+      added_after: '{added_after:[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z}'
+      next: null
+    responses:
+      - status_code: 200
+        headers:
+          X-TAXII-Date-Added-First: "2024-05-15T09:12:16.432Z"
+          X-TAXII-Date-Added-Last: "2024-05-15T09:12:16.432Z"
+          Content-Type: "application/taxii+json;version=2.1"
+        body: |-
+          {
+            "more": true,
+            "next": "page_2",
+            "objects": [
+              {
+                "type": "indicator",
+                "spec_version": "2.1",
+                "id": "indicator--1b6e0d52-4c8f-4a3e-9d17-5f2a8c7b3e01",
+                "created": "2024-05-15T09:12:16.432Z",
+                "modified": "2024-05-15T09:12:16.432Z",
+                "name": "page-1.example.com",
+                "description": "page 1 added_after={{ .request.vars.added_after }}",
+                "pattern": "[domain-name:value = 'page-1.example.com']",
+                "pattern_type": "stix",
+                "pattern_version": "2.1",
+                "valid_from": "2024-05-15T09:12:16.432Z"
+              }
+            ]
+          }
