@@ -83,6 +83,16 @@ For more information on how to implement the comprehensive solution using API Ma
 
 The logs collected using the API Management services for the enterprise customer of the Azure OpenAI services are listed on the [Monitor OpenAI models](https://learn.microsoft.com/en-us/azure/architecture/ai-ml/openai/architecture/log-monitor-azure-openai#:~:text=Azure%20OpenAI%20logging-,This%20solution,-Request%20count) page. This records the inputs and outputs of the request, like prompts, tokens, and model usage.
 
+#### Generative AI fields
+
+`gen_ai.provider.name` is `azure.ai.openai`. `event.action` keeps the Azure operation name, such as `ChatCompletions_Create`. `gen_ai.operation.name` is the OpenTelemetry value for that operation, such as `chat`.
+
+Prompt text, response text, token counts, and tool calls are taken from API Management Gateway logs. RequestResponse logs provide the deployment name and the model name. Gateway logs do not include a caller principal, so `user.name` is not set. RequestResponse logs record the caller's Microsoft Entra object id in `azure.open_ai.properties.object_id`, and the pipeline copies a non-empty value to `user.id`. API-key calls leave that field empty.
+
+API Management logs request and response bodies only when payload logging is on. In API Management, open the API, go to **Settings** > **Diagnostics Logs** > **Azure Monitor**, and set the number of payload bytes to log for the frontend and backend requests and responses. API Management logs at most 8192 bytes of each body, and the integration cannot parse a body that was cut at that limit.
+
+When a response contains several tool calls, `gen_ai.tool.name`, `gen_ai.tool.type`, and `gen_ai.tool.call.id` are arrays in the order the model generated them. That pairing exists only in `_source`. Keyword aggregations sort and deduplicate the values. `MV_COUNT(gen_ai.tool.call.id)` counts the calls. `gen_ai.tool.definitions` keeps each tool's name, description, and parameter schema as the client sent them. Metric documents copy the deployment name and the bucket token totals only.
+
 ##### Content Filtering
 
 Azure OpenAI Content Filter's sophisticated algorithms analyze text and multimedia content to identify potential issues related to violence, explicit language, or other sensitive topics.
