@@ -1,0 +1,51 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cyberhaven
+      name: test-basic-auth-cyberhaven
+      streams:
+        - basic_auth: true
+          content_type: ""
+          data_stream:
+            dataset: cyberhaven.event
+          listen_address: 0.0.0.0
+          listen_port: 9585
+          password: ${SECRET_0}
+          prefix: json
+          processors:
+            - add_fields:
+                fields:
+                    test: value
+                target: ""
+          ssl:
+            certificate: /etc/pki/server/cert.pem
+            enabled: true
+            key: /etc/pki/server/cert.key
+          tags:
+            - custom-tag
+          tracer:
+            enabled: true
+            filename: ../../logs/http_endpoint/http-request-trace-*.ndjson
+            maxbackups: 5
+          url: /cyberhaven/event
+          username: testuser
+      type: http_endpoint
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cyberhaven.event-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
