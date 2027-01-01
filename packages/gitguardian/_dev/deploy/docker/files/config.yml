@@ -1,0 +1,48 @@
+rules:
+- path: /v1/audit_logs
+  methods:
+  - GET
+  query_params:
+    cursor: cD0x
+    per_page: '2'
+  request_headers:
+    Authorization:
+    - Token test-api-key
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "[\n  {\n    \"id\": 16909426,\n    \"date\": \"2026-12-01T10:07:30.000000Z\",\n    \"member_id\": null,\n    \"api_token_id\": \"7f1c2d3e\",\n    \"ip\": \"192.0.2.7\",\n    \"target_type\": \"SecretIncident\",\n    \"target_id\": \"551234\",\n    \"action_type\": \"UPDATE\",\n    \"event_name\": \"incident.resolved\",\n    \"data\": {\n      \"resolution\": \"revoked\"\n    }\n  }\n]"
+- path: /v1/audit_logs
+  methods:
+  - GET
+  query_params:
+    per_page: '2'
+  request_headers:
+    Authorization:
+    - Token test-api-key
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+      Link:
+      - </v1/audit_logs?cursor=cD0x&per_page=2>; rel="next"
+    body: "[\n  {\n    \"id\": 16909424,\n    \"date\": \"2026-12-01T10:00:00.123456Z\",\n    \"member_id\": 313030,\n    \"member_name\": \"Jane Doe\",\n    \"member_email\": \"jane@example.com\",\n    \"api_token_id\": null,\n    \"ip\": \"203.0.113.10\",\n    \"target_type\": \"PersonalAccessToken\",\n    \"target_id\": \"8812\",\n    \"action_type\": \"CREATE\",\n    \"event_name\": \"personal_access_token.created\",\n    \"data\": {\n      \"name\": \"ci-scanner\",\n      \"scopes\": [\n        \"scan\",\n        \"incidents:read\"\n      ]\n    }\n  },\n  {\n    \"id\": 16909425,\n    \"date\": \"2026-12-01T10:05:00.000000Z\",\n    \"member_id\": 313031,\n    \"member_name\": \"Sam Admin\",\n    \"member_email\": \"sam@example.com\",\n    \"ip\": \"198.51.100.20\",\n    \"target_type\": \"Member\",\n    \"target_id\": \"313040\",\n    \"action_type\": \"UPDATE\",\n    \"event_name\": \"member.role.updated\",\n    \"data\": {\n      \"old_role\": \"member\",\n      \"new_role\": \"\
+      manager\"\n    }\n  }\n]"
+- path: /v1/incidents/secrets
+  methods:
+  - GET
+  query_params:
+    per_page: '2'
+  request_headers:
+    Authorization:
+    - Token test-api-key
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "[\n  {\n    \"id\": 551234,\n    \"date\": \"2026-12-01T09:12:00Z\",\n    \"detector\": {\n      \"name\": \"aws_iam\",\n      \"display_name\": \"AWS Keys\",\n      \"nature\": \"specific\",\n      \"family\": \"Api\"\n    },\n    \"secret_hash\": \"Ri9FjVgdOlPnBmujoxP4XPJcbe82BhJXB\",\n    \"gitguardian_url\": \"https://dashboard.gitguardian.com/workspace/1/incidents/551234\",\n    \"regression\": false,\n    \"status\": \"TRIGGERED\",\n    \"severity\": \"critical\",\n    \"validity\": \"valid\",\n    \"ignored_at\": null,\n    \"ignore_reason\": null,\n    \"resolved_at\": null,\n    \"occurrences_count\": 3,\n    \"secret_revoked\": false,\n    \"publicly_exposed\": false,\n    \"tags\": [\n      \"FROM_HISTORICAL_SCAN\",\n      \"SENSITIVE_FILE\"\n    ]\n  },\n  {\n    \"id\": 551240,\n    \"date\": \"2026-12-01T09:40:00Z\",\n    \"detector\": {\n      \"name\": \"slack_bot_token\",\n      \"display_name\": \"Slack Bot Token\",\n      \"nature\": \"specific\",\n      \"\
+      family\": \"Api\"\n    },\n    \"status\": \"ASSIGNED\",\n    \"severity\": \"high\",\n    \"validity\": \"invalid\",\n    \"assignee_email\": \"jane@example.com\",\n    \"occurrences_count\": 1,\n    \"secret_revoked\": true,\n    \"publicly_exposed\": true,\n    \"tags\": [\n      \"PUBLIC\"\n    ]\n  }\n]"
