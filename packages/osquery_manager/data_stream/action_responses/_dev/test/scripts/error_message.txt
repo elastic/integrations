@@ -1,0 +1,32 @@
+# Check that the ingest pipeline moves a string `error` to ECS `error.message`
+# and leaves other shapes alone. This is not a pipeline test because those
+# fail on any output document that has `error.message`.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+
+install_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+stdout '^installed pipelines in .* with nonce'
+
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default data.json
+cp stdout got.json
+exec jq -c '[.action_id, has("error"), .error]' got.json
+cmp stdout want.txt
+
+uninstall_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+stdout '^uninstalled pipelines in'
+
+-- data.json --
+{"action_id": "string", "error": "no such table: foo"}
+{"action_id": "empty", "error": ""}
+{"action_id": "object", "error": {"message": "query timed out"}}
+{"action_id": "null", "error": null}
+{"action_id": "none"}
+-- want.txt --
+["string",true,{"message":"no such table: foo"}]
+["empty",true,{"message":""}]
+["object",true,{"message":"query timed out"}]
+["null",true,null]
+["none",false,null]
