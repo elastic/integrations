@@ -1,0 +1,219 @@
+- name: dragos.notification
+  type: group
+  description: Dragos Platform notification fields that have no ECS equivalent.
+  fields:
+    - name: format
+      type: keyword
+      description: Format of the received notification. `api` for the Dragos Platform API, `cef` for a syslog message with a CEF payload (Dragos variable names, standard CEF keys with `cs1` to `cs6` and `deviceCustomDate1` to `deviceCustomDate2` labels, or a mix of both), `kv` for a syslog message with a quoted `key="value"` payload that uses the Dragos variable names.
+    - name: type
+      type: keyword
+      description: Notification type, for example `Communication`, `Network Analytic`, `Baseline` or `System`.
+    - name: source
+      type: keyword
+      description: Source of the notification, often the ID of the underlying event or a platform component name.
+    - name: original_severity
+      type: long
+      description: Severity (0 to 5) before a notification rule changed it.
+    - name: state
+      type: keyword
+      description: 'Current state of the notification: `UNRESOLVED`, `ACCEPTED`, `IGNORED` or `MUTED`.'
+    - name: reviewed
+      type: boolean
+      description: Whether the notification was reviewed.
+    - name: retained
+      type: boolean
+      description: Whether the notification is retained regardless of the retention policy.
+    - name: occurred_at
+      type: date
+      description: When the notification actually occurred.
+    - name: updated_at
+      type: date
+      description: Most recent time the notification was updated.
+    - name: muted_until
+      type: date
+      description: Time until which the notification is muted.
+    - name: count
+      type: long
+      description: Number of times the notification was seen.
+    - name: matched_rule_ids
+      type: keyword
+      description: IDs of the notification rules the notification matched.
+    - name: intel_reports
+      type: keyword
+      description: Dragos intelligence reports associated with the notification.
+    - name: parent_notification_id
+      type: keyword
+      description: ID of the parent notification.
+    - name: unique_id
+      type: keyword
+      description: Hash of the notification metadata, used by Dragos to merge notifications.
+    - name: analytic_event_id
+      type: keyword
+      description: ID of the underlying analytic event.
+    - name: analytic_event_index
+      type: keyword
+      description: Index of the underlying analytic event.
+    - name: source_index
+      type: keyword
+      description: Index of the source events.
+    - name: source_id_field
+      type: keyword
+      description: Name of the ID field of the source events.
+    - name: source_ids
+      type: keyword
+      description: IDs of the source events.
+    - name: file_ids
+      type: keyword
+      description: Dragos file service IDs associated with the notification.
+    - name: metadata
+      type: flattened
+      description: Baseline notification details. The keys depend on `metadata.type`.
+    - name: collectors
+      type: group
+      description: Sensors and collectors that observed the notification.
+      fields:
+        - name: sensor_id
+          type: keyword
+          description: Sensor IDs.
+        - name: collector_id
+          type: keyword
+          description: Collector IDs.
+        - name: customer_id
+          type: keyword
+          description: Customer IDs.
+    - name: packet_capture
+      type: group
+      description: Packet capture associated with the notification.
+      fields:
+        - name: state
+          type: keyword
+          description: 'Packet capture state: `IGNORED`, `REQUESTED`, `RECEIVED`, `UNAVAILABLE` or `DELETED`.'
+        - name: file.id
+          type: keyword
+          description: Packet capture file ID.
+        - name: file.hash.sha256
+          type: keyword
+          description: SHA256 hash of the packet capture file.
+    - name: source_asset
+      type: group
+      description: >-
+        Assets in the source role of the notification (API `assets[]` whose directionalities contain `source`). The per-asset values (id, name, zone, type, class, vendor, is_ot, pera_level) are listed once per asset in asset order, and skipped when an asset has no value. Addresses (ip, mac, hostname, domain) are the distinct values of all assets in the role.
+      fields:
+        - name: id
+          type: keyword
+          description: Dragos asset IDs.
+        - name: name
+          type: keyword
+          description: Asset display names (`host.name` attribute, for example `Asset 89`).
+        - name: ip
+          type: ip
+          description: IP addresses of the assets.
+        - name: mac
+          type: keyword
+          description: MAC addresses of the assets, upper case and hyphen-separated.
+        - name: hostname
+          type: keyword
+          description: Hostnames of the assets.
+        - name: domain
+          type: keyword
+          description: Domain names of the assets.
+        - name: zone
+          type: keyword
+          description: Dragos zone names of the assets.
+        - name: type
+          type: keyword
+          description: Asset types, for example `Protective Relay`.
+        - name: class
+          type: keyword
+          description: Asset classes, for example `Controller`.
+        - name: vendor
+          type: keyword
+          description: Hardware vendors of the assets.
+        - name: is_ot
+          type: boolean
+          description: Whether each asset is an operational technology (OT) asset.
+        - name: pera_level
+          type: float
+          description: Purdue Enterprise Reference Architecture (PERA) levels of the assets.
+    - name: destination_asset
+      type: group
+      description: >-
+        Assets in the destination role of the notification (API `assets[]` whose directionalities contain `destination`). The per-asset values (id, name, zone, type, class, vendor, is_ot, pera_level) are listed once per asset in asset order, and skipped when an asset has no value. Addresses (ip, mac, hostname, domain) are the distinct values of all assets in the role.
+      fields:
+        - name: id
+          type: keyword
+          description: Dragos asset IDs.
+        - name: name
+          type: keyword
+          description: Asset display names (`host.name` attribute, for example `Asset 89`).
+        - name: ip
+          type: ip
+          description: IP addresses of the assets.
+        - name: mac
+          type: keyword
+          description: MAC addresses of the assets, upper case and hyphen-separated.
+        - name: hostname
+          type: keyword
+          description: Hostnames of the assets.
+        - name: domain
+          type: keyword
+          description: Domain names of the assets.
+        - name: zone
+          type: keyword
+          description: Dragos zone names of the assets.
+        - name: type
+          type: keyword
+          description: Asset types, for example `Protective Relay`.
+        - name: class
+          type: keyword
+          description: Asset classes, for example `Controller`.
+        - name: vendor
+          type: keyword
+          description: Hardware vendors of the assets.
+        - name: is_ot
+          type: boolean
+          description: Whether each asset is an operational technology (OT) asset.
+        - name: pera_level
+          type: float
+          description: Purdue Enterprise Reference Architecture (PERA) levels of the assets.
+    - name: other_asset
+      type: group
+      description: >-
+        Assets associated with the notification without a source or destination role. The per-asset values (id, name, zone, type, class, vendor, is_ot, pera_level) are listed once per asset in asset order, and skipped when an asset has no value. Addresses (ip, mac, hostname, domain) are the distinct values of all assets in the role.
+      fields:
+        - name: id
+          type: keyword
+          description: Dragos asset IDs.
+        - name: name
+          type: keyword
+          description: Asset display names (`host.name` attribute, for example `Asset 89`).
+        - name: ip
+          type: ip
+          description: IP addresses of the assets.
+        - name: mac
+          type: keyword
+          description: MAC addresses of the assets, upper case and hyphen-separated.
+        - name: hostname
+          type: keyword
+          description: Hostnames of the assets.
+        - name: domain
+          type: keyword
+          description: Domain names of the assets.
+        - name: zone
+          type: keyword
+          description: Dragos zone names of the assets.
+        - name: type
+          type: keyword
+          description: Asset types, for example `Protective Relay`.
+        - name: class
+          type: keyword
+          description: Asset classes, for example `Controller`.
+        - name: vendor
+          type: keyword
+          description: Hardware vendors of the assets.
+        - name: is_ot
+          type: boolean
+          description: Whether each asset is an operational technology (OT) asset.
+        - name: pera_level
+          type: float
+          description: Purdue Enterprise Reference Architecture (PERA) levels of the assets.

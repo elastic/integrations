@@ -1,0 +1,58 @@
+# The same Dragos notification collected by both methods (REST API and syslog
+# CEF) gets the same document _id, a fingerprint of the notification ID, so a
+# second copy in the same index is rejected instead of stored twice. The
+# README documents that this holds within one backing index only.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+[!exec:sh] skip 'Skipping test requiring absent sh command'
+[!exec:curl] skip 'Skipping test requiring absent curl command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+
+install_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+exec sh scripts/dedup.sh
+stdout 'same _id for the API and CEF copies of notification 5073'
+stdout 'second copy rejected with 409, 1 document stored'
+
+uninstall_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+-- scripts/dedup.sh --
+#!/bin/sh
+set -e
+CA="${CONFIG_PROFILES}/${PROFILE}/certs/ca-cert.pem"
+ES="https://localhost:9200"
+IDX="dragos-notification-dedup-script-test"
+es() { curl -sS -u elastic:changeme --cacert "$CA" -H "Content-Type: application/json" "$@"; }
+
+# The router pipeline installed for this data stream (not a pipeline_* sub-pipeline).
+PIPE=$(es "$ES/_ingest/pipeline/*dragos.notification*" | jq -r '[keys[] | select(test("pipeline_") | not)] | sort_by(length) | .[0]')
+[ -n "$PIPE" ] && [ "$PIPE" != "null" ] || { echo "router pipeline not found" >&2; exit 1; }
+
+jq -n --rawfile a api.json --rawfile c cef.log \
+  '{docs: [{_source: {message: ($a | rtrimstr("\n"))}}, {_source: {message: ($c | rtrimstr("\n"))}}]}' > sim_req.json
+es -X POST "$ES/_ingest/pipeline/$PIPE/_simulate" -d @sim_req.json > sim_res.json
+jq -e '.docs[0].doc._id != null
+  and .docs[0].doc._id == .docs[1].doc._id
+  and .docs[0].doc._source.event.id == "5073"
+  and .docs[0].doc._source.dragos.notification.format == "api"
+  and .docs[1].doc._source.dragos.notification.format == "cef"' sim_res.json > /dev/null || { cat sim_res.json >&2; exit 1; }
+echo "same _id for the API and CEF copies of notification 5073"
+
+es -X DELETE "$ES/$IDX?ignore_unavailable=true" > /dev/null
+es -X PUT "$ES/$IDX" -d "{\"settings\": {\"index.default_pipeline\": \"$PIPE\", \"number_of_replicas\": 0}}" > /dev/null
+jq -c '.docs[] | ({create: {}}, ._source)' sim_req.json > bulk.ndjson
+curl -sS -u elastic:changeme --cacert "$CA" -H "Content-Type: application/x-ndjson" -X POST "$ES/$IDX/_bulk?refresh=true" --data-binary @bulk.ndjson > bulk_res.json
+COUNT=$(es "$ES/$IDX/_count" | jq -r .count)
+es -X DELETE "$ES/$IDX" > /dev/null
+jq -e '.items[0].create.status == 201 and .items[1].create.status == 409' bulk_res.json > /dev/null || { cat bulk_res.json >&2; exit 1; }
+[ "$COUNT" = "1" ] || { echo "expected 1 document, got $COUNT" >&2; exit 1; }
+echo "second copy rejected with 409, 1 document stored"
+
+-- api.json --
+{"type":"Communication","source":"8c087f64-9760-41d7-a4a5-46bcb3398fec","summary":"Telnet Traffic","content":"Telnet traffic from 192.0.2.11 (asset 89) to 192.0.2.12:N/A (asset 380).","severity":0,"id":5073,"createdAt":"2024-09-05T14:17:24Z","reviewed":false,"retained":false,"state":"UNRESOLVED","detectorId":"7159fbcc-666a-4237-8a60-d4781745cbeb","occurredAt":"2024-09-05T14:11:38Z","firstSeenAt":"2024-09-05T14:11:38Z","lastSeenAt":"2024-09-05T14:11:38Z","collectors":[{"sensorId":"833e284b-7853-4741-8607-dcf9c224b764","collectorId":"collectorbond","customerId":"default"},{"sensorId":"cb27ba0d-f09d-4020-9b41-2654a857af0e","collectorId":"collectorbond","customerId":"default"}],"analyticEventId":"905810b6f216a28de47f0f8711d8872c","analyticEventIndex":"tags_v2","sourceIndex":"pipeline","sourceIdField":"uuid","sourceIds":["8c087f64-9760-41d7-a4a5-46bcb3398fec"],"assets":[{"id":89,"enriched":true,"directionalities":["source"],"attributes":{"host.name":"Asset 89","observed.host.last_seen":"2024-09-05T14:13:38.434Z","host.last_seen":"2024-09-05T14:12:32.41Z","host.id":"89","host.address_id":[90,4913,12645],"host.mac":["00:00:5E:00:53:A1"],"host.ip":["192.0.2.11"],"host.hostname":["sel_rtac_1cfg"],"host.domain":[],"host.zone.id":1,"host.zone_id":1,"observed.host.zone.id":1,"observed.host.zone_id":1,"observed.zoneId":1,"related.network":["0cf179fd-3982-4565-8b47-ea67ec1c1fc0"],"related.observer":["833e284b-7853-4741-8607-dcf9c224b764","cb27ba0d-f09d-4020-9b41-2654a857af0e","26c39edc-102d-4cd4-a415-4ccfd7f6376c"],"zoneId":1,"observed.host.is_ot":true,"observed.labels.AttributesLastObservedDate":"2024-09-05","observed.labels.VLAN":"666","observed.labels.macVendorShort":"Schweitz","observed.tags":["DNP3 Master","OT"],"host.is_ot":true,"labels.AttributesLastObservedDate":"2024-09-05","labels.VLAN":"666","labels.macVendorShort":"Schweitz","tags":["DNP3 Master","OT"],"observed.host.hardware.vendor":"Schweitzer Engineering Laboratories (SEL)","host.hardware.vendor":"Schweitzer Engineering Laboratories (SEL)","observed.labels.ObservedBy":["testing"],"observed.labels.hardware.fidelity":0,"observed.labels.zone_name":"RFC1918","labels.ObservedBy":["testing"],"labels.hardware.fidelity":0,"labels.zone_name":"RFC1918","observed.host.class":"Intelligent Electronic Device","observed.host.pera_level":0.0,"observed.host.type":"Protective Relay","observed.labels.goose_reference_identity":"SEL_RTAC_1CFG/LLN0$GO$NewGOOSEMessage","host.class":"Intelligent Electronic Device","host.pera_level":0.0,"host.type":"Protective Relay","labels.goose_reference_identity":"SEL_RTAC_1CFG/LLN0$GO$NewGOOSEMessage"},"createdAt":"2024-08-29T17:58:32.74Z","addresses":[{"id":90,"type":"MAC","value":"00:00:5E:00:53:A1","networkId":"0cf179fd-3982-4565-8b47-ea67ec1c1fc0","createdAt":"2024-08-29T17:59:06.423Z"},{"id":4913,"type":"IP","value":"192.0.2.11","networkId":"0cf179fd-3982-4565-8b47-ea67ec1c1fc0","createdAt":"2024-08-29T18:03:36.812Z"},{"id":12645,"type":"HOSTNAME","value":"sel_rtac_1cfg","createdAt":"2024-09-05T01:49:25.451Z"}]},{"id":380,"enriched":true,"directionalities":["destination"],"attributes":{"host.name":"Asset 380","observed.host.last_seen":"2024-09-05T14:13:46.949Z","host.last_seen":"2024-09-05T14:08:46.413Z","host.id":"380","host.address_id":[390,4666],"host.mac":["00:00:5E:00:53:B2"],"host.ip":["192.0.2.12"],"host.hostname":[],"host.domain":[],"host.zone.id":1,"host.zone_id":1,"observed.host.zone.id":1,"observed.host.zone_id":1,"observed.zoneId":1,"related.network":["0cf179fd-3982-4565-8b47-ea67ec1c1fc0"],"related.observer":["833e284b-7853-4741-8607-dcf9c224b764","cb27ba0d-f09d-4020-9b41-2654a857af0e","26c39edc-102d-4cd4-a415-4ccfd7f6376c"],"zoneId":1,"observed.host.is_ot":true,"observed.labels.AttributesLastObservedDate":"2024-09-05","observed.labels.VLAN":"777","observed.labels.macVendorShort":"Schweitz","observed.tags":["Controller","OT","Telnet","Remote Terminal Unit","DNP3 Outstation Device","Field Device"],"host.is_ot":true,"labels.AttributesLastObservedDate":"2024-09-05","labels.VLAN":"777","labels.macVendorShort":"Schweitz","tags":["Controller","OT","Telnet","Remote Terminal Unit","DNP3 Outstation Device","Field Device"],"observed.host.hardware.vendor":"Schweitzer Engineering Laboratories (SEL)","host.hardware.vendor":"Schweitzer Engineering Laboratories (SEL)","observed.labels.ObservedBy":["testing"],"observed.labels.hardware.fidelity":0,"observed.labels.zone_name":"RFC1918","labels.ObservedBy":["testing"],"labels.hardware.fidelity":0,"labels.zone_name":"RFC1918","observed.host.class":"Controller","observed.host.pera_level":1.0,"observed.host.type":"Remote Terminal Unit","host.class":"Controller","host.pera_level":1.0,"host.type":"Remote Terminal Unit"},"createdAt":"2024-08-29T17:58:32.705Z","addresses":[{"id":390,"type":"MAC","value":"00:00:5E:00:53:B2","networkId":"0cf179fd-3982-4565-8b47-ea67ec1c1fc0","createdAt":"2024-08-29T17:59:07.763Z"},{"id":4666,"type":"IP","value":"192.0.2.12","networkId":"0cf179fd-3982-4565-8b47-ea67ec1c1fc0","createdAt":"2024-08-29T18:02:36.379Z"}]}],"count":1,"matchedRuleIds":[]}
+-- cef.log --
+<14>1 2024-09-05T14:17:25.120000Z dragos dragos_syslog - - - CEF:0|Dragos|Platform|2|notification|Telnet Traffic|0|id=5073 type=Communication source=8c087f64-9760-41d7-a4a5-46bcb3398fec detection_quad= detectorId=7159fbcc-666a-4237-8a60-d4781745cbeb matchedRuleId=3 originalSeverity=0 reviewed=False createdAt=2024-09-05T14:17:24Z occurredAt=2024-09-05T14:11:38Z attack_tactic=None attack_technique=None src_asset_id=89 src_asset_ip=192.0.2.11 src_asset_mac=00:00:5E:00:53:A1 src_asset_hostname=sel_rtac_1cfg src_asset_domain= dst_asset_id=380 dst_asset_ip=192.0.2.12 dst_asset_mac=00:00:5E:00:53:B2 dst_asset_hostname= dst_asset_domain= asset_id= asset_ip= asset_mac= asset_hostname= asset_domain= content=Telnet traffic from 192.0.2.11 (asset 89) to 192.0.2.12:N/A (asset 380).

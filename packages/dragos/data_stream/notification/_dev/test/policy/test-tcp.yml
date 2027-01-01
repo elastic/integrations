@@ -1,0 +1,25 @@
+input: tcp
+data_stream:
+  vars:
+    listen_address: 0.0.0.0
+    listen_port: 6514
+    ssl: |
+      certificate: /etc/pki/dragos/elastic-agent.crt
+      key: /etc/pki/dragos/elastic-agent.key
+      certificate_authorities:
+        - /etc/pki/dragos/dragos-platform-ca.crt
+      client_authentication: required
+    tcp_options: |
+      framing: rfc6587
+      max_message_size: 2MiB
+      max_connections: 10
+    preserve_original_event: true
+    tags:
+      - dragos-notification
+      - site-b
+      - 'site #1: a'
+    processors: |
+      - add_fields:
+          target: ''
+          fields:
+            site: b

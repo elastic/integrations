@@ -1,0 +1,47 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: dragos
+      name: test-tcp-dragos
+      streams:
+        - data_stream:
+            dataset: dragos.notification
+          framing: rfc6587
+          host: 0.0.0.0:6514
+          max_connections: 10
+          max_message_size: 2MiB
+          processors:
+            - add_fields:
+                fields:
+                    site: b
+                target: ""
+          ssl:
+            certificate: /etc/pki/dragos/elastic-agent.crt
+            certificate_authorities:
+                - /etc/pki/dragos/dragos-platform-ca.crt
+            client_authentication: required
+            key: /etc/pki/dragos/elastic-agent.key
+          tags:
+            - preserve_original_event
+            - dragos-notification
+            - site-b
+            - 'site #1: a'
+      type: tcp
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-dragos.notification-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references: []

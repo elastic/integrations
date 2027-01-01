@@ -1,0 +1,304 @@
+---
+description: >-
+  Write the normalized dragos.notification object (the shape pipeline_api writes) from
+  the Dragos variable map (_tmp.vars) that pipeline_syslog_cef or pipeline_syslog_kv
+  built. Every syslog payload is mapped here, by Dragos variable name. No ECS mapping
+  here: pipeline_common maps the normalized object.
+processors:
+  # Map the scalars.
+  - rename:
+      tag: rename_syslog_summary
+      field: _tmp.vars.summary
+      target_field: dragos.notification.summary
+      ignore_missing: true
+  - rename:
+      tag: rename_syslog_severity
+      field: _tmp.vars.severity
+      target_field: dragos.notification.severity
+      ignore_missing: true
+  - rename:
+      tag: rename_syslog_id
+      description: Kept as a string, as pipeline_api does, so the event.id fingerprint is the same on both paths.
+      field: _tmp.vars.id
+      target_field: dragos.notification.id
+      ignore_missing: true
+  - rename:
+      tag: rename_syslog_type
+      field: _tmp.vars.type
+      target_field: dragos.notification.type
+      ignore_missing: true
+  - rename:
+      tag: rename_syslog_source
+      field: _tmp.vars.source
+      target_field: dragos.notification.source
+      ignore_missing: true
+  - rename:
+      tag: rename_syslog_content
+      field: _tmp.vars.content
+      target_field: dragos.notification.content
+      ignore_missing: true
+  - rename:
+      tag: rename_syslog_detector_id
+      field: _tmp.vars.detectorId
+      target_field: dragos.notification.detector_id
+      ignore_missing: true
+  - rename:
+      tag: rename_syslog_original_severity
+      field: _tmp.vars.originalSeverity
+      target_field: dragos.notification.original_severity
+      ignore_missing: true
+  - rename:
+      tag: rename_syslog_reviewed
+      field: _tmp.vars.reviewed
+      target_field: dragos.notification.reviewed
+      ignore_missing: true
+  - rename:
+      tag: rename_syslog_created_at
+      field: _tmp.vars.createdAt
+      target_field: dragos.notification.created_at
+      ignore_missing: true
+  - rename:
+      tag: rename_syslog_occurred_at
+      field: _tmp.vars.occurredAt
+      target_field: dragos.notification.occurred_at
+      ignore_missing: true
+
+  # Map the comma lists.
+  - script:
+      tag: script_split_syslog_lists
+      description: >-
+        Split the comma lists into arrays of trimmed values without placeholders. Assets
+        go to source_asset, destination_asset and other_asset by key prefix, with numeric
+        asset and rule IDs as numbers, as pipeline_api writes them. IP addresses that do not
+        parse are dropped and reported, MAC addresses that are not hexadecimal are dropped.
+        A MITRE technique value is an ID when it looks like T0000 or T0000.000, else a name.
+      lang: painless
+      if: ctx._tmp?.vars instanceof Map
+      params:
+        absent_values:
+          - n/a
+          - none
+          - unassigned
+        list_keys:
+          detection_quad: detection_quads
+          matchedRuleId: matched_rule_ids
+        numeric_list_keys:
+          - matchedRuleId
+        tactic_key: attack_tactic
+        technique_key: attack_technique
+        asset_groups:
+          src_asset_: source_asset
+          dst_asset_: destination_asset
+          asset_: other_asset
+        asset_fields:
+          - id
+          - name
+          - ip
+          - mac
+          - hostname
+          - domain
+          - zone
+        unique_asset_fields:
+          - ip
+          - mac
+          - hostname
+          - domain
+        numeric_asset_fields:
+          - id
+        ip_field: ip
+        mac_field: mac
+      source: |-
+        List items(def v, List absent) {
+          List out = new ArrayList();
+          List raw = new ArrayList();
+          if (v instanceof List) {
+            raw.addAll(v);
+          } else if (v != null) {
+            raw.add(v);
+          }
+          for (def r : raw) {
+            for (String p : r.toString().splitOnToken(',')) {
+              String s = p.trim();
+              if (!s.isEmpty() && !absent.contains(s.toLowerCase())) {
+                out.add(s);
+              }
+            }
+          }
+          return out;
+        }
+        def number(String s) {
+          try {
+            return Long.parseLong(s);
+          } catch (NumberFormatException e) {
+            return s;
+          }
+        }
+        boolean isIp(String s, CIDR v4, CIDR v6) {
+          try {
+            return s.contains(':') ? v6.contains(s) : v4.contains(s);
+          } catch (IllegalArgumentException e) {
+            return false;
+          }
+        }
+        Map vars = ctx._tmp.vars;
+        Map n = ctx.dragos.notification;
+
+        for (def e : params.list_keys.entrySet()) {
+          List l = new ArrayList();
+          for (String s : items(vars.get(e.getKey()), params.absent_values)) {
+            def v = params.numeric_list_keys.contains(e.getKey()) ? number(s) : s;
+            if (!l.contains(v)) {
+              l.add(v);
+            }
+          }
+          if (!l.isEmpty()) {
+            n.put(e.getValue(), l);
+          }
+        }
+
+        Map threat = new HashMap();
+        List tactics = items(vars.get(params.tactic_key), params.absent_values);
+        if (!tactics.isEmpty()) {
+          threat.tactic = ['name': tactics];
+        }
+        Map technique = new HashMap();
+        for (String s : items(vars.get(params.technique_key), params.absent_values)) {
+          String part = s ==~ /^T\d{4}(?:\.\d{3})?$/ ? 'id' : 'name';
+          ((List) technique.computeIfAbsent(part, k -> new ArrayList())).add(s);
+        }
+        if (!technique.isEmpty()) {
+          threat.technique = technique;
+        }
+        if (!threat.isEmpty()) {
+          n.threat_info = threat;
+        }
+
+        CIDR v4 = new CIDR('0.0.0.0/0');
+        CIDR v6 = new CIDR('::/0');
+        List invalidIps = new ArrayList();
+        for (def g : params.asset_groups.entrySet()) {
+          Map group = new HashMap();
+          for (String f : params.asset_fields) {
+            String key = g.getKey() + f;
+            List l = new ArrayList();
+            for (String s : items(vars.get(key), params.absent_values)) {
+              if (f == params.ip_field && !isIp(s, v4, v6)) {
+                invalidIps.add(key + '=' + s);
+                continue;
+              }
+              if (f == params.mac_field && !(s ==~ /^[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}(?:(?:[:-][0-9A-Fa-f]{2}){2})?$/)) {
+                continue;
+              }
+              def v = params.numeric_asset_fields.contains(f) ? number(s) : s;
+              if (params.unique_asset_fields.contains(f) && l.contains(v)) {
+                continue;
+              }
+              l.add(v);
+            }
+            if (!l.isEmpty()) {
+              group.put(f, l);
+            }
+          }
+          if (!group.isEmpty()) {
+            n.put(g.getValue(), group);
+          }
+        }
+        if (!invalidIps.isEmpty()) {
+          ctx._tmp.invalid_ips = String.join(', ', invalidIps);
+        }
+  - append:
+      tag: append_error_message_invalid_ips
+      field: error.message
+      value: 'Dropped values that are not IP addresses: {{{_tmp.invalid_ips}}}'
+      if: ctx._tmp?.invalid_ips != null
+
+  # Types. A value that does not convert or parse is removed and reported.
+  - convert:
+      tag: convert_syslog_severity
+      field: dragos.notification.severity
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_severity_on_failure
+            field: dragos.notification.severity
+            ignore_missing: true
+        - append:
+            tag: append_error_message_convert_severity
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - convert:
+      tag: convert_syslog_original_severity
+      field: dragos.notification.original_severity
+      type: long
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_original_severity_on_failure
+            field: dragos.notification.original_severity
+            ignore_missing: true
+        - append:
+            tag: append_error_message_convert_original_severity
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - convert:
+      tag: convert_syslog_reviewed
+      description: Dragos writes the Python booleans True and False.
+      field: dragos.notification.reviewed
+      type: boolean
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_reviewed_on_failure
+            field: dragos.notification.reviewed
+            ignore_missing: true
+        - append:
+            tag: append_error_message_convert_reviewed
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - date:
+      tag: date_syslog_created_at
+      field: dragos.notification.created_at
+      target_field: dragos.notification.created_at
+      formats:
+        - ISO8601
+      if: ctx.dragos?.notification?.created_at != null
+      on_failure:
+        - remove:
+            tag: remove_syslog_created_at_on_failure
+            field: dragos.notification.created_at
+            ignore_missing: true
+        - append:
+            tag: append_error_message_date_syslog_created_at
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - date:
+      tag: date_syslog_occurred_at
+      field: dragos.notification.occurred_at
+      target_field: dragos.notification.occurred_at
+      formats:
+        - ISO8601
+      if: ctx.dragos?.notification?.occurred_at != null
+      on_failure:
+        - remove:
+            tag: remove_syslog_occurred_at_on_failure
+            field: dragos.notification.occurred_at
+            ignore_missing: true
+        - append:
+            tag: append_error_message_date_syslog_occurred_at
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+on_failure:
+  - append:
+      tag: append_pipeline_syslog_vars_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+        (handled by pipeline '{{{ _ingest.pipeline }}}')
+  - set:
+      tag: set_pipeline_syslog_vars_error_to_event_kind
+      field: event.kind
+      value: pipeline_error

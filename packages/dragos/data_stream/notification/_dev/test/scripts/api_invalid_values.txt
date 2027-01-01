@@ -1,0 +1,105 @@
+# API notifications that cannot be fully parsed:
+#
+# 1. A notification whose dates do not parse is still indexed with every other
+#    field mapped. Each bad date is removed and reported in error.message, and
+#    @timestamp keeps the value set by the input.
+# 2. A message that starts like JSON but does not decode is indexed as a
+#    pipeline_error document that keeps the raw message.
+# 3. Scalars of the wrong type (severity, originalSeverity, reviewed, retained,
+#    count) are removed and reported, so the document is still indexed.
+# 4. JSON with no id (for example JSON sent over syslog) is rejected as a
+#    pipeline_error instead of being indexed as an empty alert.
+#
+# This is a script test because the pipeline test runner treats any
+# error.message as a failure and cannot expect one.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+
+install_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+simulate -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT} default data.json
+! stderr .
+cp stdout got.json
+
+exec jq -s 'length' got.json
+stdout '^4$'
+
+# 1. Mapped as an alert, with one error per bad date and no pipeline_error.
+exec jq -s -r '.[0] | "\(.event.kind)|\(.event.id)|\(.rule.name)|\(.event.severity)|\(.dragos.notification.format)|\(.dragos.notification.state)"' got.json
+stdout '^alert\|900401\|Telnet Traffic\|2\|api\|UNRESOLVED$'
+exec jq -s -r '.[0].error.message | length' got.json
+stdout '^6$'
+exec jq -s -r '.[0].error.message[]' got.json
+stdout 'with tag .date_created_at. in pipeline .pipeline_api[^ ]* failed with message .Could not fully parse datetime'
+stdout 'with tag .date_updated_at. in pipeline'
+stdout 'with tag .date_occurred_at. in pipeline'
+stdout 'with tag .date_first_seen_at. in pipeline'
+stdout 'with tag .date_last_seen_at. in pipeline'
+stdout 'with tag .date_muted_until. in pipeline'
+
+# The bad dates are removed, not indexed as text and not copied to ECS.
+exec jq -s '.[0] | [(.dragos.notification | has("created_at", "updated_at", "occurred_at", "first_seen_at", "last_seen_at", "muted_until")), (.event | has("start", "end"))] | any' got.json
+stdout '^false$'
+exec jq -s -r '.[0]["@timestamp"]' got.json
+stdout '^2026-01-01T00:00:00\.000Z$'
+exec jq -s '.[0].tags | index("preserve_original_event") != null' got.json
+stdout '^true$'
+exec jq -s '.[0] | has("_tmp")' got.json
+stdout '^false$'
+
+# 2. The message that does not decode fails the JSON processor and is kept.
+exec jq -s -r '.[1] | "\(.event.kind)|\(.event.original)"' got.json
+stdout '^pipeline_error\|\{"id": 900402, "type": "Communication", "summary": "Telnet Tr$'
+exec jq -s -r '.[1].error.message[]' got.json
+stdout 'with tag .json_event_original. in pipeline'
+exec jq -s '.[1] | (has("dragos") or has("rule") or has("_tmp"))' got.json
+stdout '^false$'
+exec jq -s '.[1].tags | index("preserve_original_event") != null' got.json
+stdout '^true$'
+
+# 3. Bad scalars: each removed and reported; the rest maps.
+exec jq -s -r '.[2] | "\(.event.kind)|\(.event.id)|\(.event.severity)"' got.json
+stdout '^alert\|900403\|null$'
+exec jq -s -r '.[2].error.message | length' got.json
+stdout '^5$'
+exec jq -s -r '.[2].error.message[]' got.json
+stdout 'with tag .convert_severity. in pipeline'
+stdout 'with tag .convert_original_severity. in pipeline'
+stdout 'with tag .convert_reviewed. in pipeline'
+stdout 'with tag .convert_retained. in pipeline'
+stdout 'with tag .convert_count. in pipeline'
+exec jq -s '.[2].dragos.notification | has("severity", "original_severity", "reviewed", "retained", "count") ' got.json
+! stdout 'true'
+
+# 4. JSON without an id is not a Dragos notification.
+exec jq -s -r '.[3] | "\(.event.kind)|\(.event.original)"' got.json
+stdout '^pipeline_error\|\{"foo":"bar"\}$'
+exec jq -s -r '.[3].error.message[]' got.json
+stdout 'not a Dragos API notification \(no id\)'
+exec jq -s '.[3] | (has("dragos") or has("rule") or has("_tmp"))' got.json
+stdout '^false$'
+
+uninstall_pipelines -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_ROOT}
+! stderr .
+
+-- data.json --
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "{\"id\": 900401, \"type\": \"Communication\", \"summary\": \"Telnet Traffic\", \"content\": \"Constructed: dates that do not parse.\", \"severity\": 2, \"state\": \"UNRESOLVED\", \"detectionQuads\": [\"Indicator\"], \"createdAt\": \"yesterday\", \"updatedAt\": \"12/01/2024 10:00\", \"occurredAt\": \"2024-13-45T99:00:00Z\", \"firstSeenAt\": \"\", \"lastSeenAt\": \"0\", \"mutedUntil\": \"never\"}"
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "{\"id\": 900402, \"type\": \"Communication\", \"summary\": \"Telnet Tr"
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "{\"id\": 900403, \"type\": \"Communication\", \"summary\": \"Telnet Traffic\", \"content\": \"Constructed: scalars of the wrong type.\", \"severity\": \"high\", \"originalSeverity\": \"low\", \"reviewed\": \"maybe\", \"retained\": \"sometimes\", \"count\": \"many\", \"createdAt\": \"2024-12-01T10:00:00.000Z\"}"
+}
+{
+	"@timestamp": "2026-01-01T00:00:00.000Z",
+	"message": "{\"foo\":\"bar\"}"
+}

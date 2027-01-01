@@ -1,0 +1,89 @@
+---
+description: >-
+  Parse a quoted key="value" Dragos payload into the Dragos variable map (_tmp.vars). Dragos
+  sends this layout when the syslog Output Message Format is not CEF and the template
+  writes each variable as key="#{variable}", as the Dragos Syslog App test message does.
+  The keys are the Dragos variable names of the CEF template, and Dragos does not escape
+  the values. pipeline_syslog_vars maps the map to the normalized object.
+processors:
+  - trim:
+      tag: trim_kv_message
+      field: _tmp.kv_message
+  - kv:
+      tag: kv_payload
+      description: >-
+        Split before each key= that follows a closing quote or that is followed by an
+        opening quote. Values keep their spaces, and a value that the template left
+        unquoted or wrote with a stray character before its quote still ends at the
+        next key.
+      field: _tmp.kv_message
+      target_field: _tmp.kv
+      field_split: '(?<=")\s+(?=[A-Za-z_][A-Za-z0-9_]*=)|\s+(?=[A-Za-z_][A-Za-z0-9_]*=")'
+      value_split: '='
+  - script:
+      tag: script_kv_to_dragos_vars
+      description: >-
+        Build the Dragos variable map. Remove one pair of surrounding double quotes from
+        each value, and drop values that are empty or a Dragos placeholder (None, N/A,
+        Unassigned). A key repeated in the payload (kv makes it an array) keeps its first
+        value. A value that still holds template text, such as #"{asset_ip}", is kept
+        here and dropped and reported where its type is checked.
+      lang: painless
+      params:
+        quote: '"'
+        absent_values:
+          - n/a
+          - none
+          - unassigned
+      source: |-
+        def clean(def v, String quote, List absent) {
+          if (v instanceof List) {
+            for (def e : v) {
+              def c = clean(e, quote, absent);
+              if (c != null) {
+                return c;
+              }
+            }
+            return null;
+          }
+          if (!(v instanceof String)) {
+            return null;
+          }
+          String s = (String) v;
+          if (s.length() >= 2 && s.startsWith(quote) && s.endsWith(quote)) {
+            s = s.substring(1, s.length() - 1);
+          }
+          String t = s.trim();
+          if (t.isEmpty() || absent.contains(t.toLowerCase())) {
+            return null;
+          }
+          return s;
+        }
+        Map vars = new HashMap();
+        if (ctx._tmp.kv instanceof Map) {
+          for (def e : ctx._tmp.kv.entrySet()) {
+            def c = clean(e.getValue(), params.quote, params.absent_values);
+            if (c != null) {
+              vars.put(e.getKey(), c);
+            }
+          }
+        }
+        ctx._tmp.vars = vars;
+  - set:
+      tag: set_format_kv
+      field: dragos.notification.format
+      value: kv
+on_failure:
+  - append:
+      tag: append_pipeline_syslog_kv_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+        (handled by pipeline '{{{ _ingest.pipeline }}}')
+  - set:
+      tag: set_pipeline_syslog_kv_error_to_event_kind
+      field: event.kind
+      value: pipeline_error

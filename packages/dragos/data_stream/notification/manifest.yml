@@ -1,0 +1,250 @@
+title: Dragos notifications
+type: logs
+streams:
+  - input: cel
+    title: Dragos notifications via API
+    description: Collect Dragos Platform notifications from the Notification Service v2 REST API.
+    template_path: cel.yml.hbs
+    vars:
+      - name: interval
+        type: text
+        title: Interval
+        description: How often to poll the API for new notifications. Supported units are h, m and s.
+        required: true
+        show_user: true
+        default: 5m
+      - name: initial_interval
+        type: text
+        title: Initial Interval
+        description: How far back to collect notifications on the first run, for example 24h. Supported units are h, m and s.
+        required: true
+        show_user: true
+        default: 24h
+      - name: filter
+        type: text
+        title: Notification Filter
+        description: >-
+          Optional FIQL filter combined with the collection time window. The default skips Baseline and System notifications. Clear it to collect every notification the API key can read. Separate conditions with `;` (AND) or `,` (OR) and quote string values with single quotes.
+        required: false
+        show_user: true
+        default: "type!='Baseline';type!='System'"
+      - name: batch_size
+        type: integer
+        title: Batch Size
+        description: Number of notifications to request per API call (the `pageSize` parameter). If the Dragos Platform returns smaller pages, the input follows the page size the server reports.
+        required: true
+        show_user: false
+        default: 200
+      - name: lag_time
+        type: text
+        title: Lag Time
+        description: >-
+          Each collection window ends this long before the current time, so that notifications which become visible shortly after their creation time are not missed. Increase it if the clocks of the Elastic Agent host and the Dragos Platform differ. Supported units are h, m and s.
+        required: true
+        show_user: false
+        default: 5s
+      - name: http_client_timeout
+        type: text
+        title: HTTP Client Timeout
+        description: Duration before declaring that the HTTP client connection has timed out. Supported time units are ns, us, ms, s, m and h.
+        required: false
+        show_user: false
+        default: 300s
+      - name: resource_rate_limit_limit
+        type: text
+        title: Resource Rate Limit
+        description: >-
+          Maximum number of API requests per second. The default of 0.5 (30 requests per minute) protects lower-spec Dragos Platform servers. A normal poll makes one request, so the limit only slows large first runs. Enter a number with no unit, for example `0.5`.
+        required: true
+        show_user: false
+        default: "0.5"
+      - name: resource_rate_limit_burst
+        type: integer
+        title: Resource Rate Limit Burst
+        description: Maximum number of API requests that can be sent at once before the rate limit applies.
+        required: true
+        show_user: false
+        default: 1
+      - name: enable_request_tracer
+        type: bool
+        title: Enable request tracing
+        description: >-
+          The request tracer logs requests and responses to the agent's local file-system for debugging configurations. Enabling this request tracing compromises security and should only be used for debugging. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-cel#_resource_tracer_filename) for details. Disabling the request tracer will delete any stored traces.
+        required: false
+        show_user: false
+        default: false
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - dragos-notification
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/docs/reference/beats/filebeat/filtering-enhancing-data) for details.
+        required: false
+        show_user: false
+  - input: tcp
+    enabled: false
+    title: Dragos notifications via TCP/TLS
+    description: Collect Dragos Platform notifications sent as CEF over syslog with TCP or TLS.
+    template_path: tcp.yml.hbs
+    vars:
+      - name: listen_address
+        type: text
+        title: Listen Address
+        description: The bind address to listen for TCP connections. Set to `0.0.0.0` to bind to all available interfaces.
+        multi: false
+        required: true
+        show_user: true
+        default: localhost
+      - name: listen_port
+        type: integer
+        title: Listen Port
+        description: The TCP port number to listen on. Use the same port in the Dragos Platform syslog server settings.
+        multi: false
+        required: true
+        show_user: true
+        default: 9591
+      - name: ssl
+        type: yaml
+        title: SSL Configuration
+        description: >-
+          TLS configuration for the listener. Set a server certificate and key to accept TLS from the Dragos Platform. To require mutual TLS, also add the CA that signed the Dragos Platform client certificate and set `client_authentication: required`. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/configuration-ssl) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: |
+          # Server certificate and key presented to the Dragos Platform (TLS):
+          #certificate: |
+          #  -----BEGIN CERTIFICATE-----
+          #  ...
+          #  -----END CERTIFICATE-----
+          #key: |
+          #  -----BEGIN PRIVATE KEY-----
+          #  ...
+          #  -----END PRIVATE KEY-----
+          # Mutual TLS: trust the CA of the Dragos Platform client certificate and require client certificates:
+          #certificate_authorities:
+          #  - |
+          #    -----BEGIN CERTIFICATE-----
+          #    ...
+          #    -----END CERTIFICATE-----
+          #client_authentication: required
+      - name: tcp_options
+        type: yaml
+        title: Custom TCP Options
+        description: >-
+          Specify custom configuration options for the TCP input. `framing: rfc6587` accepts both the newline-delimited and the octet-counted message delimiters of the Dragos Platform. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-tcp) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: |
+          framing: rfc6587
+          max_message_size: 1MiB
+          #max_connections: 1
+          #timeout: 300s
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - dragos-notification
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/docs/reference/beats/filebeat/filtering-enhancing-data) for details.
+        multi: false
+        required: false
+        show_user: false
+  - input: udp
+    enabled: false
+    title: Dragos notifications via UDP
+    description: Collect Dragos Platform notifications sent as CEF over syslog with UDP.
+    template_path: udp.yml.hbs
+    vars:
+      - name: listen_address
+        type: text
+        title: Listen Address
+        description: The bind address to listen for UDP connections. Set to `0.0.0.0` to bind to all available interfaces.
+        multi: false
+        required: true
+        show_user: true
+        default: localhost
+      - name: listen_port
+        type: integer
+        title: Listen Port
+        description: The UDP port number to listen on. Use the same port in the Dragos Platform syslog server settings.
+        multi: false
+        required: true
+        show_user: true
+        default: 9591
+      - name: udp_options
+        type: yaml
+        title: Custom UDP Options
+        description: >-
+          Specify custom configuration options for the UDP input. Notifications longer than `max_message_size` are truncated. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-udp) for details.
+        multi: false
+        required: false
+        show_user: false
+        default: |
+          max_message_size: 64KiB
+          #read_buffer: 100MiB
+          #timeout: 300s
+      - name: preserve_original_event
+        type: bool
+        title: Preserve original event
+        description: Preserves a raw copy of the original event, added to the field `event.original`.
+        multi: false
+        required: true
+        show_user: true
+        default: false
+      - name: tags
+        type: text
+        title: Tags
+        description: Tags to include in the published event.
+        multi: true
+        required: true
+        show_user: false
+        default:
+          - forwarded
+          - dragos-notification
+      - name: processors
+        type: yaml
+        title: Processors
+        description: >-
+          Processors are used to reduce the number of fields in the exported event or to enhance the event with metadata. This executes in the agent before the logs are parsed. See [Processors](https://www.elastic.co/docs/reference/beats/filebeat/filtering-enhancing-data) for details.
+        multi: false
+        required: false
+        show_user: false
+elasticsearch:
+  index_template:
+    mappings:
+      subobjects: false

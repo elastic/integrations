@@ -1,0 +1,230 @@
+---
+description: >-
+  Parse one Dragos CEF payload into the Dragos variable map (_tmp.vars), whatever its
+  key layout: Dragos variable names as extension keys (the template recommended in the
+  README, the legacy Dragos Syslog App template), the standard CEF keys with labelled
+  cs1-cs6 and deviceCustomDate1-2 slots (the Dragos Microsoft Sentinel template), or a
+  mix of both. pipeline_syslog_vars maps the map to the normalized object.
+processors:
+  # Parse.
+  - grok:
+      tag: grok_cef_header
+      description: >-
+        The Device Version (a template literal) and the Signature ID (always
+        "notification") are matched but not kept.
+      field: _tmp.cef_message
+      pattern_definitions:
+        DRAGOS_CEF_HEADER_FIELD: '(?:[^\\|]|\\.)*'
+        DRAGOS_CEF_EXTENSION: '[\s\S]*'
+      patterns:
+        - '^CEF:0\|%{DRAGOS_CEF_HEADER_FIELD:_tmp.cef.vendor}\|%{DRAGOS_CEF_HEADER_FIELD:_tmp.cef.product}\|%{DRAGOS_CEF_HEADER_FIELD}\|%{DRAGOS_CEF_HEADER_FIELD}\|%{DRAGOS_CEF_HEADER_FIELD:_tmp.cef.name}\|%{DRAGOS_CEF_HEADER_FIELD:_tmp.cef.severity}\|%{DRAGOS_CEF_EXTENSION:_tmp.cef.extension}$'
+  - trim:
+      tag: trim_cef_extension
+      description: A space after the last header pipe would otherwise give kv an empty first pair.
+      field: _tmp.cef.extension
+      ignore_missing: true
+  - kv:
+      tag: kv_cef_extension
+      description: >-
+        Split before each "key=", so values keep their spaces, comma lists and ISO dates.
+        An escaped "\=" in a value is not followed by a key and does not split.
+      field: _tmp.cef.extension
+      target_field: _tmp.cef.ext
+      field_split: '\s(?=[A-Za-z0-9_.\[\]]+=)'
+      value_split: '='
+      trim_value: ' '
+      if: ctx._tmp?.cef?.extension instanceof String && ctx._tmp.cef.extension != ''
+  - script:
+      tag: script_unescape_cef_values
+      description: >-
+        Unescape the header (\| \\ \=) and the extension values (\= \\ \| \n \r) in one
+        pass, and drop values that are empty or a Dragos placeholder (None, N/A,
+        Unassigned). Header fields are trimmed. Extension values are not trimmed again
+        after kv, so an escaped trailing newline in content is kept, as the API returns it.
+        A key repeated in the extension (kv makes it an array) keeps its first value.
+      lang: painless
+      params:
+        header_fields:
+          - vendor
+          - product
+          - name
+          - severity
+        header_escapes:
+          '|': '|'
+          '\': '\'
+          '=': '='
+        extension_escapes:
+          '=': '='
+          '\': '\'
+          '|': '|'
+          'n': "\n"
+          'r': "\r"
+        absent_values:
+          - n/a
+          - none
+          - unassigned
+      source: |-
+        String unescape(String s, Map escapes) {
+          if (s.indexOf('\\') < 0) {
+            return s;
+          }
+          StringBuilder b = new StringBuilder();
+          int i = 0;
+          while (i < s.length()) {
+            if (s.charAt(i) == (char) '\\' && i + 1 < s.length()) {
+              def r = escapes.get(s.substring(i + 1, i + 2));
+              if (r != null) {
+                b.append(r);
+                i += 2;
+                continue;
+              }
+            }
+            b.append(s.charAt(i));
+            i++;
+          }
+          return b.toString();
+        }
+        def clean(def v, Map escapes, List absent, boolean trim) {
+          if (v instanceof List) {
+            for (def e : v) {
+              def c = clean(e, escapes, absent, trim);
+              if (c != null) {
+                return c;
+              }
+            }
+            return null;
+          }
+          if (!(v instanceof String)) {
+            return null;
+          }
+          String s = unescape((String) v, escapes);
+          String t = s.trim();
+          if (t.isEmpty() || absent.contains(t.toLowerCase())) {
+            return null;
+          }
+          return trim ? t : s;
+        }
+        Map cef = ctx._tmp.cef;
+        for (String f : params.header_fields) {
+          def c = clean(cef.get(f), params.header_escapes, params.absent_values, true);
+          if (c == null) {
+            cef.remove(f);
+          } else {
+            cef.put(f, c);
+          }
+        }
+        if (cef.ext instanceof Map) {
+          Iterator it = cef.ext.entrySet().iterator();
+          while (it.hasNext()) {
+            def e = it.next();
+            def c = clean(e.getValue(), params.extension_escapes, params.absent_values, false);
+            if (c == null) {
+              it.remove();
+            } else {
+              e.setValue(c);
+            }
+          }
+        }
+
+  # Translate to the Dragos variable map.
+  - set:
+      tag: set_format_cef
+      field: dragos.notification.format
+      value: cef
+  - script:
+      tag: script_cef_to_dragos_vars
+      description: >-
+        Build the Dragos variable map. The CEF header Name and Severity are summary and
+        severity; an extension key of that name is used only when the header field is
+        empty. Extension keys that are Dragos variable names are kept as they are. Each
+        csN and deviceCustomDateN slot is resolved by the value of its label, never by
+        its position, and labels that are not known Dragos variables are ignored. The
+        standard CEF keys are renamed to their Dragos variables. When a Dragos variable
+        key and a translated standard key or label slot both give a value for the same
+        variable, the Dragos variable key wins.
+      lang: painless
+      params:
+        label_suffix: Label
+        label_slots:
+          - cs1
+          - cs2
+          - cs3
+          - cs4
+          - cs5
+          - cs6
+          - deviceCustomDate1
+          - deviceCustomDate2
+        labels:
+          - attack_tactic
+          - attack_technique
+          - detection_quad
+          - src_asset_zone
+          - dst_asset_zone
+          - occurredAt
+          - createdAt
+        standard_keys:
+          msg: content
+          externalId: id
+          suid: src_asset_id
+          sproc: src_asset_name
+          src: src_asset_ip
+          smac: src_asset_mac
+          shost: src_asset_hostname
+          sntdom: src_asset_domain
+          duid: dst_asset_id
+          dproc: dst_asset_name
+          dst: dst_asset_ip
+          dmac: dst_asset_mac
+          dhost: dst_asset_hostname
+          dntdom: dst_asset_domain
+        header_keys:
+          name: summary
+          severity: severity
+      source: |-
+        Map cef = ctx._tmp.cef;
+        Map ext = cef.ext instanceof Map ? (Map) cef.ext : new HashMap();
+        Set translatedKeys = new HashSet(params.standard_keys.keySet());
+        for (String slot : params.label_slots) {
+          translatedKeys.add(slot);
+          translatedKeys.add(slot + params.label_suffix);
+        }
+        Map vars = new HashMap();
+        for (def e : ext.entrySet()) {
+          if (!translatedKeys.contains(e.getKey())) {
+            vars.put(e.getKey(), e.getValue());
+          }
+        }
+        for (def e : params.header_keys.entrySet()) {
+          def v = cef.get(e.getKey());
+          if (v != null) {
+            vars.put(e.getValue(), v);
+          }
+        }
+        for (String slot : params.label_slots) {
+          def label = ext.get(slot + params.label_suffix);
+          def value = ext.get(slot);
+          if (label instanceof String && value != null && params.labels.contains(label)) {
+            vars.putIfAbsent(label, value);
+          }
+        }
+        for (def e : params.standard_keys.entrySet()) {
+          def value = ext.get(e.getKey());
+          if (value != null) {
+            vars.putIfAbsent(e.getValue(), value);
+          }
+        }
+        ctx._tmp.vars = vars;
+on_failure:
+  - append:
+      tag: append_pipeline_syslog_cef_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+        (handled by pipeline '{{{ _ingest.pipeline }}}')
+  - set:
+      tag: set_pipeline_syslog_cef_error_to_event_kind
+      field: event.kind
+      value: pipeline_error

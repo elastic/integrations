@@ -1,0 +1,561 @@
+# Dragos dashboards.
+#
+# Compile with the kb-dashboard version pinned in
+# .github/workflows/validate-yaml-dashboards.requirements.txt:
+#
+#   kb-dashboard compile --input-dir _dev/shared/kibana \
+#     --output-dir kibana/dashboard --format elastic-integrations
+#
+# The notification data stream receives documents from the REST API
+# (dragos.notification.format: api) and from syslog (cef or kv).
+# Every panel outside the "Details collected by the REST API" section uses
+# only fields that all three formats fill, so the dashboard works whichever
+# collection method is used. Breakdown panels count only the notifications
+# that have the field (WHERE ... IS NOT NULL), and empty table cells show "-",
+# following the convention of the other integration dashboards.
+#
+# Every query keeps only event.kind alert and event (all notifications). This
+# leaves out CEL collection error documents, which have only error.message,
+# and documents the ingest pipeline failed on (event.kind: pipeline_error).
+#
+# event.severity is the Dragos severity, 0 to 5: 0-1 informational, 2 low,
+# 3 medium, 4-5 high.
+#
+# Role fields (dragos.notification.source_asset.*, destination_asset.*) hold
+# one value per asset. Per-asset details in the asset tables are taken only
+# from notifications with one asset in the role, so values of different
+# assets are not mixed.
+
+.settings: &settings
+  sync:
+    cursor: true
+    tooltips: false
+    colors: false
+.filters: &filters
+  - field: data_stream.dataset
+    equals: dragos.notification
+.xy_appearance: &xy_appearance
+  x_axis:
+    title: false
+  y_left_axis:
+    title: false
+.severity_colors: &severity_colors
+  palette: default
+  assignments:
+    - value: High (4–5)
+      color: '#EE4C48'
+    - value: Medium (3)
+      color: '#FF995E'
+    - value: Low (2)
+      color: '#FCD883'
+    - value: Informational (0–1)
+      color: '#B5E5F2'
+dashboards:
+  - id: dragos-notifications
+    minimum_kibana_version: '9.4.0'
+    name: '[Logs Dragos] Notifications'
+    description: >-
+      Dragos Platform notifications collected through the REST API or syslog CEF: volume and severity over time, detection quadrants, notification summaries, MITRE ATT&CK for ICS tactics, source and destination addresses and assets, and the latest high-severity notifications.
+    settings: *settings
+    filters: *filters
+    controls:
+      - type: options
+        label: Severity
+        data_view: logs-*
+        field: event.severity
+      - type: options
+        label: Detection quadrant
+        data_view: logs-*
+        field: rule.category
+      - type: options
+        label: MITRE ATT&CK tactic
+        data_view: logs-*
+        field: threat.tactic.name
+      - type: options
+        label: Collection method
+        data_view: logs-*
+        field: dragos.notification.format
+    panels:
+      - title: ''
+        hide_title: true
+        size: {w: 12, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-dragos.notification-*
+            | WHERE event.kind IN ("alert", "event")
+            | STATS notifications = COUNT(*)
+          primary:
+            field: notifications
+            label: Notifications
+      - title: ''
+        hide_title: true
+        size: {w: 12, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-dragos.notification-*
+            | WHERE event.kind IN ("alert", "event")
+            | WHERE event.severity >= 4
+            | STATS high = COUNT(*)
+          primary:
+            field: high
+            label: High severity (4–5)
+      - title: ''
+        hide_title: true
+        size: {w: 12, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-dragos.notification-*
+            | WHERE event.kind IN ("alert", "event")
+            | WHERE event.severity == 3
+            | STATS medium = COUNT(*)
+          primary:
+            field: medium
+            label: Medium severity (3)
+      - title: ''
+        hide_title: true
+        size: {w: 12, h: 5}
+        esql:
+          type: metric
+          query: |
+            FROM logs-dragos.notification-*
+            | WHERE event.kind IN ("alert", "event")
+            | STATS ips = COUNT_DISTINCT(related.ip)
+          primary:
+            field: ips
+            label: IP addresses involved
+      - title: Trends over time
+        section:
+          panels:
+            - title: Notifications over time by severity
+              description: >-
+                Dragos severity from 0 to 5: 0-1 informational, 2 low, 3 medium, 4-5 high.
+              size: {w: 48, h: 10}
+              esql:
+                type: bar
+                appearance: *xy_appearance
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE event.severity IS NOT NULL
+                  | EVAL severity = CASE(event.severity >= 4, "High (4–5)", event.severity == 3, "Medium (3)", event.severity == 2, "Low (2)", "Informational (0–1)")
+                  | STATS notifications = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), severity
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                breakdown:
+                  field: severity
+                  label: Severity
+                legend:
+                  position: bottom
+                color: *severity_colors
+            - title: Notifications over time by detection quadrant
+              description: >-
+                Only notifications that have a detection quadrant.
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                color:
+                  palette: default
+                appearance: *xy_appearance
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE rule.category IS NOT NULL
+                  | EVAL quadrant = rule.category
+                  | STATS notifications = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), quadrant
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                breakdown:
+                  field: quadrant
+                  label: Detection quadrant
+                legend:
+                  position: bottom
+            - title: Notifications over time by collection method
+              description: >-
+                REST API is the Dragos Platform REST API. Syslog CEF and Syslog key-value are notifications sent by the Dragos Platform syslog integration.
+              size: {w: 24, h: 10}
+              esql:
+                type: bar
+                color:
+                  palette: default
+                appearance: *xy_appearance
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE dragos.notification.format IS NOT NULL
+                  | EVAL method = CASE(dragos.notification.format == "api", "REST API", dragos.notification.format == "cef", "Syslog CEF", dragos.notification.format == "kv", "Syslog key-value", "-")
+                  | STATS notifications = COUNT(*) BY time = BUCKET(@timestamp, 75, ?_tstart, ?_tend), method
+                  | SORT time ASC
+                dimension:
+                  field: time
+                  data_type: date
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                breakdown:
+                  field: method
+                  label: Collection method
+                legend:
+                  position: bottom
+      - title: Notifications
+        section:
+          panels:
+            - title: Top 10 notification summaries
+              size: {w: 48, h: 16}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE rule.name IS NOT NULL
+                  | EVAL summary = rule.name
+                  | STATS notifications = COUNT(*), highest = MAX(event.severity), quadrant = VALUES(rule.category), sources = COUNT_DISTINCT(source.ip), destinations = COUNT_DISTINCT(destination.ip), last_seen = MAX(@timestamp) BY summary
+                  | EVAL quadrant = COALESCE(MV_CONCAT(quadrant, ", "), "-")
+                  | SORT notifications DESC, summary ASC
+                  | LIMIT 10
+                breakdowns:
+                  - field: summary
+                    label: Summary
+                    appearance:
+                      width: 420
+                  - field: quadrant
+                    label: Detection quadrant
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                  - field: highest
+                    label: Highest severity
+                  - field: sources
+                    label: Source IPs
+                  - field: destinations
+                    label: Destination IPs
+      - title: MITRE ATT&CK for ICS
+        section:
+          panels:
+            - title: Notifications by tactic
+              description: >-
+                Only notifications mapped to a MITRE ATT&CK for ICS tactic. A notification with several tactics is counted once for each tactic.
+              size: {w: 24, h: 16}
+              esql:
+                type: bar
+                color:
+                  palette: default
+                appearance: *xy_appearance
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE threat.tactic.name IS NOT NULL
+                  | STATS notifications = COUNT(*) BY tactic = threat.tactic.name
+                  | SORT notifications DESC, tactic ASC
+                  | LIMIT 15
+                dimension:
+                  field: tactic
+                  label: Tactic
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                legend:
+                  visible: hide
+            - title: Top 10 tactics and notification summaries
+              description: >-
+                Only notifications mapped to a MITRE ATT&CK for ICS tactic. A notification with several tactics is counted once for each tactic.
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE threat.tactic.name IS NOT NULL
+                  | WHERE rule.name IS NOT NULL
+                  | EVAL summary = rule.name
+                  | STATS notifications = COUNT(*), highest = MAX(event.severity) BY tactic = threat.tactic.name, summary
+                  | SORT notifications DESC, tactic ASC, summary ASC
+                  | LIMIT 10
+                breakdowns:
+                  - field: tactic
+                    label: Tactic
+                  - field: summary
+                    label: Summary
+                    appearance:
+                      width: 420
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                  - field: highest
+                    label: Highest severity
+      - title: Sources and destinations
+        section:
+          panels:
+            - title: Top 10 source IPs
+              description: >-
+                Only notifications that have a source IP address.
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE source.ip IS NOT NULL
+                  | WHERE source.ip IS NOT NULL
+                  | STATS notifications = COUNT(*), high = SUM(CASE(event.severity >= 4, 1, 0)), summaries = COUNT_DISTINCT(rule.name), last_seen = MAX(@timestamp) BY source.ip
+                  | SORT notifications DESC, source.ip ASC
+                  | LIMIT 10
+                breakdowns:
+                  - field: source.ip
+                    label: Source IP
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                  - field: high
+                    label: High severity
+                  - field: summaries
+                    label: Distinct summaries
+            - title: Top 10 destination IPs
+              description: >-
+                Only notifications that have a destination IP address.
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE destination.ip IS NOT NULL
+                  | WHERE destination.ip IS NOT NULL
+                  | STATS notifications = COUNT(*), high = SUM(CASE(event.severity >= 4, 1, 0)), summaries = COUNT_DISTINCT(rule.name), last_seen = MAX(@timestamp) BY destination.ip
+                  | SORT notifications DESC, destination.ip ASC
+                  | LIMIT 10
+                breakdowns:
+                  - field: destination.ip
+                    label: Destination IP
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                  - field: high
+                    label: High severity
+                  - field: summaries
+                    label: Distinct summaries
+            - title: Top 10 source assets
+              description: >-
+                Dragos assets in the source role. IP addresses and host names are shown from notifications whose source role has one asset.
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE dragos.notification.source_asset.id IS NOT NULL
+                  | WHERE dragos.notification.source_asset.id IS NOT NULL
+                  | EVAL single = MV_COUNT(dragos.notification.source_asset.id) == 1, ip = CASE(single, dragos.notification.source_asset.ip), host = CASE(single, dragos.notification.source_asset.hostname)
+                  | STATS notifications = COUNT(*), high = SUM(CASE(event.severity >= 4, 1, 0)), ips = VALUES(ip), hosts = VALUES(host), last_seen = MAX(@timestamp) BY asset = dragos.notification.source_asset.id
+                  | EVAL ips = COALESCE(MV_CONCAT(TO_STRING(ips), ", "), "-"), hosts = COALESCE(MV_CONCAT(hosts, ", "), "-")
+                  | SORT notifications DESC, asset ASC
+                  | LIMIT 10
+                breakdowns:
+                  - field: asset
+                    label: Asset ID
+                  - field: ips
+                    label: IP addresses
+                  - field: hosts
+                    label: Host names
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                  - field: high
+                    label: High severity
+            - title: Top 10 destination assets
+              description: >-
+                Dragos assets in the destination role. IP addresses and host names are shown from notifications whose destination role has one asset.
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE dragos.notification.destination_asset.id IS NOT NULL
+                  | WHERE dragos.notification.destination_asset.id IS NOT NULL
+                  | EVAL single = MV_COUNT(dragos.notification.destination_asset.id) == 1, ip = CASE(single, dragos.notification.destination_asset.ip), host = CASE(single, dragos.notification.destination_asset.hostname)
+                  | STATS notifications = COUNT(*), high = SUM(CASE(event.severity >= 4, 1, 0)), ips = VALUES(ip), hosts = VALUES(host), last_seen = MAX(@timestamp) BY asset = dragos.notification.destination_asset.id
+                  | EVAL ips = COALESCE(MV_CONCAT(TO_STRING(ips), ", "), "-"), hosts = COALESCE(MV_CONCAT(hosts, ", "), "-")
+                  | SORT notifications DESC, asset ASC
+                  | LIMIT 10
+                breakdowns:
+                  - field: asset
+                    label: Asset ID
+                  - field: ips
+                    label: IP addresses
+                  - field: hosts
+                    label: Host names
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                  - field: high
+                    label: High severity
+      - title: Details collected by the REST API
+        section:
+          panels:
+            - title: ''
+              hide_title: true
+              size: {w: 48, h: 4}
+              markdown:
+                content: >-
+                  Syslog does not send the notification state or the asset types, and the notification type and zones arrive only when the Dragos syslog template includes them. Each panel counts only the notifications that include its value.
+            - title: Notifications by state
+              description: >-
+                Only notifications that have a state, which only the REST API sends.
+              size: {w: 24, h: 16}
+              esql:
+                type: pie
+                color:
+                  palette: default
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE dragos.notification.state IS NOT NULL
+                  | EVAL state = dragos.notification.state
+                  | STATS notifications = COUNT(*) BY state
+                  | SORT notifications DESC
+                  | LIMIT 10
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                breakdowns:
+                  - field: state
+                    label: State
+                appearance:
+                  donut: medium
+                legend:
+                  visible: show
+            - title: Notifications by type
+              description: >-
+                Only notifications that have a type.
+              size: {w: 24, h: 16}
+              esql:
+                type: bar
+                color:
+                  palette: default
+                appearance: *xy_appearance
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE dragos.notification.type IS NOT NULL
+                  | EVAL type = dragos.notification.type
+                  | STATS notifications = COUNT(*) BY type
+                  | SORT notifications DESC
+                  | LIMIT 10
+                dimension:
+                  field: type
+                  label: Type
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                legend:
+                  visible: hide
+            - title: Top 10 asset types
+              description: >-
+                Types of the source and destination assets of each notification. Only notifications whose assets have a type, which only the REST API sends.
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | EVAL asset_type = MV_DEDUPE(MV_APPEND(dragos.notification.source_asset.type, dragos.notification.destination_asset.type))
+                  | WHERE asset_type IS NOT NULL
+                  | STATS notifications = COUNT(*), high = SUM(CASE(event.severity >= 4, 1, 0)) BY asset_type
+                  | SORT notifications DESC, asset_type ASC
+                  | LIMIT 10
+                breakdowns:
+                  - field: asset_type
+                    label: Asset type
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                  - field: high
+                    label: High severity
+            - title: Top 10 zones
+              description: >-
+                Dragos zones of the source and destination assets of each notification. Only notifications whose assets have a zone.
+              size: {w: 24, h: 16}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | EVAL zone = MV_DEDUPE(MV_APPEND(dragos.notification.source_asset.zone, dragos.notification.destination_asset.zone))
+                  | WHERE zone IS NOT NULL
+                  | STATS notifications = COUNT(*), high = SUM(CASE(event.severity >= 4, 1, 0)), last_seen = MAX(@timestamp) BY zone
+                  | SORT notifications DESC, zone ASC
+                  | LIMIT 10
+                breakdowns:
+                  - field: zone
+                    label: Zone
+                  - field: last_seen
+                    label: Last seen
+                metrics:
+                  - field: notifications
+                    label: Notifications
+                  - field: high
+                    label: High severity
+      - title: High-severity notifications
+        section:
+          panels:
+            - title: Latest 100 high-severity notifications
+              size: {w: 48, h: 16}
+              esql:
+                type: datatable
+                query: |
+                  FROM logs-dragos.notification-*
+                  | WHERE event.kind IN ("alert", "event")
+                  | WHERE event.severity >= 4
+                  | SORT @timestamp DESC
+                  | LIMIT 100
+                  | EVAL quadrant = COALESCE(MV_CONCAT(rule.category, ", "), "-"), tactics = COALESCE(MV_CONCAT(threat.tactic.name, ", "), "-")
+                  | EVAL source.ip = COALESCE(TO_STRING(source.ip), "-"), destination.ip = COALESCE(TO_STRING(destination.ip), "-")
+                  | EVAL method = CASE(dragos.notification.format == "api", "REST API", dragos.notification.format == "cef", "Syslog CEF", dragos.notification.format == "kv", "Syslog key-value", "-")
+                  | KEEP @timestamp, event.severity, rule.name, quadrant, tactics, source.ip, destination.ip, method, event.id
+                breakdowns:
+                  - field: '@timestamp'
+                    label: Time
+                  - field: event.severity
+                    label: Severity
+                  - field: rule.name
+                    label: Summary
+                    appearance:
+                      width: 420
+                  - field: quadrant
+                    label: Detection quadrant
+                  - field: tactics
+                    label: MITRE ATT&CK tactics
+                  - field: source.ip
+                    label: Source IP
+                  - field: destination.ip
+                    label: Destination IP
+                  - field: method
+                    label: Collection method
+                  - field: event.id
+                    label: Notification ID
+                paging:
+                  enabled: true
+                  page_size: 10

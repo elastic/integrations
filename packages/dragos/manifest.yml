@@ -1,0 +1,94 @@
+format_version: "3.6.5"
+name: dragos
+title: Dragos
+version: "0.1.0"
+source:
+  license: "Elastic-2.0"
+description: Collect notifications from the Dragos Platform with Elastic Agent.
+type: integration
+categories:
+  - security
+  - network
+conditions:
+  kibana:
+    version: "^9.4.0"
+  elastic:
+    subscription: "basic"
+icons:
+  - src: /img/dragos-logo.svg
+    title: Dragos logo
+    size: 32x32
+    type: image/svg+xml
+screenshots:
+  - src: /img/dragos-notifications-dashboard.png
+    title: Dragos notifications dashboard
+    size: 1920x4518
+    type: image/png
+policy_templates:
+  - name: dragos
+    title: Dragos notifications
+    description: Collect notifications from the Dragos Platform.
+    deployment_modes:
+      default:
+        enabled: true
+      agentless:
+        enabled: true
+        release: beta
+        organization: security
+        division: engineering
+        team: security-service-integrations
+    inputs:
+      - type: cel
+        title: Collect Dragos notifications via the Dragos Platform API
+        description: Collect Dragos notifications by polling the Dragos Platform REST API.
+        vars:
+          - name: url
+            type: url
+            title: URL
+            description: >-
+              Base URL of the Dragos Platform SiteStore, with no path, for example `https://sitestore.example.com` (on-premises) or `https://<tenant>.cxc.dragos.cloud` (Dragos-hosted).
+            required: true
+            show_user: true
+          - name: api_key_id
+            type: password
+            title: API Key ID
+            description: ID of the Dragos Platform API key. The user the key belongs to needs the `notification:read` privilege, and `notification:system:read` to also collect System notifications.
+            required: true
+            show_user: true
+            secret: true
+          - name: api_key_secret
+            type: password
+            title: API Key Secret
+            description: Secret of the Dragos Platform API key. It is shown only once, when the key is generated.
+            required: true
+            show_user: true
+            secret: true
+          - name: proxy_url
+            type: text
+            title: Proxy URL
+            description: URL to proxy connections in the form of http[s]://<user>:<password>@<server name/ip>:<port>. The user name and password must be URL encoded.
+            required: false
+            show_user: false
+          - name: ssl
+            type: yaml
+            title: SSL Configuration
+            description: >-
+              SSL configuration options for the connection to the Dragos Platform. On-premises SiteStores often use a self-signed certificate: add its CA to `certificate_authorities`. See [documentation](https://www.elastic.co/docs/reference/beats/filebeat/configuration-ssl#ssl-common-config) for details.
+            required: false
+            show_user: false
+            default: |
+              # Trust the CA that signed the SiteStore certificate (for example a self-signed SiteStore CA):
+              #certificate_authorities:
+              #  - |
+              #    -----BEGIN CERTIFICATE-----
+              #    ...
+              #    -----END CERTIFICATE-----
+      - type: tcp
+        title: Collect Dragos notifications via syslog (TCP/TLS)
+        description: Collect Dragos notifications sent by the Dragos Platform syslog integration over TCP or TLS.
+      - type: udp
+        title: Collect Dragos notifications via syslog (UDP)
+        description: Collect Dragos notifications sent by the Dragos Platform syslog integration over UDP.
+owner:
+  github: elastic/security-service-integrations
+  type: elastic

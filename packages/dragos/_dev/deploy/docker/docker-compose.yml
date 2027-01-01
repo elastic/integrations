@@ -1,0 +1,50 @@
+version: '2.3'
+services:
+  # Mock of the Dragos Platform REST API for the CEL input.
+  dragos-api:
+    image: docker.elastic.co/observability/stream:v0.25.0
+    hostname: dragos-api
+    ports:
+      - 8090
+    volumes:
+      - ./files:/files:ro
+    environment:
+      PORT: '8090'
+    command:
+      - http-server
+      - --addr=:8090
+      - --config=/files/config-notification.yml
+  # Syslog senders for the TCP, TLS and UDP inputs. Each sends every line of
+  # the four sample_logs files (15 CEF and 4 quoted key="value" notifications):
+  # - dragos-notification-cef-sentinel-template.log (10 lines): real Dragos lab
+  #   output (Oct 2024) of Dragos's Microsoft Sentinel CEF template (standard
+  #   keys + cs1-cs5). Lines 2 and 8 keep the rsyslog relay prefix
+  #   ("Oct 24 18:48:30 <relay-ip> 1 ..."); the other lines got a clean Dragos
+  #   RFC 5424 header ("<14>1 <ts> dragos dragos_syslog - - - ").
+  # - dragos-notification-cef-legacy-template.log (2 lines): real Dragos Syslog
+  #   App test messages with the legacy custom-key CEF template, one RFC 5424
+  #   (no structured-data field) and one RFC 3164.
+  # - dragos-notification-cef-recommended-template.log (3 lines): CONSTRUCTED.
+  #   The CEF template recommended in the README, filled in with values from
+  #   API notifications 5073 (Communication), 330970 (threatInfo) and
+  #   1 (System).
+  # - dragos-notification-kv-template.log (4 lines): CONSTRUCTED. Quoted
+  #   key="value" pairs with the Dragos variable names (the Dragos Syslog App
+  #   test-message layout) behind RFC 3164, relay + RFC 5424 and RFC 5424
+  #   headers and with no header. Notification IDs differ from the other files,
+  #   because a repeated event.id gets the same _id and is not indexed twice.
+  dragos-notification-tcp:
+    image: docker.elastic.co/observability/stream:v0.25.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    command: log --start-signal=SIGHUP --delay=5s --addr elastic-agent:9591 -p=tcp /sample_logs/dragos-notification-*.log
+  dragos-notification-tls:
+    image: docker.elastic.co/observability/stream:v0.25.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    command: log --start-signal=SIGHUP --delay=5s --addr elastic-agent:9592 -p=tls --insecure /sample_logs/dragos-notification-*.log
+  dragos-notification-udp:
+    image: docker.elastic.co/observability/stream:v0.25.0
+    volumes:
+      - ./sample_logs:/sample_logs:ro
+    command: log --start-signal=SIGHUP --delay=5s --addr elastic-agent:9593 -p=udp /sample_logs/dragos-notification-*.log

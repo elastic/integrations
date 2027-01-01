@@ -1,0 +1,1552 @@
+# Mock of the Dragos Platform Notification Service v2 for the CEL input.
+#
+# GET /notifications/api/v2/notification with HTTP Basic auth (API Key ID and
+# API Key Secret), filter=<FIQL>, sorts=id:a, pageSize=2, pageNumber=1.
+#
+# Request flow (test-cel-config.yml: batch_size 2, initial_interval 438000h,
+# filter type!='Baseline'):
+#   Round 1, window [now-438000h, now-lag_time). The window start is in the
+#   1900s, which tells round 1 apart from later rounds.
+#     page 1: no id filter      -> 5073, 5074 (full page)
+#     page 2: id=gt=5074        -> 5075, 5076 (full page)
+#     page 3: id=gt=5076        -> 5077 (short page, window done)
+#   Round 2, window [round 1 end, now-lag_time). The start comes from the
+#   persisted cursor, so it is in the 2000s.
+#     page 1: no id filter      -> 1, 330970 (full page)
+#     page 2: id=gt=330970      -> empty page (window done)
+#   Later rounds: no id filter  -> empty page.
+#   Expected documents: 5 + 2 = 7.
+#
+# Regression guard: a second round-1 request (window start in the 1900s again)
+# means the cursor was lost. It returns an extra record (id 999001), so the hit
+# count no longer matches.
+#
+# Records are real Dragos notifications from the Dragos-published Microsoft
+# Sentinel solution sample data, with IP addresses anonymized to RFC 5737.
+rules:
+  # Round 1, page 1. A repeat request means the cursor was reset (regression guard).
+  - path: /notifications/api/v2/notification
+    methods: ['GET']
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    query_params:
+      sorts: 'id:a'
+      pageSize: '2'
+      pageNumber: '1'
+      filter: '{filter:createdAt=ge=''19[0-9][0-9]-[^'']*'';createdAt=lt=''[^'']*'';(?:\(type!=''Baseline''\)|type!=''Baseline'')}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=UTF-8'
+        body: |-
+          {{ if eq .req_num 1 }}
+          {{ minify_json `
+          {
+            "pageNumber": 1,
+            "pageSize": 2,
+            "sorts": [
+              {
+                "field": "id",
+                "descending": false
+              }
+            ],
+            "totalCount": 5,
+            "totalPages": 3,
+            "content": [
+              {
+                "type": "Communication",
+                "source": "8c087f64-9760-41d7-a4a5-46bcb3398fec",
+                "summary": "Telnet Traffic",
+                "content": "Telnet traffic from 192.0.2.11 (asset 89) to 192.0.2.12:N/A (asset 380).",
+                "severity": 0,
+                "id": 5073,
+                "createdAt": "2024-09-05T14:17:24Z",
+                "reviewed": false,
+                "retained": false,
+                "state": "UNRESOLVED",
+                "detectorId": "7159fbcc-666a-4237-8a60-d4781745cbeb",
+                "occurredAt": "2024-09-05T14:11:38Z",
+                "firstSeenAt": "2024-09-05T14:11:38Z",
+                "lastSeenAt": "2024-09-05T14:11:38Z",
+                "collectors": [
+                  {
+                    "sensorId": "833e284b-7853-4741-8607-dcf9c224b764",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  },
+                  {
+                    "sensorId": "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  }
+                ],
+                "analyticEventId": "905810b6f216a28de47f0f8711d8872c",
+                "analyticEventIndex": "tags_v2",
+                "sourceIndex": "pipeline",
+                "sourceIdField": "uuid",
+                "sourceIds": [
+                  "8c087f64-9760-41d7-a4a5-46bcb3398fec"
+                ],
+                "assets": [
+                  {
+                    "id": 89,
+                    "enriched": true,
+                    "directionalities": [
+                      "source"
+                    ],
+                    "attributes": {
+                      "host.name": "Asset 89",
+                      "observed.host.last_seen": "2024-09-05T14:13:38.434Z",
+                      "host.last_seen": "2024-09-05T14:12:32.41Z",
+                      "host.id": "89",
+                      "host.address_id": [
+                        90,
+                        4913,
+                        12645
+                      ],
+                      "host.mac": [
+                        "00:00:5E:00:53:A1"
+                      ],
+                      "host.ip": [
+                        "192.0.2.11"
+                      ],
+                      "host.hostname": [
+                        "sel_rtac_1cfg"
+                      ],
+                      "host.domain": [],
+                      "host.zone.id": 1,
+                      "host.zone_id": 1,
+                      "observed.host.zone.id": 1,
+                      "observed.host.zone_id": 1,
+                      "observed.zoneId": 1,
+                      "related.network": [
+                        "0cf179fd-3982-4565-8b47-ea67ec1c1fc0"
+                      ],
+                      "related.observer": [
+                        "833e284b-7853-4741-8607-dcf9c224b764",
+                        "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                        "26c39edc-102d-4cd4-a415-4ccfd7f6376c"
+                      ],
+                      "zoneId": 1,
+                      "observed.host.is_ot": true,
+                      "observed.labels.AttributesLastObservedDate": "2024-09-05",
+                      "observed.labels.VLAN": "666",
+                      "observed.labels.macVendorShort": "Schweitz",
+                      "observed.tags": [
+                        "DNP3 Master",
+                        "OT"
+                      ],
+                      "host.is_ot": true,
+                      "labels.AttributesLastObservedDate": "2024-09-05",
+                      "labels.VLAN": "666",
+                      "labels.macVendorShort": "Schweitz",
+                      "tags": [
+                        "DNP3 Master",
+                        "OT"
+                      ],
+                      "observed.host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "observed.labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "observed.labels.hardware.fidelity": 0,
+                      "observed.labels.zone_name": "RFC1918",
+                      "labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "labels.hardware.fidelity": 0,
+                      "labels.zone_name": "RFC1918",
+                      "observed.host.class": "Intelligent Electronic Device",
+                      "observed.host.pera_level": 0.0,
+                      "observed.host.type": "Protective Relay",
+                      "observed.labels.goose_reference_identity": "SEL_RTAC_1CFG/LLN0$GO$NewGOOSEMessage",
+                      "host.class": "Intelligent Electronic Device",
+                      "host.pera_level": 0.0,
+                      "host.type": "Protective Relay",
+                      "labels.goose_reference_identity": "SEL_RTAC_1CFG/LLN0$GO$NewGOOSEMessage"
+                    },
+                    "createdAt": "2024-08-29T17:58:32.74Z",
+                    "addresses": [
+                      {
+                        "id": 90,
+                        "type": "MAC",
+                        "value": "00:00:5E:00:53:A1",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T17:59:06.423Z"
+                      },
+                      {
+                        "id": 4913,
+                        "type": "IP",
+                        "value": "192.0.2.11",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T18:03:36.812Z"
+                      },
+                      {
+                        "id": 12645,
+                        "type": "HOSTNAME",
+                        "value": "sel_rtac_1cfg",
+                        "createdAt": "2024-09-05T01:49:25.451Z"
+                      }
+                    ]
+                  },
+                  {
+                    "id": 380,
+                    "enriched": true,
+                    "directionalities": [
+                      "destination"
+                    ],
+                    "attributes": {
+                      "host.name": "Asset 380",
+                      "observed.host.last_seen": "2024-09-05T14:13:46.949Z",
+                      "host.last_seen": "2024-09-05T14:08:46.413Z",
+                      "host.id": "380",
+                      "host.address_id": [
+                        390,
+                        4666
+                      ],
+                      "host.mac": [
+                        "00:00:5E:00:53:B2"
+                      ],
+                      "host.ip": [
+                        "192.0.2.12"
+                      ],
+                      "host.hostname": [],
+                      "host.domain": [],
+                      "host.zone.id": 1,
+                      "host.zone_id": 1,
+                      "observed.host.zone.id": 1,
+                      "observed.host.zone_id": 1,
+                      "observed.zoneId": 1,
+                      "related.network": [
+                        "0cf179fd-3982-4565-8b47-ea67ec1c1fc0"
+                      ],
+                      "related.observer": [
+                        "833e284b-7853-4741-8607-dcf9c224b764",
+                        "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                        "26c39edc-102d-4cd4-a415-4ccfd7f6376c"
+                      ],
+                      "zoneId": 1,
+                      "observed.host.is_ot": true,
+                      "observed.labels.AttributesLastObservedDate": "2024-09-05",
+                      "observed.labels.VLAN": "777",
+                      "observed.labels.macVendorShort": "Schweitz",
+                      "observed.tags": [
+                        "Controller",
+                        "OT",
+                        "Telnet",
+                        "Remote Terminal Unit",
+                        "DNP3 Outstation Device",
+                        "Field Device"
+                      ],
+                      "host.is_ot": true,
+                      "labels.AttributesLastObservedDate": "2024-09-05",
+                      "labels.VLAN": "777",
+                      "labels.macVendorShort": "Schweitz",
+                      "tags": [
+                        "Controller",
+                        "OT",
+                        "Telnet",
+                        "Remote Terminal Unit",
+                        "DNP3 Outstation Device",
+                        "Field Device"
+                      ],
+                      "observed.host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "observed.labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "observed.labels.hardware.fidelity": 0,
+                      "observed.labels.zone_name": "RFC1918",
+                      "labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "labels.hardware.fidelity": 0,
+                      "labels.zone_name": "RFC1918",
+                      "observed.host.class": "Controller",
+                      "observed.host.pera_level": 1.0,
+                      "observed.host.type": "Remote Terminal Unit",
+                      "host.class": "Controller",
+                      "host.pera_level": 1.0,
+                      "host.type": "Remote Terminal Unit"
+                    },
+                    "createdAt": "2024-08-29T17:58:32.705Z",
+                    "addresses": [
+                      {
+                        "id": 390,
+                        "type": "MAC",
+                        "value": "00:00:5E:00:53:B2",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T17:59:07.763Z"
+                      },
+                      {
+                        "id": 4666,
+                        "type": "IP",
+                        "value": "192.0.2.12",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T18:02:36.379Z"
+                      }
+                    ]
+                  }
+                ],
+                "count": 1,
+                "matchedRuleIds": []
+              },
+              {
+                "type": "Communication",
+                "source": "3ca25030-281a-4f03-883d-c9ec0ccd72a1",
+                "summary": "Telnet Traffic",
+                "content": "Telnet traffic from 192.0.2.13 (asset 9489) to 192.0.2.11:N/A (asset 89).",
+                "severity": 0,
+                "id": 5074,
+                "createdAt": "2024-09-05T14:17:24Z",
+                "reviewed": false,
+                "retained": false,
+                "state": "UNRESOLVED",
+                "detectorId": "7159fbcc-666a-4237-8a60-d4781745cbeb",
+                "occurredAt": "2024-09-05T14:10:06Z",
+                "firstSeenAt": "2024-09-05T14:10:06Z",
+                "lastSeenAt": "2024-09-05T14:10:06Z",
+                "collectors": [
+                  {
+                    "sensorId": "833e284b-7853-4741-8607-dcf9c224b764",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  },
+                  {
+                    "sensorId": "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  }
+                ],
+                "analyticEventId": "9949deded13a50fed2d901f3cfd2c28e",
+                "analyticEventIndex": "tags_v2",
+                "sourceIndex": "pipeline",
+                "sourceIdField": "uuid",
+                "sourceIds": [
+                  "3ca25030-281a-4f03-883d-c9ec0ccd72a1"
+                ],
+                "assets": [
+                  {
+                    "id": 89,
+                    "enriched": true,
+                    "directionalities": [
+                      "destination"
+                    ],
+                    "attributes": {
+                      "host.name": "Asset 89",
+                      "observed.host.last_seen": "2024-09-05T14:13:38.434Z",
+                      "host.last_seen": "2024-09-05T14:12:32.41Z",
+                      "host.id": "89",
+                      "host.address_id": [
+                        90,
+                        4913,
+                        12645
+                      ],
+                      "host.mac": [
+                        "00:00:5E:00:53:A1"
+                      ],
+                      "host.ip": [
+                        "192.0.2.11"
+                      ],
+                      "host.hostname": [
+                        "sel_rtac_1cfg"
+                      ],
+                      "host.domain": [],
+                      "host.zone.id": 1,
+                      "host.zone_id": 1,
+                      "observed.host.zone.id": 1,
+                      "observed.host.zone_id": 1,
+                      "observed.zoneId": 1,
+                      "related.network": [
+                        "0cf179fd-3982-4565-8b47-ea67ec1c1fc0"
+                      ],
+                      "related.observer": [
+                        "833e284b-7853-4741-8607-dcf9c224b764",
+                        "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                        "26c39edc-102d-4cd4-a415-4ccfd7f6376c"
+                      ],
+                      "zoneId": 1,
+                      "observed.host.is_ot": true,
+                      "observed.labels.AttributesLastObservedDate": "2024-09-05",
+                      "observed.labels.VLAN": "666",
+                      "observed.labels.macVendorShort": "Schweitz",
+                      "observed.tags": [
+                        "DNP3 Master",
+                        "OT"
+                      ],
+                      "host.is_ot": true,
+                      "labels.AttributesLastObservedDate": "2024-09-05",
+                      "labels.VLAN": "666",
+                      "labels.macVendorShort": "Schweitz",
+                      "tags": [
+                        "DNP3 Master",
+                        "OT"
+                      ],
+                      "observed.host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "observed.labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "observed.labels.hardware.fidelity": 0,
+                      "observed.labels.zone_name": "RFC1918",
+                      "labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "labels.hardware.fidelity": 0,
+                      "labels.zone_name": "RFC1918",
+                      "observed.host.class": "Intelligent Electronic Device",
+                      "observed.host.pera_level": 0.0,
+                      "observed.host.type": "Protective Relay",
+                      "observed.labels.goose_reference_identity": "SEL_RTAC_1CFG/LLN0$GO$NewGOOSEMessage",
+                      "host.class": "Intelligent Electronic Device",
+                      "host.pera_level": 0.0,
+                      "host.type": "Protective Relay",
+                      "labels.goose_reference_identity": "SEL_RTAC_1CFG/LLN0$GO$NewGOOSEMessage"
+                    },
+                    "createdAt": "2024-08-29T17:58:32.74Z",
+                    "addresses": [
+                      {
+                        "id": 90,
+                        "type": "MAC",
+                        "value": "00:00:5E:00:53:A1",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T17:59:06.423Z"
+                      },
+                      {
+                        "id": 4913,
+                        "type": "IP",
+                        "value": "192.0.2.11",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T18:03:36.812Z"
+                      },
+                      {
+                        "id": 12645,
+                        "type": "HOSTNAME",
+                        "value": "sel_rtac_1cfg",
+                        "createdAt": "2024-09-05T01:49:25.451Z"
+                      }
+                    ]
+                  },
+                  {
+                    "id": 9489,
+                    "enriched": true,
+                    "directionalities": [
+                      "source"
+                    ],
+                    "attributes": {
+                      "host.name": "Asset 9489",
+                      "observed.host.last_seen": "2024-09-05T14:12:32.412Z",
+                      "host.last_seen": "2024-09-05T14:12:32.412Z",
+                      "host.id": "9489",
+                      "host.address_id": [
+                        11176
+                      ],
+                      "host.mac": [],
+                      "host.ip": [
+                        "192.0.2.13"
+                      ],
+                      "host.hostname": [],
+                      "host.domain": [],
+                      "host.zone.id": 1,
+                      "host.zone_id": 1,
+                      "observed.host.zone.id": 1,
+                      "observed.host.zone_id": 1,
+                      "observed.zoneId": 1,
+                      "related.network": [
+                        "0cf179fd-3982-4565-8b47-ea67ec1c1fc0"
+                      ],
+                      "related.observer": [
+                        "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                        "26c39edc-102d-4cd4-a415-4ccfd7f6376c"
+                      ],
+                      "zoneId": 1,
+                      "observed.host.class": "Controller",
+                      "observed.host.is_ot": true,
+                      "observed.host.pera_level": 1.0,
+                      "observed.host.type": "Remote Terminal Unit",
+                      "observed.labels.AttributesLastObservedDate": "2024-09-05",
+                      "observed.tags": [
+                        "Controller",
+                        "OT",
+                        "Telnet",
+                        "Remote Terminal Unit",
+                        "DNP3 Outstation Device",
+                        "Field Device"
+                      ],
+                      "host.class": "Controller",
+                      "host.is_ot": true,
+                      "host.pera_level": 1.0,
+                      "host.type": "Remote Terminal Unit",
+                      "labels.AttributesLastObservedDate": "2024-09-05",
+                      "tags": [
+                        "Controller",
+                        "OT",
+                        "Telnet",
+                        "Remote Terminal Unit",
+                        "DNP3 Outstation Device",
+                        "Field Device"
+                      ]
+                    },
+                    "createdAt": "2024-09-05T01:30:49.491Z",
+                    "addresses": [
+                      {
+                        "id": 11176,
+                        "type": "IP",
+                        "value": "192.0.2.13",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-09-05T01:33:50.454Z"
+                      }
+                    ]
+                  }
+                ],
+                "count": 1,
+                "matchedRuleIds": []
+              }
+            ]
+          }
+          ` }}
+          {{ else }}
+          {{ minify_json `
+          {
+            "pageNumber": 1,
+            "pageSize": 2,
+            "sorts": [
+              {
+                "field": "id",
+                "descending": false
+              }
+            ],
+            "totalCount": 1,
+            "totalPages": 1,
+            "content": [
+              {
+                "type": "Communication",
+                "source": "Mock regression guard",
+                "summary": "Mock regression guard: cursor was reset to initial_interval",
+                "content": "The CEL program requested the first window again instead of resuming from the persisted cursor.",
+                "severity": 0,
+                "id": 999001,
+                "createdAt": "2024-09-05T14:17:24Z",
+                "reviewed": false,
+                "retained": false,
+                "state": "UNRESOLVED",
+                "assets": [],
+                "count": 1,
+                "matchedRuleIds": []
+              }
+            ]
+          }
+          ` }}
+          {{ end }}
+  # Round 1, page 2.
+  - path: /notifications/api/v2/notification
+    methods: ['GET']
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    query_params:
+      sorts: 'id:a'
+      pageSize: '2'
+      pageNumber: '1'
+      filter: '{filter:createdAt=ge=''19[0-9][0-9]-[^'']*'';createdAt=lt=''[^'']*'';(?:id=gt=5074;\(type!=''Baseline''\)|type!=''Baseline'';id=gt=5074)}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=UTF-8'
+        body: |-
+          {{ minify_json `
+          {
+            "pageNumber": 1,
+            "pageSize": 2,
+            "sorts": [
+              {
+                "field": "id",
+                "descending": false
+              }
+            ],
+            "totalCount": 3,
+            "totalPages": 2,
+            "content": [
+              {
+                "type": "Communication",
+                "source": "018d3828-71a1-4d2a-9dda-9df874979c63",
+                "summary": "Telnet Traffic",
+                "content": "Telnet traffic from 192.0.2.14 (asset 9950) to 192.0.2.11:N/A (asset 89).",
+                "severity": 0,
+                "id": 5075,
+                "createdAt": "2024-09-05T14:17:24Z",
+                "reviewed": false,
+                "retained": false,
+                "state": "UNRESOLVED",
+                "detectorId": "7159fbcc-666a-4237-8a60-d4781745cbeb",
+                "occurredAt": "2024-09-05T14:07:57Z",
+                "firstSeenAt": "2024-09-05T14:07:57Z",
+                "lastSeenAt": "2024-09-05T14:07:57Z",
+                "collectors": [
+                  {
+                    "sensorId": "833e284b-7853-4741-8607-dcf9c224b764",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  },
+                  {
+                    "sensorId": "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  }
+                ],
+                "analyticEventId": "8fc2c0a380e6ac3176dbc48589d68bf8",
+                "analyticEventIndex": "tags_v2",
+                "sourceIndex": "pipeline",
+                "sourceIdField": "uuid",
+                "sourceIds": [
+                  "018d3828-71a1-4d2a-9dda-9df874979c63"
+                ],
+                "assets": [
+                  {
+                    "id": 89,
+                    "enriched": true,
+                    "directionalities": [
+                      "destination"
+                    ],
+                    "attributes": {
+                      "host.name": "Asset 89",
+                      "observed.host.last_seen": "2024-09-05T14:13:38.434Z",
+                      "host.last_seen": "2024-09-05T14:12:32.41Z",
+                      "host.id": "89",
+                      "host.address_id": [
+                        90,
+                        4913,
+                        12645
+                      ],
+                      "host.mac": [
+                        "00:00:5E:00:53:A1"
+                      ],
+                      "host.ip": [
+                        "192.0.2.11"
+                      ],
+                      "host.hostname": [
+                        "sel_rtac_1cfg"
+                      ],
+                      "host.domain": [],
+                      "host.zone.id": 1,
+                      "host.zone_id": 1,
+                      "observed.host.zone.id": 1,
+                      "observed.host.zone_id": 1,
+                      "observed.zoneId": 1,
+                      "related.network": [
+                        "0cf179fd-3982-4565-8b47-ea67ec1c1fc0"
+                      ],
+                      "related.observer": [
+                        "833e284b-7853-4741-8607-dcf9c224b764",
+                        "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                        "26c39edc-102d-4cd4-a415-4ccfd7f6376c"
+                      ],
+                      "zoneId": 1,
+                      "observed.host.is_ot": true,
+                      "observed.labels.AttributesLastObservedDate": "2024-09-05",
+                      "observed.labels.VLAN": "666",
+                      "observed.labels.macVendorShort": "Schweitz",
+                      "observed.tags": [
+                        "DNP3 Master",
+                        "OT"
+                      ],
+                      "host.is_ot": true,
+                      "labels.AttributesLastObservedDate": "2024-09-05",
+                      "labels.VLAN": "666",
+                      "labels.macVendorShort": "Schweitz",
+                      "tags": [
+                        "DNP3 Master",
+                        "OT"
+                      ],
+                      "observed.host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "observed.labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "observed.labels.hardware.fidelity": 0,
+                      "observed.labels.zone_name": "RFC1918",
+                      "labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "labels.hardware.fidelity": 0,
+                      "labels.zone_name": "RFC1918",
+                      "observed.host.class": "Intelligent Electronic Device",
+                      "observed.host.pera_level": 0.0,
+                      "observed.host.type": "Protective Relay",
+                      "observed.labels.goose_reference_identity": "SEL_RTAC_1CFG/LLN0$GO$NewGOOSEMessage",
+                      "host.class": "Intelligent Electronic Device",
+                      "host.pera_level": 0.0,
+                      "host.type": "Protective Relay",
+                      "labels.goose_reference_identity": "SEL_RTAC_1CFG/LLN0$GO$NewGOOSEMessage"
+                    },
+                    "createdAt": "2024-08-29T17:58:32.74Z",
+                    "addresses": [
+                      {
+                        "id": 90,
+                        "type": "MAC",
+                        "value": "00:00:5E:00:53:A1",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T17:59:06.423Z"
+                      },
+                      {
+                        "id": 4913,
+                        "type": "IP",
+                        "value": "192.0.2.11",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T18:03:36.812Z"
+                      },
+                      {
+                        "id": 12645,
+                        "type": "HOSTNAME",
+                        "value": "sel_rtac_1cfg",
+                        "createdAt": "2024-09-05T01:49:25.451Z"
+                      }
+                    ]
+                  },
+                  {
+                    "id": 9950,
+                    "enriched": true,
+                    "directionalities": [
+                      "source"
+                    ],
+                    "attributes": {
+                      "host.name": "Asset 9950",
+                      "observed.host.last_seen": "2024-09-05T14:13:38.436Z",
+                      "host.last_seen": "2024-09-05T14:10:29.908Z",
+                      "host.id": "9950",
+                      "host.address_id": [
+                        11630
+                      ],
+                      "host.mac": [],
+                      "host.ip": [
+                        "192.0.2.14"
+                      ],
+                      "host.hostname": [],
+                      "host.domain": [],
+                      "host.zone.id": 1,
+                      "host.zone_id": 1,
+                      "observed.host.zone.id": 1,
+                      "observed.host.zone_id": 1,
+                      "observed.zoneId": 1,
+                      "related.network": [
+                        "0cf179fd-3982-4565-8b47-ea67ec1c1fc0"
+                      ],
+                      "related.observer": [
+                        "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                        "26c39edc-102d-4cd4-a415-4ccfd7f6376c"
+                      ],
+                      "zoneId": 1,
+                      "observed.host.class": "Controller",
+                      "observed.host.is_ot": true,
+                      "observed.host.pera_level": 1.0,
+                      "observed.host.type": "Remote Terminal Unit",
+                      "observed.labels.AttributesLastObservedDate": "2024-09-05",
+                      "observed.tags": [
+                        "Controller",
+                        "OT",
+                        "Telnet",
+                        "Remote Terminal Unit",
+                        "DNP3 Outstation Device",
+                        "Field Device"
+                      ],
+                      "host.class": "Controller",
+                      "host.is_ot": true,
+                      "host.pera_level": 1.0,
+                      "host.type": "Remote Terminal Unit",
+                      "labels.AttributesLastObservedDate": "2024-09-05",
+                      "tags": [
+                        "Controller",
+                        "OT",
+                        "Telnet",
+                        "Remote Terminal Unit",
+                        "DNP3 Outstation Device",
+                        "Field Device"
+                      ]
+                    },
+                    "createdAt": "2024-09-05T01:30:49.437Z",
+                    "addresses": [
+                      {
+                        "id": 11630,
+                        "type": "IP",
+                        "value": "192.0.2.14",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-09-05T01:34:49.775Z"
+                      }
+                    ]
+                  }
+                ],
+                "count": 1,
+                "matchedRuleIds": []
+              },
+              {
+                "type": "Communication",
+                "source": "a2daf511-0c87-4f97-9b84-98888e088019",
+                "summary": "Telnet Traffic",
+                "content": "Telnet traffic from 192.0.2.11 (asset 89) to 192.0.2.15:N/A (asset 10150).",
+                "severity": 0,
+                "id": 5076,
+                "createdAt": "2024-09-05T14:17:24Z",
+                "reviewed": false,
+                "retained": false,
+                "state": "UNRESOLVED",
+                "detectorId": "7159fbcc-666a-4237-8a60-d4781745cbeb",
+                "occurredAt": "2024-09-05T14:09:57Z",
+                "firstSeenAt": "2024-09-05T14:09:57Z",
+                "lastSeenAt": "2024-09-05T14:09:57Z",
+                "collectors": [
+                  {
+                    "sensorId": "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  },
+                  {
+                    "sensorId": "833e284b-7853-4741-8607-dcf9c224b764",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  }
+                ],
+                "analyticEventId": "16f758f3ad36b13c3d6790c7dc069fd0",
+                "analyticEventIndex": "tags_v2",
+                "sourceIndex": "pipeline",
+                "sourceIdField": "uuid",
+                "sourceIds": [
+                  "a2daf511-0c87-4f97-9b84-98888e088019"
+                ],
+                "assets": [
+                  {
+                    "id": 10150,
+                    "enriched": true,
+                    "directionalities": [
+                      "destination"
+                    ],
+                    "attributes": {
+                      "host.name": "Asset 10150",
+                      "observed.host.last_seen": "2024-09-05T14:14:40.419Z",
+                      "host.last_seen": "2024-09-05T14:08:42.701Z",
+                      "host.id": "10150",
+                      "host.address_id": [
+                        11874
+                      ],
+                      "host.mac": [],
+                      "host.ip": [
+                        "192.0.2.15"
+                      ],
+                      "host.hostname": [],
+                      "host.domain": [],
+                      "host.zone.id": 1,
+                      "host.zone_id": 1,
+                      "observed.host.zone.id": 1,
+                      "observed.host.zone_id": 1,
+                      "observed.zoneId": 1,
+                      "related.network": [
+                        "0cf179fd-3982-4565-8b47-ea67ec1c1fc0"
+                      ],
+                      "related.observer": [
+                        "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                        "26c39edc-102d-4cd4-a415-4ccfd7f6376c"
+                      ],
+                      "zoneId": 1,
+                      "observed.host.class": "Controller",
+                      "observed.host.is_ot": true,
+                      "observed.host.pera_level": 1.0,
+                      "observed.host.type": "Remote Terminal Unit",
+                      "observed.labels.AttributesLastObservedDate": "2024-09-05",
+                      "observed.tags": [
+                        "Controller",
+                        "OT",
+                        "Telnet",
+                        "Remote Terminal Unit",
+                        "DNP3 Outstation Device",
+                        "Field Device"
+                      ],
+                      "host.class": "Controller",
+                      "host.is_ot": true,
+                      "host.pera_level": 1.0,
+                      "host.type": "Remote Terminal Unit",
+                      "labels.AttributesLastObservedDate": "2024-09-05",
+                      "tags": [
+                        "Controller",
+                        "OT",
+                        "Telnet",
+                        "Remote Terminal Unit",
+                        "DNP3 Outstation Device",
+                        "Field Device"
+                      ]
+                    },
+                    "createdAt": "2024-09-05T01:30:49.098Z",
+                    "addresses": [
+                      {
+                        "id": 11874,
+                        "type": "IP",
+                        "value": "192.0.2.15",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-09-05T01:35:52.671Z"
+                      }
+                    ]
+                  },
+                  {
+                    "id": 89,
+                    "enriched": true,
+                    "directionalities": [
+                      "source"
+                    ],
+                    "attributes": {
+                      "host.name": "Asset 89",
+                      "observed.host.last_seen": "2024-09-05T14:13:38.434Z",
+                      "host.last_seen": "2024-09-05T14:12:32.41Z",
+                      "host.id": "89",
+                      "host.address_id": [
+                        90,
+                        4913,
+                        12645
+                      ],
+                      "host.mac": [
+                        "00:00:5E:00:53:A1"
+                      ],
+                      "host.ip": [
+                        "192.0.2.11"
+                      ],
+                      "host.hostname": [
+                        "sel_rtac_1cfg"
+                      ],
+                      "host.domain": [],
+                      "host.zone.id": 1,
+                      "host.zone_id": 1,
+                      "observed.host.zone.id": 1,
+                      "observed.host.zone_id": 1,
+                      "observed.zoneId": 1,
+                      "related.network": [
+                        "0cf179fd-3982-4565-8b47-ea67ec1c1fc0"
+                      ],
+                      "related.observer": [
+                        "833e284b-7853-4741-8607-dcf9c224b764",
+                        "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                        "26c39edc-102d-4cd4-a415-4ccfd7f6376c"
+                      ],
+                      "zoneId": 1,
+                      "observed.host.is_ot": true,
+                      "observed.labels.AttributesLastObservedDate": "2024-09-05",
+                      "observed.labels.VLAN": "666",
+                      "observed.labels.macVendorShort": "Schweitz",
+                      "observed.tags": [
+                        "DNP3 Master",
+                        "OT"
+                      ],
+                      "host.is_ot": true,
+                      "labels.AttributesLastObservedDate": "2024-09-05",
+                      "labels.VLAN": "666",
+                      "labels.macVendorShort": "Schweitz",
+                      "tags": [
+                        "DNP3 Master",
+                        "OT"
+                      ],
+                      "observed.host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "observed.labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "observed.labels.hardware.fidelity": 0,
+                      "observed.labels.zone_name": "RFC1918",
+                      "labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "labels.hardware.fidelity": 0,
+                      "labels.zone_name": "RFC1918",
+                      "observed.host.class": "Intelligent Electronic Device",
+                      "observed.host.pera_level": 0.0,
+                      "observed.host.type": "Protective Relay",
+                      "observed.labels.goose_reference_identity": "SEL_RTAC_1CFG/LLN0$GO$NewGOOSEMessage",
+                      "host.class": "Intelligent Electronic Device",
+                      "host.pera_level": 0.0,
+                      "host.type": "Protective Relay",
+                      "labels.goose_reference_identity": "SEL_RTAC_1CFG/LLN0$GO$NewGOOSEMessage"
+                    },
+                    "createdAt": "2024-08-29T17:58:32.74Z",
+                    "addresses": [
+                      {
+                        "id": 90,
+                        "type": "MAC",
+                        "value": "00:00:5E:00:53:A1",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T17:59:06.423Z"
+                      },
+                      {
+                        "id": 4913,
+                        "type": "IP",
+                        "value": "192.0.2.11",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T18:03:36.812Z"
+                      },
+                      {
+                        "id": 12645,
+                        "type": "HOSTNAME",
+                        "value": "sel_rtac_1cfg",
+                        "createdAt": "2024-09-05T01:49:25.451Z"
+                      }
+                    ]
+                  }
+                ],
+                "count": 1,
+                "matchedRuleIds": []
+              }
+            ]
+          }
+          ` }}
+  # Round 1, page 3: short page, the window is done.
+  - path: /notifications/api/v2/notification
+    methods: ['GET']
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    query_params:
+      sorts: 'id:a'
+      pageSize: '2'
+      pageNumber: '1'
+      filter: '{filter:createdAt=ge=''19[0-9][0-9]-[^'']*'';createdAt=lt=''[^'']*'';(?:id=gt=5076;\(type!=''Baseline''\)|type!=''Baseline'';id=gt=5076)}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=UTF-8'
+        body: |-
+          {{ minify_json `
+          {
+            "pageNumber": 1,
+            "pageSize": 2,
+            "sorts": [
+              {
+                "field": "id",
+                "descending": false
+              }
+            ],
+            "totalCount": 1,
+            "totalPages": 1,
+            "content": [
+              {
+                "type": "Communication",
+                "source": "0c6f0436-8c8c-4d57-a195-1757929a4680",
+                "summary": "Telnet Traffic",
+                "content": "Telnet traffic from 192.0.2.12 (asset 380) to 192.0.2.11:N/A (asset 89).",
+                "severity": 0,
+                "id": 5077,
+                "createdAt": "2024-09-05T14:17:24Z",
+                "reviewed": false,
+                "retained": false,
+                "state": "UNRESOLVED",
+                "detectorId": "7159fbcc-666a-4237-8a60-d4781745cbeb",
+                "occurredAt": "2024-09-05T14:11:38Z",
+                "firstSeenAt": "2024-09-05T14:11:38Z",
+                "lastSeenAt": "2024-09-05T14:11:38Z",
+                "collectors": [
+                  {
+                    "sensorId": "833e284b-7853-4741-8607-dcf9c224b764",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  },
+                  {
+                    "sensorId": "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  }
+                ],
+                "analyticEventId": "4a15ded90c1dfdbf8a38a7dcc074c661",
+                "analyticEventIndex": "tags_v2",
+                "sourceIndex": "pipeline",
+                "sourceIdField": "uuid",
+                "sourceIds": [
+                  "0c6f0436-8c8c-4d57-a195-1757929a4680"
+                ],
+                "assets": [
+                  {
+                    "id": 89,
+                    "enriched": true,
+                    "directionalities": [
+                      "destination"
+                    ],
+                    "attributes": {
+                      "host.name": "Asset 89",
+                      "observed.host.last_seen": "2024-09-05T14:13:38.434Z",
+                      "host.last_seen": "2024-09-05T14:12:32.41Z",
+                      "host.id": "89",
+                      "host.address_id": [
+                        90,
+                        4913,
+                        12645
+                      ],
+                      "host.mac": [
+                        "00:00:5E:00:53:A1"
+                      ],
+                      "host.ip": [
+                        "192.0.2.11"
+                      ],
+                      "host.hostname": [
+                        "sel_rtac_1cfg"
+                      ],
+                      "host.domain": [],
+                      "host.zone.id": 1,
+                      "host.zone_id": 1,
+                      "observed.host.zone.id": 1,
+                      "observed.host.zone_id": 1,
+                      "observed.zoneId": 1,
+                      "related.network": [
+                        "0cf179fd-3982-4565-8b47-ea67ec1c1fc0"
+                      ],
+                      "related.observer": [
+                        "833e284b-7853-4741-8607-dcf9c224b764",
+                        "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                        "26c39edc-102d-4cd4-a415-4ccfd7f6376c"
+                      ],
+                      "zoneId": 1,
+                      "observed.host.is_ot": true,
+                      "observed.labels.AttributesLastObservedDate": "2024-09-05",
+                      "observed.labels.VLAN": "666",
+                      "observed.labels.macVendorShort": "Schweitz",
+                      "observed.tags": [
+                        "DNP3 Master",
+                        "OT"
+                      ],
+                      "host.is_ot": true,
+                      "labels.AttributesLastObservedDate": "2024-09-05",
+                      "labels.VLAN": "666",
+                      "labels.macVendorShort": "Schweitz",
+                      "tags": [
+                        "DNP3 Master",
+                        "OT"
+                      ],
+                      "observed.host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "observed.labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "observed.labels.hardware.fidelity": 0,
+                      "observed.labels.zone_name": "RFC1918",
+                      "labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "labels.hardware.fidelity": 0,
+                      "labels.zone_name": "RFC1918",
+                      "observed.host.class": "Intelligent Electronic Device",
+                      "observed.host.pera_level": 0.0,
+                      "observed.host.type": "Protective Relay",
+                      "observed.labels.goose_reference_identity": "SEL_RTAC_1CFG/LLN0$GO$NewGOOSEMessage",
+                      "host.class": "Intelligent Electronic Device",
+                      "host.pera_level": 0.0,
+                      "host.type": "Protective Relay",
+                      "labels.goose_reference_identity": "SEL_RTAC_1CFG/LLN0$GO$NewGOOSEMessage"
+                    },
+                    "createdAt": "2024-08-29T17:58:32.74Z",
+                    "addresses": [
+                      {
+                        "id": 90,
+                        "type": "MAC",
+                        "value": "00:00:5E:00:53:A1",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T17:59:06.423Z"
+                      },
+                      {
+                        "id": 4913,
+                        "type": "IP",
+                        "value": "192.0.2.11",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T18:03:36.812Z"
+                      },
+                      {
+                        "id": 12645,
+                        "type": "HOSTNAME",
+                        "value": "sel_rtac_1cfg",
+                        "createdAt": "2024-09-05T01:49:25.451Z"
+                      }
+                    ]
+                  },
+                  {
+                    "id": 380,
+                    "enriched": true,
+                    "directionalities": [
+                      "source"
+                    ],
+                    "attributes": {
+                      "host.name": "Asset 380",
+                      "observed.host.last_seen": "2024-09-05T14:13:46.949Z",
+                      "host.last_seen": "2024-09-05T14:08:46.413Z",
+                      "host.id": "380",
+                      "host.address_id": [
+                        390,
+                        4666
+                      ],
+                      "host.mac": [
+                        "00:00:5E:00:53:B2"
+                      ],
+                      "host.ip": [
+                        "192.0.2.12"
+                      ],
+                      "host.hostname": [],
+                      "host.domain": [],
+                      "host.zone.id": 1,
+                      "host.zone_id": 1,
+                      "observed.host.zone.id": 1,
+                      "observed.host.zone_id": 1,
+                      "observed.zoneId": 1,
+                      "related.network": [
+                        "0cf179fd-3982-4565-8b47-ea67ec1c1fc0"
+                      ],
+                      "related.observer": [
+                        "833e284b-7853-4741-8607-dcf9c224b764",
+                        "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                        "26c39edc-102d-4cd4-a415-4ccfd7f6376c"
+                      ],
+                      "zoneId": 1,
+                      "observed.host.is_ot": true,
+                      "observed.labels.AttributesLastObservedDate": "2024-09-05",
+                      "observed.labels.VLAN": "777",
+                      "observed.labels.macVendorShort": "Schweitz",
+                      "observed.tags": [
+                        "Controller",
+                        "OT",
+                        "Telnet",
+                        "Remote Terminal Unit",
+                        "DNP3 Outstation Device",
+                        "Field Device"
+                      ],
+                      "host.is_ot": true,
+                      "labels.AttributesLastObservedDate": "2024-09-05",
+                      "labels.VLAN": "777",
+                      "labels.macVendorShort": "Schweitz",
+                      "tags": [
+                        "Controller",
+                        "OT",
+                        "Telnet",
+                        "Remote Terminal Unit",
+                        "DNP3 Outstation Device",
+                        "Field Device"
+                      ],
+                      "observed.host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "host.hardware.vendor": "Schweitzer Engineering Laboratories (SEL)",
+                      "observed.labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "observed.labels.hardware.fidelity": 0,
+                      "observed.labels.zone_name": "RFC1918",
+                      "labels.ObservedBy": [
+                        "testing"
+                      ],
+                      "labels.hardware.fidelity": 0,
+                      "labels.zone_name": "RFC1918",
+                      "observed.host.class": "Controller",
+                      "observed.host.pera_level": 1.0,
+                      "observed.host.type": "Remote Terminal Unit",
+                      "host.class": "Controller",
+                      "host.pera_level": 1.0,
+                      "host.type": "Remote Terminal Unit"
+                    },
+                    "createdAt": "2024-08-29T17:58:32.705Z",
+                    "addresses": [
+                      {
+                        "id": 390,
+                        "type": "MAC",
+                        "value": "00:00:5E:00:53:B2",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T17:59:07.763Z"
+                      },
+                      {
+                        "id": 4666,
+                        "type": "IP",
+                        "value": "192.0.2.12",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0",
+                        "createdAt": "2024-08-29T18:02:36.379Z"
+                      }
+                    ]
+                  }
+                ],
+                "count": 1,
+                "matchedRuleIds": []
+              }
+            ]
+          }
+          ` }}
+  # Round 2, page 1: window resumed from the persisted cursor. Later rounds get an empty page.
+  - path: /notifications/api/v2/notification
+    methods: ['GET']
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    query_params:
+      sorts: 'id:a'
+      pageSize: '2'
+      pageNumber: '1'
+      filter: '{filter:createdAt=ge=''2[0-9][0-9][0-9]-[^'']*'';createdAt=lt=''[^'']*'';(?:\(type!=''Baseline''\)|type!=''Baseline'')}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=UTF-8'
+        body: |-
+          {{ if eq .req_num 1 }}
+          {{ minify_json `
+          {
+            "pageNumber": 1,
+            "pageSize": 2,
+            "sorts": [
+              {
+                "field": "id",
+                "descending": false
+              }
+            ],
+            "totalCount": 2,
+            "totalPages": 1,
+            "content": [
+              {
+                "type": "System",
+                "source": "Health and Diagnostics",
+                "summary": "System Health Alert",
+                "content": "1 component(s) are in a red state.  \nUnready Kubernetes Pods:notification-service; \n",
+                "severity": 0,
+                "id": 1,
+                "createdAt": "2024-11-12T22:49:13Z",
+                "reviewed": false,
+                "retained": false,
+                "state": "UNRESOLVED",
+                "occurredAt": "2024-11-12T22:49:13Z",
+                "firstSeenAt": "2024-11-12T22:49:13Z",
+                "lastSeenAt": "2024-11-12T22:49:13Z",
+                "assets": [],
+                "count": 1,
+                "matchedRuleIds": []
+              },
+              {
+                "source": "e2dce919-0967-4e9d-8e9e-a631ef6c08c5",
+                "summary": "CIP Error (Service Not Supported) Indicating Unauthorized Command Message",
+                "content": "Host 198.51.100.11 received CIP error code  8 extended error code N/A (Service Not Supported)  from host 198.51.100.12 after issuing a Set Attribute Single request to class Connection Manager. This may indicate  a device misconfiguration or an adversary attempting to interact with a controller.",
+                "severity": 1,
+                "id": 330970,
+                "createdAt": "2024-10-29T21:52:12Z",
+                "reviewed": false,
+                "retained": false,
+                "state": "UNRESOLVED",
+                "detectorId": "bb4d43ff-c469-4a40-965d-1cb2f93109ad",
+                "occurredAt": "2024-10-29T21:46:07Z",
+                "firstSeenAt": "2024-10-29T21:46:07Z",
+                "lastSeenAt": "2024-10-29T21:46:07Z",
+                "collectors": [
+                  {
+                    "sensorId": "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  },
+                  {
+                    "sensorId": "1374d96c-db2f-4d10-a24f-3b170cfe2661",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  },
+                  {
+                    "sensorId": "6e1e808b-afa6-4a36-9abb-a618084b4899",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  },
+                  {
+                    "sensorId": "0da1dd28-c090-496d-933a-68243ded6d03",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  },
+                  {
+                    "sensorId": "af17d157-78cb-4e6c-981b-728f7a73954e",
+                    "collectorId": "collectorbond",
+                    "customerId": "default"
+                  }
+                ],
+                "analyticEventId": "95eb67ee605d0ba4aa26cd46c2247f64",
+                "analyticEventIndex": "tags_v2",
+                "sourceIndex": "pipeline",
+                "sourceIdField": "uuid",
+                "sourceIds": [
+                  "e2dce919-0967-4e9d-8e9e-a631ef6c08c5"
+                ],
+                "threatInfo": [
+                  {
+                    "framework": "MITRE ATT&CK FOR ICS",
+                    "tactic": {
+                      "id": "TA0106",
+                      "name": "Impair Process Control",
+                      "reference": "https://attack.mitre.org/tactics/TA0106"
+                    },
+                    "technique": {
+                      "id": "T0855",
+                      "name": "Unauthorized Command Message",
+                      "reference": "https://attack.mitre.org/techniques/T0855"
+                    }
+                  },
+                  {
+                    "framework": "MITRE ATT&CK FOR ICS",
+                    "tactic": {
+                      "id": "TA0040",
+                      "name": "Impact",
+                      "reference": "https://attack.mitre.org/tactics/TA0040"
+                    },
+                    "technique": {
+                      "id": "T0829",
+                      "name": "Loss of View",
+                      "reference": "https://attack.mitre.org/techniques/T0829"
+                    }
+                  },
+                  {
+                    "framework": "MITRE ATT&CK FOR ICS",
+                    "tactic": {
+                      "id": "TA0040",
+                      "name": "Impact",
+                      "reference": "https://attack.mitre.org/tactics/TA0040"
+                    },
+                    "technique": {
+                      "id": "T0827",
+                      "name": "Loss of Control",
+                      "reference": "https://attack.mitre.org/techniques/T0827"
+                    }
+                  },
+                  {
+                    "framework": "MITRE ATT&CK FOR ICS",
+                    "tactic": {
+                      "id": "TA0040",
+                      "name": "Impact",
+                      "reference": "https://attack.mitre.org/tactics/TA0040"
+                    },
+                    "technique": {
+                      "id": "T0880",
+                      "name": "Loss of Safety",
+                      "reference": "https://attack.mitre.org/techniques/T0880"
+                    }
+                  }
+                ],
+                "assets": [
+                  {
+                    "id": 18017,
+                    "enriched": false,
+                    "directionalities": [
+                      "destination"
+                    ]
+                  },
+                  {
+                    "id": 18022,
+                    "enriched": true,
+                    "directionalities": [
+                      "source"
+                    ],
+                    "attributes": {
+                      "host.name": "Asset 18022",
+                      "observed.host.last_seen": "2024-10-29T21:49:27.8090000Z",
+                      "host.last_seen": "2024-10-29T21:45:41.9050000Z",
+                      "host.id": "18022",
+                      "host.address_id": [
+                        10974
+                      ],
+                      "host.mac": [],
+                      "host.ip": [
+                        "198.51.100.12"
+                      ],
+                      "host.hostname": [],
+                      "host.domain": [],
+                      "host.zone.id": 1,
+                      "host.zone_id": 1,
+                      "observed.host.zone.id": 1,
+                      "observed.host.zone_id": 1,
+                      "observed.zoneId": 1,
+                      "related.network": [
+                        "0cf179fd-3982-4565-8b47-ea67ec1c1fc0"
+                      ],
+                      "related.observer": [
+                        "cb27ba0d-f09d-4020-9b41-2654a857af0e",
+                        "1374d96c-db2f-4d10-a24f-3b170cfe2661",
+                        "6e1e808b-afa6-4a36-9abb-a618084b4899",
+                        "0da1dd28-c090-496d-933a-68243ded6d03",
+                        "af17d157-78cb-4e6c-981b-728f7a73954e",
+                        "26c39edc-102d-4cd4-a415-4ccfd7f6376c"
+                      ],
+                      "zoneId": 1
+                    },
+                    "createdAt": "2024-10-29T21:45:41.9030000Z",
+                    "addresses": [
+                      {
+                        "id": 10974,
+                        "createdAt": "2024-09-05T01:33:00.7260000Z",
+                        "type": "IP",
+                        "value": "198.51.100.12",
+                        "networkId": "0cf179fd-3982-4565-8b47-ea67ec1c1fc0"
+                      }
+                    ]
+                  }
+                ],
+                "count": 1,
+                "matchedRuleIds": [],
+                "detectionQuads": [
+                  "Configuration"
+                ]
+              }
+            ]
+          }
+          ` }}
+          {{ else }}
+          {{ minify_json `
+          {
+            "pageNumber": 1,
+            "pageSize": 2,
+            "sorts": [
+              {
+                "field": "id",
+                "descending": false
+              }
+            ],
+            "totalCount": 0,
+            "totalPages": 0,
+            "content": []
+          }
+          ` }}
+          {{ end }}
+  # Round 2, page 2: empty page, the window is done.
+  - path: /notifications/api/v2/notification
+    methods: ['GET']
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    query_params:
+      sorts: 'id:a'
+      pageSize: '2'
+      pageNumber: '1'
+      filter: '{filter:createdAt=ge=''2[0-9][0-9][0-9]-[^'']*'';createdAt=lt=''[^'']*'';(?:id=gt=330970;\(type!=''Baseline''\)|type!=''Baseline'';id=gt=330970)}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - 'application/json; charset=UTF-8'
+        body: |-
+          {{ minify_json `
+          {
+            "pageNumber": 1,
+            "pageSize": 2,
+            "sorts": [
+              {
+                "field": "id",
+                "descending": false
+              }
+            ],
+            "totalCount": 0,
+            "totalPages": 0,
+            "content": []
+          }
+          ` }}
+  # Authenticated request that no rule above expects: fail loudly.
+  - path: /notifications/api/v2/notification
+    methods: ['GET']
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    responses:
+      - status_code: 400
+        headers:
+          Content-Type:
+            - 'application/json; charset=UTF-8'
+        body: |-
+          {"statusCode":400,"message":"mock: unexpected request"}
+  # Missing or wrong API Key ID or Secret.
+  - path: /notifications/api/v2/notification
+    methods: ['GET']
+    responses:
+      - status_code: 401
+        headers:
+          Content-Type:
+            - 'application/json; charset=UTF-8'
+        body: |-
+          {"statusCode":401,"message":"Unauthenticated"}

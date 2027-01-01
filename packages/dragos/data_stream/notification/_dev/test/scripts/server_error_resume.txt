@@ -1,0 +1,186 @@
+# A server error on a page after the first must be indexed as one error
+# document, and must not lose or repeat notifications: the cursor keeps the
+# window and the last id of the pages already collected, and the next poll
+# resumes with the failed page.
+#
+# The mock (batch_size 2, window start in the 1970s from initial_interval
+# 438000h):
+#   poll 1: page 1               -> 5073, 5074 (full page)
+#           id=gt=5074           -> 503 for the request and all 5 retries of
+#                                   the input's HTTP client -> error document
+#   poll 2: id=gt=5074 (resumed) -> 5075, 5076 (full page)
+#           id=gt=5076           -> 5077 (short page, window done)
+#   later polls (window start from the cursor, in the 2000s): empty page.
+# A repeated first-page request (the cursor lost or reset to the start of the
+# window) returns the marker notification 999001. Notifications re-sent with the
+# same id would be rejected as version conflicts by the event.id fingerprint, so
+# the marker, not the document count, is what shows a repeat.
+#
+# The 503 responses carry Retry-After: 0, so the HTTP client retries them
+# without the exponential backoff (1s to 60s) it otherwise applies.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} dragos-mock
+
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# 5 notifications and 1 error document, holding steady through several later
+# polls.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 6 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+# One error document, for the page that failed, with the status and the body.
+# Documents are returned with flat field names (subobjects: false).
+exec jq -r '.hits.hits[]._source | select(.["error.message"] != null) | .["error.message"]' got_docs.json
+stdout -count=1 '^GET '
+stdout '^GET /notifications/api/v2/notification: 503 Service Unavailable: \{"statusCode":503,"message":"Service Unavailable"\}$'
+
+# Every notification of the window is collected exactly once: nothing before or
+# after the failed page is lost and the first page is not requested again.
+exec jq -r '[.hits.hits[]._source | select(.["error.message"] == null) | .["event.id"]] | sort | join(",")' got_docs.json
+stdout '^5073,5074,5075,5076,5077$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down dragos-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://svc-dragos-mock:8080
+  api_key_id: dGVzdC1rZXktaWQ=
+  api_key_secret: test-key-secret
+data_stream:
+  vars:
+    interval: 5s
+    initial_interval: 438000h
+    batch_size: 2
+-- dragos-mock/docker-compose.yml --
+version: '2.3'
+services:
+  dragos-mock:
+    image: docker.elastic.co/observability/stream:v0.25.0
+    hostname: dragos-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+-- dragos-mock/config.yml --
+rules:
+  # First window, first page. A repeat request means the cursor was lost: it returns the marker notification 999001.
+  - path: /notifications/api/v2/notification
+    methods: [GET]
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    query_params:
+      sorts: 'id:a'
+      pageSize: '2'
+      pageNumber: '1'
+      filter: '{filter:createdAt=ge=''19[0-9][0-9]-[^'']*'';createdAt=lt=''[^'']*'';\(type!=''Baseline'';type!=''System''\)}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{{ if eq .req_num 1 }}{"pageNumber":1,"pageSize":2,"totalCount":5,"totalPages":3,"content":[{"id":5073,"type":"Communication","summary":"Telnet Traffic","content":"Telnet traffic to 192.0.2.12.","severity":0,"state":"UNRESOLVED","reviewed":false,"detectionQuads":["Indicator"],"createdAt":"2024-09-05T14:13:24Z"},{"id":5074,"type":"Communication","summary":"Telnet Traffic","content":"Telnet traffic to 192.0.2.12.","severity":0,"state":"UNRESOLVED","reviewed":false,"detectionQuads":["Indicator"],"createdAt":"2024-09-05T14:14:24Z"}]}{{ else }}{"pageNumber":1,"pageSize":2,"totalCount":1,"totalPages":1,"content":[{"id":999001,"type":"Communication","summary":"Cursor lost: first page requested again","createdAt":"2024-09-05T14:00:00Z"}]}{{ end }}'
+  # First window, after 5074: 503 for all 6 attempts of one poll (the request and 5 retries), then the page.
+  - path: /notifications/api/v2/notification
+    methods: [GET]
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    query_params:
+      sorts: 'id:a'
+      pageSize: '2'
+      pageNumber: '1'
+      filter: '{filter:createdAt=ge=''19[0-9][0-9]-[^'']*'';createdAt=lt=''[^'']*'';id=gt=5074;\(type!=''Baseline'';type!=''System''\)}'
+    responses:
+      - status_code: 503
+        headers:
+          Content-Type:
+            - application/json
+          Retry-After:
+            - '0'
+        body: '{"statusCode":503,"message":"Service Unavailable"}'
+      - status_code: 503
+        headers:
+          Content-Type:
+            - application/json
+          Retry-After:
+            - '0'
+        body: '{"statusCode":503,"message":"Service Unavailable"}'
+      - status_code: 503
+        headers:
+          Content-Type:
+            - application/json
+          Retry-After:
+            - '0'
+        body: '{"statusCode":503,"message":"Service Unavailable"}'
+      - status_code: 503
+        headers:
+          Content-Type:
+            - application/json
+          Retry-After:
+            - '0'
+        body: '{"statusCode":503,"message":"Service Unavailable"}'
+      - status_code: 503
+        headers:
+          Content-Type:
+            - application/json
+          Retry-After:
+            - '0'
+        body: '{"statusCode":503,"message":"Service Unavailable"}'
+      - status_code: 503
+        headers:
+          Content-Type:
+            - application/json
+          Retry-After:
+            - '0'
+        body: '{"statusCode":503,"message":"Service Unavailable"}'
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"pageNumber":1,"pageSize":2,"totalCount":5,"totalPages":3,"content":[{"id":5075,"type":"Communication","summary":"Telnet Traffic","content":"Telnet traffic to 192.0.2.12.","severity":0,"state":"UNRESOLVED","reviewed":false,"detectionQuads":["Indicator"],"createdAt":"2024-09-05T14:15:24Z"},{"id":5076,"type":"Communication","summary":"Telnet Traffic","content":"Telnet traffic to 192.0.2.12.","severity":0,"state":"UNRESOLVED","reviewed":false,"detectionQuads":["Indicator"],"createdAt":"2024-09-05T14:16:24Z"}]}'
+  # First window, after 5076: the last notification.
+  - path: /notifications/api/v2/notification
+    methods: [GET]
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    query_params:
+      sorts: 'id:a'
+      pageSize: '2'
+      pageNumber: '1'
+      filter: '{filter:createdAt=ge=''19[0-9][0-9]-[^'']*'';createdAt=lt=''[^'']*'';id=gt=5076;\(type!=''Baseline'';type!=''System''\)}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"pageNumber":1,"pageSize":2,"totalCount":5,"totalPages":3,"content":[{"id":5077,"type":"Communication","summary":"Telnet Traffic","content":"Telnet traffic to 192.0.2.12.","severity":0,"state":"UNRESOLVED","reviewed":false,"detectionQuads":["Indicator"],"createdAt":"2024-09-05T14:17:24Z"}]}'
+  # Later windows, which start from the persisted cursor: nothing new.
+  - path: /notifications/api/v2/notification
+    methods: [GET]
+    user: dGVzdC1rZXktaWQ=
+    password: test-key-secret
+    query_params:
+      sorts: 'id:a'
+      pageSize: '2'
+      pageNumber: '1'
+      filter: '{filter:createdAt=ge=''20[0-9][0-9]-[^'']*'';createdAt=lt=''[^'']*'';\(type!=''Baseline'';type!=''System''\)}'
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - application/json
+        body: '{"pageNumber":1,"pageSize":2,"totalCount":0,"totalPages":0,"content":[]}'

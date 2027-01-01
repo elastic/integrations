@@ -1,0 +1,379 @@
+---
+description: >-
+  Map the normalized dragos.notification object to ECS. Reads only normalized fields,
+  so every format pipeline (API JSON, and syslog CEF or key-value) shares this mapping.
+processors:
+  # Categorization reads the normalized fields before they are moved to ECS.
+  - script:
+      tag: script_set_event_categorization
+      description: >-
+        Platform notifications (type System, System failure or Test; or, when type is
+        absent, no detection quad and a "Dragos Platform -" summary) are events, and the
+        user authentication summaries map to authentication. All other notifications
+        are intrusion detection alerts, also in the network category when a source or
+        destination asset is present.
+      lang: painless
+      params:
+        platform_types:
+          - System
+          - System failure
+          - Test
+        platform_summary_prefix: 'Dragos Platform -'
+        authentication_summaries:
+          A user successfully authenticated: success
+          A user failed to authenticate: failure
+        network_groups:
+          - source_asset
+          - destination_asset
+      source: |-
+        Map n = ctx.dragos.notification;
+        def type = n.type;
+        def summary = n.summary;
+        def quads = n.detection_quads;
+        boolean noQuad = quads == null || (quads instanceof List && ((List) quads).isEmpty());
+        boolean platform = (type instanceof String && params.platform_types.contains(type))
+          || (type == null && noQuad && summary instanceof String && ((String) summary).startsWith(params.platform_summary_prefix));
+        if (ctx.event == null) {
+          ctx.event = new HashMap();
+        }
+        if (platform) {
+          ctx.event.kind = 'event';
+          String outcome = null;
+          if (summary instanceof String) {
+            for (def e : params.authentication_summaries.entrySet()) {
+              if (((String) summary).contains(e.getKey())) {
+                outcome = e.getValue();
+                break;
+              }
+            }
+          }
+          if (outcome != null) {
+            ctx.event.category = ['authentication'];
+            ctx.event.type = ['start'];
+            ctx.event.outcome = outcome;
+          } else {
+            ctx.event.category = ['host'];
+            ctx.event.type = ['info'];
+          }
+          return;
+        }
+        ctx.event.kind = 'alert';
+        List category = new ArrayList();
+        category.add('intrusion_detection');
+        for (String g : params.network_groups) {
+          if (n.get(g) instanceof Map) {
+            category.add('network');
+            break;
+          }
+        }
+        ctx.event.category = category;
+        ctx.event.type = ['info'];
+  - set:
+      tag: set_observer_type
+      field: observer.type
+      value: ids
+
+  # Identity and deduplication.
+  - rename:
+      tag: rename_id_to_event_id
+      field: dragos.notification.id
+      target_field: event.id
+      ignore_missing: true
+  - fingerprint:
+      tag: fingerprint_event_id
+      description: The same notification collected by the API and received by syslog gets the same _id, so the second copy is rejected within a backing index.
+      fields:
+        - event.id
+      target_field: _id
+      ignore_missing: true
+      if: ctx.event?.id != null
+
+  # Timestamps. @timestamp keeps its current value when created_at is absent.
+  - rename:
+      tag: rename_created_at_to_timestamp
+      field: dragos.notification.created_at
+      target_field: '@timestamp'
+      override: true
+      ignore_missing: true
+  - rename:
+      tag: rename_first_seen_at_to_event_start
+      field: dragos.notification.first_seen_at
+      target_field: event.start
+      ignore_missing: true
+  - set:
+      tag: set_event_start_from_occurred_at
+      description: occurred_at is kept, because it is not always the first-seen time.
+      field: event.start
+      copy_from: dragos.notification.occurred_at
+      if: ctx.event?.start == null && ctx.dragos?.notification?.occurred_at != null
+  - rename:
+      tag: rename_last_seen_at_to_event_end
+      field: dragos.notification.last_seen_at
+      target_field: event.end
+      ignore_missing: true
+
+  # Detection.
+  - rename:
+      tag: rename_summary_to_rule_name
+      field: dragos.notification.summary
+      target_field: rule.name
+      ignore_missing: true
+  - rename:
+      tag: rename_content_to_message
+      field: dragos.notification.content
+      target_field: message
+      ignore_missing: true
+  - rename:
+      tag: rename_severity_to_event_severity
+      description: The Dragos severity (0 to 5) is kept as is.
+      field: dragos.notification.severity
+      target_field: event.severity
+      ignore_missing: true
+  - rename:
+      tag: rename_detector_id_to_rule_id
+      field: dragos.notification.detector_id
+      target_field: rule.id
+      ignore_missing: true
+  - rename:
+      tag: rename_detection_quads_to_rule_category
+      field: dragos.notification.detection_quads
+      target_field: rule.category
+      ignore_missing: true
+
+  # MITRE ATT&CK. IDs are only taken from the source, never derived from names.
+  - rename:
+      tag: rename_threat_info_framework
+      field: dragos.notification.threat_info.framework
+      target_field: threat.framework
+      ignore_missing: true
+  - rename:
+      tag: rename_threat_info_tactic
+      field: dragos.notification.threat_info.tactic
+      target_field: threat.tactic
+      ignore_missing: true
+  - rename:
+      tag: rename_threat_info_technique
+      field: dragos.notification.threat_info.technique
+      target_field: threat.technique
+      ignore_missing: true
+  - set:
+      tag: set_threat_framework_default
+      field: threat.framework
+      value: MITRE ATT&CK for ICS
+      if: ctx.threat?.framework == null && (ctx.threat?.tactic?.name != null || ctx.threat?.technique?.name != null)
+  - remove:
+      tag: remove_threat_info
+      field: dragos.notification.threat_info
+      ignore_missing: true
+
+  # Assets.
+  - script:
+      tag: script_map_assets_to_ecs
+      description: >-
+        Normalize asset MAC addresses to the ECS format, set source.* and destination.*
+        from the first ip, mac and hostname of the source and destination assets, and
+        collect every asset IP into related.ip and every hostname and domain into
+        related.hosts.
+      lang: painless
+      params:
+        groups:
+          - source_asset
+          - destination_asset
+          - other_asset
+        ecs_groups:
+          source: source_asset
+          destination: destination_asset
+        ecs_fields:
+          ip: ip
+          mac: mac
+          hostname: domain
+        related_ip_fields:
+          - ip
+        related_hosts_fields:
+          - hostname
+          - domain
+      source: |-
+        List asList(def v) {
+          if (v instanceof List) {
+            return (List) v;
+          }
+          List l = new ArrayList();
+          if (v != null) {
+            l.add(v);
+          }
+          return l;
+        }
+        void collect(Set dst, Map g, List keys) {
+          for (String k : keys) {
+            for (def v : asList(g.get(k))) {
+              if (v instanceof String && !((String) v).isEmpty()) {
+                dst.add(v);
+              }
+            }
+          }
+        }
+        void addRelated(Map doc, String key, Set values) {
+          if (values.isEmpty()) {
+            return;
+          }
+          if (!(doc.get('related') instanceof Map)) {
+            doc.put('related', new HashMap());
+          }
+          Map related = (Map) doc.get('related');
+          Set merged = new LinkedHashSet(asList(related.get(key)));
+          merged.addAll(values);
+          related.put(key, new ArrayList(merged));
+        }
+        Map n = ctx.dragos.notification;
+        Set ips = new LinkedHashSet();
+        Set hosts = new LinkedHashSet();
+        for (String name : params.groups) {
+          def g = n.get(name);
+          if (!(g instanceof Map)) {
+            continue;
+          }
+          if (g.mac != null) {
+            List macs = new ArrayList();
+            for (def m : asList(g.mac)) {
+              if (m instanceof String) {
+                String v = ((String) m).replace(':', '-').toUpperCase();
+                if (!macs.contains(v)) {
+                  macs.add(v);
+                }
+              }
+            }
+            g.mac = macs;
+          }
+          collect(ips, g, params.related_ip_fields);
+          collect(hosts, g, params.related_hosts_fields);
+        }
+        for (def e : params.ecs_groups.entrySet()) {
+          def g = n.get(e.getValue());
+          if (!(g instanceof Map)) {
+            continue;
+          }
+          Map target = new HashMap();
+          for (def f : params.ecs_fields.entrySet()) {
+            for (def v : asList(g.get(f.getKey()))) {
+              if (v instanceof String && !((String) v).isEmpty()) {
+                target.put(f.getValue(), v);
+                break;
+              }
+            }
+          }
+          if (!target.isEmpty()) {
+            if (ctx.get(e.getKey()) instanceof Map) {
+              ctx.get(e.getKey()).putAll(target);
+            } else {
+              ctx.put(e.getKey(), target);
+            }
+          }
+        }
+        addRelated(ctx, 'ip', ips);
+        addRelated(ctx, 'hosts', hosts);
+  - convert:
+      tag: convert_source_ip
+      field: source.ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_source_ip_on_failure
+            field: source.ip
+            ignore_missing: true
+        - remove:
+            tag: remove_empty_source_on_failure
+            field: source
+            ignore_missing: true
+            if: ctx.source instanceof Map && ctx.source.isEmpty()
+        - append:
+            tag: append_error_message_convert_source_ip
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+  - convert:
+      tag: convert_destination_ip
+      field: destination.ip
+      type: ip
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_destination_ip_on_failure
+            field: destination.ip
+            ignore_missing: true
+        - remove:
+            tag: remove_empty_destination_on_failure
+            field: destination
+            ignore_missing: true
+            if: ctx.destination instanceof Map && ctx.destination.isEmpty()
+        - append:
+            tag: append_error_message_convert_destination_ip
+            field: error.message
+            value: "Processor '{{{_ingest.on_failure_processor_type}}}' with tag '{{{_ingest.on_failure_processor_tag}}}' in pipeline '{{{_ingest.pipeline}}}' failed with message '{{{_ingest.on_failure_message}}}'"
+
+  # IP geolocation and autonomous system lookups.
+  - geoip:
+      tag: geoip_source_ip
+      field: source.ip
+      target_field: source.geo
+      ignore_missing: true
+      if: ctx.source?.ip != null && ctx.source.geo == null
+  - geoip:
+      tag: geoip_destination_ip
+      field: destination.ip
+      target_field: destination.geo
+      ignore_missing: true
+      if: ctx.destination?.ip != null && ctx.destination.geo == null
+  - geoip:
+      tag: geoip_source_asn
+      database_file: GeoLite2-ASN.mmdb
+      field: source.ip
+      target_field: source.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      if: ctx.source?.ip != null && ctx.source.as == null
+  - geoip:
+      tag: geoip_destination_asn
+      database_file: GeoLite2-ASN.mmdb
+      field: destination.ip
+      target_field: destination.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      if: ctx.destination?.ip != null && ctx.destination.as == null
+  - rename:
+      tag: rename_source_as_asn
+      field: source.as.asn
+      target_field: source.as.number
+      ignore_missing: true
+  - rename:
+      tag: rename_source_as_organization_name
+      field: source.as.organization_name
+      target_field: source.as.organization.name
+      ignore_missing: true
+  - rename:
+      tag: rename_destination_as_asn
+      field: destination.as.asn
+      target_field: destination.as.number
+      ignore_missing: true
+  - rename:
+      tag: rename_destination_as_organization_name
+      field: destination.as.organization_name
+      target_field: destination.as.organization.name
+      ignore_missing: true
+on_failure:
+  - append:
+      tag: append_pipeline_common_error_message
+      field: error.message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.on_failure_pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+        (handled by pipeline '{{{ _ingest.pipeline }}}')
+  - set:
+      tag: set_pipeline_common_error_to_event_kind
+      field: event.kind
+      value: pipeline_error
