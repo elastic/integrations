@@ -1,0 +1,45 @@
+---
+description: Map Vertex AI audit logs to ECS gen_ai fields. event.action already holds the full method name.
+processors:
+  - set:
+      tag: set_gen_ai_provider_name
+      field: gen_ai.provider.name
+      value: gcp.vertex_ai
+  - script:
+      tag: script_set_gen_ai_operation_name
+      description: >-
+        Map Vertex AI model-call methods to gen_ai.operation.name. CountTokens
+        and admin methods stay unset.
+      lang: painless
+      if: ctx.event?.action instanceof String
+      params:
+        operations:
+          GenerateContent: generate_content
+          StreamGenerateContent: generate_content
+          BidiGenerateContent: generate_content
+          ChatCompletions: chat
+          EmbedContent: embeddings
+      source: |
+        def action = ctx.event.action;
+        int dot = action.lastIndexOf('.');
+        def leaf = dot >= 0 ? action.substring(dot + 1) : action;
+        def op = params.operations.get(leaf);
+        if (op != null) {
+          ctx.gen_ai = ctx.gen_ai ?: new HashMap();
+          ctx.gen_ai.operation = ['name': op];
+        }
+  - script:
+      tag: script_set_gen_ai_request_model_from_resource
+      description: Copy the model id after the last /models/ segment, stopping at the next slash.
+      lang: painless
+      if: ctx.gcp?.vertexai?.audit?.resource_name instanceof String && ctx.gcp.vertexai.audit.resource_name.contains('/models/')
+      source: |
+        def r = ctx.gcp.vertexai.audit.resource_name;
+        def m = r.substring(r.lastIndexOf('/models/') + 8);
+        int slash = m.indexOf('/');
+        if (slash >= 0) { m = m.substring(0, slash); }
+        if (m != '') {
+          ctx.gen_ai = ctx.gen_ai ?: new HashMap();
+          ctx.gen_ai.request = ctx.gen_ai.request ?: new HashMap();
+          ctx.gen_ai.request.model = m;
+        }
