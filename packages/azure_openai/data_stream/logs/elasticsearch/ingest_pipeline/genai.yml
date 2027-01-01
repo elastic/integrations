@@ -302,13 +302,20 @@ processors:
       description: >-
         Normalize OpenAI chat and completions messages into the OTel GenAI message shape.
         A completions prompt and choices[].text are included. Legacy functions and function_call
-        are mapped like tools. A function role becomes a tool message.
+        are mapped like tools. A function role becomes a tool message. A plain-text tool result
+        stays a string.
       lang: painless
       if: ctx._temp?.request?.messages instanceof List || ctx._temp?.request?.prompt != null || ctx._temp?.response?.choices instanceof List
       source: |
         Object decode(def v) {
           if (v instanceof String) {
             try { return Json.load(v); } catch (Exception e) { return [['type': 'text', 'content': v]]; }
+          }
+          return v;
+        }
+        Object toolResult(def v) {
+          if (v instanceof String) {
+            try { return Json.load(v); } catch (Exception e) { return v; }
           }
           return v;
         }
@@ -354,7 +361,7 @@ processors:
           if (!(m instanceof Map) || m.role == null) { continue; }
           List parts;
           if (m.role == 'tool' || m.role == 'function') {
-            Map rp = ['type': 'tool_call_response', 'result': decode(m.content)];
+            Map rp = ['type': 'tool_call_response', 'result': toolResult(m.content)];
             if (m.tool_call_id != null) { rp.id = m.tool_call_id; }
             if (m.name != null) { rp.name = m.name; }
             parts = [rp];
@@ -431,7 +438,7 @@ processors:
       tag: script_set_gen_ai_output_type
       description: Map response_format.type to the OTel gen_ai.output.type value.
       lang: painless
-      if: ctx._temp?.request?.response_format?.type instanceof String
+      if: ctx._temp?.request?.response_format instanceof Map && ctx._temp.request.response_format.type instanceof String
       source: |
         def t = ctx._temp.request.response_format.type;
         def mapped = null;
@@ -446,6 +453,16 @@ processors:
       tag: remove_temp
       field: _temp
       ignore_missing: true
+  - script:
+      tag: script_wrap_string_response_format
+      description: >-
+        Speech and image requests send response_format as a string, such as mp3.
+        A flattened field accepts only objects, so store the string under type.
+      lang: painless
+      if: ctx.azure?.open_ai?.properties?.backend_request_body instanceof Map && ctx.azure.open_ai.properties.backend_request_body.response_format instanceof String
+      source: |
+        Map body = ctx.azure.open_ai.properties.backend_request_body;
+        body.response_format = ['type': body.response_format];
   - script:
       tag: script_drop_empty_values_keep_tool_definitions
       description: >-
