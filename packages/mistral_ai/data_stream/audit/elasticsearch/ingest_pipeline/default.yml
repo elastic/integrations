@@ -1,0 +1,255 @@
+---
+description: Pipeline for processing Mistral AI Audit logs.
+processors:
+- set:
+    field: ecs.version
+    value: 8.17.0
+    tag: set_ecs_version_3aa302bd
+- remove:
+    field:
+    - organization
+    - division
+    - team
+    ignore_missing: true
+    if: ctx.organization instanceof String && ctx.division instanceof String && ctx.team instanceof String
+    tag: remove_agentless_tags
+    description: Removes the fields added by Agentless as metadata, as they can collide with ECS fields.
+- terminate:
+    tag: data_collection_error
+    if: ctx.error?.message != null && ctx.message == null && ctx.event?.original == null
+    description: Error message set and no data to process.
+- rename:
+    field: message
+    target_field: event.original
+    ignore_missing: true
+    if: ctx.event?.original == null
+    tag: rename_message_950e3da0
+- remove:
+    field: message
+    ignore_missing: true
+    if: ctx.event?.original != null
+    description: The `message` field is no longer required if the document has an `event.original` field.
+    tag: remove_message_16ff5496
+- json:
+    field: event.original
+    target_field: mistral_ai.audit
+    if: ctx.event?.original != null
+    tag: json_event_original_2189ecc0
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_json_event_original_2189ecc0_4bb204a6
+- script:
+    tag: snake_case_keys
+    lang: painless
+    description: Convert vendor keys to snake_case.
+    params:
+      ns: mistral_ai
+      ds: audit
+    source: |-
+      Object snake(Object v) {
+        if (v instanceof Map) {
+          Map out = new HashMap();
+          for (entry in ((Map) v).entrySet()) {
+            String k = /([A-Z]+)([A-Z][a-z])/.matcher(entry.getKey()).replaceAll('$1_$2');
+            k = /([a-z0-9])([A-Z])/.matcher(k).replaceAll('$1_$2').toLowerCase();
+            out.put(k, snake(entry.getValue()));
+          }
+          return out;
+        } else if (v instanceof List) {
+          List out = new ArrayList();
+          for (item in (List) v) { out.add(snake(item)); }
+          return out;
+        }
+        return v;
+      }
+      def root = ctx[params.ns];
+      if (root != null && root[params.ds] instanceof Map) {
+        root[params.ds] = snake(root[params.ds]);
+      }
+- date:
+    field: mistral_ai.audit.created_at
+    target_field: '@timestamp'
+    formats:
+    - ISO8601
+    if: ctx.mistral_ai?.audit?.created_at != null
+    tag: date_mistral_ai_audit_created_at_a6224fda
+    on_failure:
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_date_mistral_ai_audit_created_at_a6224fda_f79dfc09
+- set:
+    field: event.kind
+    value: event
+    tag: set_event_kind_05f4c827
+- append:
+    field: event.category
+    value: configuration
+    allow_duplicates: false
+    tag: append_event_category_196b2653
+- append:
+    field: event.type
+    value: change
+    allow_duplicates: false
+    tag: append_event_type_55a3a656
+- set:
+    field: event.id
+    copy_from: mistral_ai.audit.log_id
+    ignore_empty_value: true
+    if: ctx.mistral_ai?.audit?.log_id != null
+    tag: set_event_id_9e55b2e4
+- convert:
+    field: event.id
+    type: string
+    ignore_missing: true
+    tag: convert_event_id_77655681
+    on_failure:
+    - remove:
+        field: event.id
+        ignore_missing: true
+        tag: remove_bad_event_id_d06d2723
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_id_77655681_cb294f72
+- set:
+    field: event.action
+    copy_from: mistral_ai.audit.event_type
+    ignore_empty_value: true
+    if: ctx.mistral_ai?.audit?.event_type != null
+    tag: set_event_action_cab858a1
+- convert:
+    field: event.action
+    type: string
+    ignore_missing: true
+    tag: convert_event_action_14b4cf0c
+    on_failure:
+    - remove:
+        field: event.action
+        ignore_missing: true
+        tag: remove_bad_event_action_da325df4
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_event_action_14b4cf0c_da552521
+- set:
+    field: user.email
+    copy_from: mistral_ai.audit.actor_metadata.email
+    ignore_empty_value: true
+    if: ctx.mistral_ai?.audit?.actor_metadata?.email != null
+    tag: set_user_email_bc8d5fba
+- convert:
+    field: user.email
+    type: string
+    ignore_missing: true
+    tag: convert_user_email_1bad1a0d
+    on_failure:
+    - remove:
+        field: user.email
+        ignore_missing: true
+        tag: remove_bad_user_email_d44a2b08
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_user_email_1bad1a0d_11da9a39
+- set:
+    field: organization.id
+    copy_from: mistral_ai.audit.organization_uuid
+    ignore_empty_value: true
+    if: ctx.mistral_ai?.audit?.organization_uuid != null
+    tag: set_organization_id_571e40f8
+- convert:
+    field: organization.id
+    type: string
+    ignore_missing: true
+    tag: convert_organization_id_d72b90d9
+    on_failure:
+    - remove:
+        field: organization.id
+        ignore_missing: true
+        tag: remove_bad_organization_id_6c85ffd5
+    - append:
+        field: error.message
+        value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+        tag: append_error_convert_organization_id_d72b90d9_bca9becd
+- append:
+    field: event.category
+    value: iam
+    if: ctx.mistral_ai?.audit?.target_type == 'API_KEY' || ctx.mistral_ai?.audit?.target_type == 'ADMIN_API_KEY' || ctx.mistral_ai?.audit?.target_type == 'USER' || ctx.mistral_ai?.audit?.target_type == 'USER_GROUP' || ctx.mistral_ai?.audit?.target_type == 'SERVICE_ACCOUNT'
+    tag: append_event_category_696fa41d
+- append:
+    field: event.type
+    value: deletion
+    if: ctx.event?.action != null && (ctx.event?.action.contains('delet') || ctx.event?.action.contains('Delet') || ctx.event?.action.contains('remov') || ctx.event?.action.contains('Remov') || ctx.event?.action.contains('revok') || ctx.event?.action.contains('Revok'))
+    tag: append_event_type_336156a1
+- append:
+    field: event.type
+    value: creation
+    if: ctx.event?.action != null && (ctx.event?.action.contains('creat') || ctx.event?.action.contains('Creat') || ctx.event?.action.contains('add') || ctx.event?.action.contains('Add') || ctx.event?.action.contains('invit') || ctx.event?.action.contains('Invit') || ctx.event?.action.contains('push') || ctx.event?.action.contains('Push'))
+    tag: append_event_type_69b12679
+- fingerprint:
+    fields:
+    - event.id
+    target_field: _id
+    ignore_missing: true
+    tag: fingerprint_event_id_e6a0717e
+- append:
+    field: related.user
+    value: '{{{user.email}}}'
+    allow_duplicates: false
+    if: ctx.user?.email != null
+    tag: append_related_user_469109ec
+- remove:
+    field:
+    - mistral_ai.audit.actor_metadata.email
+    - mistral_ai.audit.event_type
+    - mistral_ai.audit.log_id
+    - mistral_ai.audit.organization_uuid
+    ignore_missing: true
+    tag: remove_fields_copied_to_ecs
+    description: These values are kept in ECS fields.
+- script:
+    tag: drop_empty_values
+    lang: painless
+    description: Drops null/empty values recursively.
+    source: |-
+      boolean dropEmptyFields(Object object) {
+        if (object == null || object == '') {
+          return true;
+        } else if (object instanceof Map) {
+          ((Map) object).values().removeIf(value -> dropEmptyFields(value));
+          return (((Map) object).size() == 0);
+        } else if (object instanceof List) {
+          ((List) object).removeIf(value -> dropEmptyFields(value));
+          return (((List) object).length == 0);
+        }
+        return false;
+      }
+      dropEmptyFields(ctx);
+- set:
+    field: event.kind
+    value: pipeline_error
+    if: ctx.error?.message != null
+    tag: set_kind_on_handled_error_audit
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    if: ctx.error?.message != null
+    tag: append_preserve_on_handled_error_audit
+on_failure:
+- append:
+    field: error.message
+    value: Processor '{{{ _ingest.on_failure_processor_type }}}' {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}' {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}' failed with message '{{{ _ingest.on_failure_message }}}'
+    tag: append_error_audit_b72873da
+- set:
+    field: event.kind
+    value: pipeline_error
+    tag: set_kind_error_audit_803b503e
+- append:
+    field: tags
+    value: preserve_original_event
+    allow_duplicates: false
+    tag: append_preserve_audit_b0dde125
