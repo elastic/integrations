@@ -3,6 +3,28 @@ resource.tracer:
   enabled: {{enable_request_tracer}}
   filename: "../../logs/cel/http-request-trace-*.ndjson"
   maxbackups: 5
+{{#if box_private_key}}
+auth.oauth2:
+  provider: box
+  client.id: {{escape_string client_id}}
+  client.secret: {{escape_string client_secret}}
+  token_url: "{{api_url}}/oauth2/token"
+  box.private_key: {{escape_string box_private_key}}
+{{#if box_passphrase}}
+  box.passphrase: {{escape_string box_passphrase}}
+{{/if}}
+{{#if box_public_key_id}}
+  box.public_key_id: {{escape_string box_public_key_id}}
+{{/if}}
+  box.subject_type: {{escape_string box_subject_type}}
+{{! Fleet has no eq helper and contains does not render an else block. }}
+{{#contains "enterprise" box_subject_type}}
+  box.enterprise_id: {{escape_string box_subject_id}}
+{{/contains}}
+{{#contains "user" box_subject_type}}
+  box.subject_id: {{escape_string box_subject_id}}
+{{/contains}}
+{{else}}
 auth.oauth2:
   client.id: {{escape_string client_id}}
   client.secret: {{escape_string client_secret}}
@@ -11,6 +33,7 @@ auth.oauth2:
     box_subject_id: {{escape_string box_subject_id}}
     box_subject_type: {{escape_string box_subject_type}}
     grant_type: {{escape_string grant_type}}
+{{/if}}
 resource.url: {{escape_string api_url}}
 state:
 {{#if stream_type}}
