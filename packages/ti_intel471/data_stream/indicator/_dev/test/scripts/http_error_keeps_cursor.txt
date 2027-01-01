@@ -1,0 +1,103 @@
+# An HTTP error after the first page is reported as one error document, and the
+# cursor stays where it was: the next interval sends the same request again
+# instead of starting over.
+
+[!external_stack] skip 'Skipping external stack test.'
+[!exec:jq] skip 'Skipping test requiring absent jq command'
+
+use_stack -profile ${CONFIG_PROFILES}/${PROFILE}
+install_agent -profile ${CONFIG_PROFILES}/${PROFILE} -network_name NETWORK_NAME
+docker_up -profile ${CONFIG_PROFILES}/${PROFILE} -network ${NETWORK_NAME} intel471-mock
+add_package -profile ${CONFIG_PROFILES}/${PROFILE}
+add_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} test_config.yaml DATA_STREAM_NAME
+
+# p1a, p1b; the c1 request fails (error document); the next interval sends c1
+# again and gets p2, then the stream stays drained at c2.
+get_docs -profile ${CONFIG_PROFILES}/${PROFILE} -want 4 -confirm 30s -timeout 5m ${DATA_STREAM_NAME}
+cp stdout got_docs.json
+
+exec jq -r '[.hits.hits[]._source | select(.error == null) | .threat.indicator.description | split(" ")[0]] | sort | join(",")' got_docs.json
+stdout '^p1a,p1b,p2$'
+
+# p2 was fetched with the cursor of the failed request.
+exec jq -r '.hits.hits[]._source.threat.indicator.description | strings | select(startswith("p2"))' got_docs.json
+stdout 'cursor=c1&'
+
+# The error document carries the status and the response body.
+exec jq -r '.hits.hits[]._source | select(.error != null) | .error.message' got_docs.json
+stdout '^GET /indicators/stream: \{"error":"Forbidden"\}$'
+exec jq -r '.hits.hits[]._source | select(.error != null) | .error.code' got_docs.json
+stdout '^403$'
+
+remove_package_policy -profile ${CONFIG_PROFILES}/${PROFILE} ${DATA_STREAM_NAME}
+uninstall_agent -profile ${CONFIG_PROFILES}/${PROFILE} -timeout 1m
+docker_down intel471-mock
+
+-- test_config.yaml --
+input: cel
+vars:
+  url: http://intel471-mock:8080
+  client_id: test-client
+  client_secret: test-secret
+data_stream:
+  vars:
+    interval: 15s
+    page_size: 2
+-- intel471-mock/docker-compose.yml --
+version: '2.3'
+services:
+  intel471-mock:
+    image: docker.elastic.co/observability/stream:v0.20.0
+    hostname: intel471-mock
+    ports:
+      - 8080
+    environment:
+      PORT: "8080"
+    volumes:
+      - ./config.yml:/config.yml
+    command:
+      - http-server
+      - --addr=:8080
+      - --config=/config.yml
+-- intel471-mock/config.yml --
+rules:
+  - path: /integrations/indicators/v1/indicators/stream
+    methods: [GET]
+    query_params:
+      cursor: c2
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"cursor_next":"c2"}
+  # Fails the first time, then serves the page.
+  - path: /integrations/indicators/v1/indicators/stream
+    methods: [GET]
+    query_params:
+      cursor: c1
+    responses:
+      - status_code: 403
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"error":"Forbidden"}
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"cursor_next":"c2","indicators":[{"id":"malware-indicator--00000000-0000-5000-8000-0000000000b3","type":"domain","data":{"domain":"p2.example"},"description":"p2 {{ .request.url.RawQuery }}","activity":{"first_seen_ts":"2026-11-09T08:31:23Z","last_seen_ts":"2026-11-09T13:31:08Z"},"confidence":85,"threat":{"type":"malware","data":{"malware_family":{"name":"testfamily"}}}}]}
+  # First request only: a second request without a cursor would add "restarted".
+  - path: /integrations/indicators/v1/indicators/stream
+    methods: [GET]
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"cursor_next":"c1","indicators":[{"id":"malware-indicator--00000000-0000-5000-8000-0000000000b1","type":"domain","data":{"domain":"p1a.example"},"description":"p1a {{ .request.url.RawQuery }}","activity":{"first_seen_ts":"2026-11-09T08:31:23Z","last_seen_ts":"2026-11-09T13:31:08Z"},"confidence":85,"threat":{"type":"malware","data":{"malware_family":{"name":"testfamily"}}}},{"id":"malware-indicator--00000000-0000-5000-8000-0000000000b2","type":"domain","data":{"domain":"p1b.example"},"description":"p1b {{ .request.url.RawQuery }}","activity":{"first_seen_ts":"2026-11-09T08:31:23Z","last_seen_ts":"2026-11-09T13:31:08Z"},"confidence":85,"threat":{"type":"malware","data":{"malware_family":{"name":"testfamily"}}}}]}
+      - status_code: 200
+        headers:
+          Content-Type: [application/json]
+        body: |-
+          {"cursor_next":"c1","indicators":[{"id":"malware-indicator--00000000-0000-5000-8000-0000000000b4","type":"domain","data":{"domain":"restarted.example"},"description":"restarted {{ .request.url.RawQuery }}","activity":{"first_seen_ts":"2026-11-09T08:31:23Z","last_seen_ts":"2026-11-09T13:31:08Z"},"confidence":85,"threat":{"type":"malware","data":{"malware_family":{"name":"testfamily"}}}}]}

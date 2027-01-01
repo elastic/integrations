@@ -1,0 +1,109 @@
+---
+# [Logs Intel 471] Overview: health of the integration, always as of now.
+#
+# Source of kibana/dashboard/ti_intel471-overview.json, compiled with
+# kb-yaml-to-lens (see _dev/shared/README.md).
+#
+# The panels read the package's raw data streams (kept about 5 days) and ignore
+# the time picker (time_field ""): every column has its own window relative to
+# NOW(). The Stream control brings the logs-* data view into the dashboard, so
+# the dataset filter below resolves against it.
+dashboards:
+  - id: ti_intel471-overview
+    name: '[Logs Intel 471] Overview'
+    description: >-
+      Health of the Intel 471 integration: per data stream, when data last
+      arrived, how much arrived, and collection errors.
+    time_range:
+      from: now-30d
+    settings:
+      sync:
+        cursor: true
+        tooltips: false
+        colors: false
+    filters:
+      - field: data_stream.dataset
+        in:
+          - ti_intel471.indicator
+    controls:
+      - type: options
+        label: Stream
+        data_view: logs-*
+        field: data_stream.dataset
+    panels:
+      - hide_title: true
+        size: {w: 20, h: 4}
+        position: {x: 0, y: 0}
+        links:
+          layout: horizontal
+          items:
+            - label: Overview
+              dashboard: ti_intel471-overview
+              with_time: true
+              with_filters: false
+            - label: Indicators
+              dashboard: ti_intel471-indicators
+              with_time: true
+              with_filters: false
+
+      - hide_title: true
+        size: {w: 28, h: 4}
+        position: {x: 20, y: 0}
+        markdown:
+          content: >-
+            Health of the Intel 471 integration, always as of now (the time
+            picker doesn't apply). **Last data received** is when data last
+            arrived. A run only brings data when indicators have changed, so a
+            quiet hour is normal; errors, or no data for much longer than usual,
+            need a look. Whether the stream is running is shown by the agent's
+            status in Fleet.
+
+      - title: Collection health
+        size: {w: 48, h: 8}
+        position: {x: 0, y: 4}
+        esql:
+          type: datatable
+          time_field: ''
+          query: |-
+            FROM logs-ti_intel471.*-*
+            | WHERE event.ingested >= NOW() - 5 days AND data_stream.dataset LIKE "ti_intel471.*"
+            | EVAL Stream = REPLACE(data_stream.dataset, "^ti_intel471[.]", ""),
+                   ok = error.message IS NULL
+            | STATS `Last data received` = MAX(CASE(ok, event.ingested, null)),
+                    `Received (1h)` = SUM(CASE(ok AND event.ingested >= NOW() - 1 hour, 1, 0)),
+                    `Received (24h)` = SUM(CASE(ok AND event.ingested >= NOW() - 24 hours, 1, 0)),
+                    `Received (5 days)` = SUM(CASE(ok, 1, 0)),
+                    `Errors (24h)` = SUM(CASE(NOT ok AND event.ingested >= NOW() - 24 hours, 1, 0))
+              BY Stream
+            | SORT Stream
+          breakdowns:
+            - field: Stream
+            - field: Last data received
+          metrics:
+            - field: Received (1h)
+            - field: Received (24h)
+            - field: Received (5 days)
+            - field: Errors (24h)
+
+      - title: Collection errors (last 5 days)
+        size: {w: 48, h: 14}
+        position: {x: 0, y: 12}
+        esql:
+          type: datatable
+          time_field: ''
+          query: |-
+            FROM logs-ti_intel471.*-*
+            | WHERE error.message IS NOT NULL AND event.ingested >= NOW() - 5 days
+            | STATS Errors = COUNT(*), `Last seen` = MAX(event.ingested) BY Stream = data_stream.dataset, Error = error.message
+            | EVAL Stream = REPLACE(Stream, "^ti_intel471[.]", "")
+            | SORT `Last seen` DESC
+            | LIMIT 50
+          appearance:
+            row_height: custom
+            row_height_lines: 3
+          breakdowns:
+            - field: Last seen
+            - field: Stream
+            - field: Error
+          metrics:
+            - field: Errors

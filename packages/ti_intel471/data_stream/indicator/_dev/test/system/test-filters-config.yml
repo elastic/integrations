@@ -1,0 +1,21 @@
+input: cel
+service: intel471_stub
+vars:
+  url: http://{{Hostname}}:{{Port}}
+  client_id: test-client
+  client_secret: test-secret
+data_stream:
+  vars:
+    # Filters set: the template must render them and the program must send
+    # them as threat_type, type and confidence on every page.
+    threat_type: malware
+    indicator_type: domain
+    confidence: high
+    interval: 10m
+    page_size: 2
+    enable_request_tracer: true
+assert:
+  # The mock only serves these two (a full page, then an empty one) to requests
+  # that carry all three filters; without them it serves five others. See
+  # _dev/deploy/docker/files/config.yml.
+  hit_count: 2
