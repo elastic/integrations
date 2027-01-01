@@ -1,0 +1,38 @@
+rules:
+- path: /v1/events
+  methods:
+  - GET
+  query_params:
+    from: '2026-12-01T10:00:11Z'
+    to: '{to:.+}'
+    limit: '2'
+  request_headers: &id001
+    Authorization:
+    - Basic dGVzdC1hcGkta2V5OnRlc3QtYXBpLXNlY3JldA==
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": [\n    {\n      \"event_id\": 9003,\n      \"event\": \"feedback_requested\",\n      \"email_id\": 1702,\n      \"company_id\": 2,\n      \"created_at\": \"2026-12-01 10:05:00\",\n      \"email\": {\n        \"id\": 1702,\n        \"message_id\": \"b7@news.example.net\",\n        \"size_bytes\": 48210,\n        \"subject\": \"Action required: update your payment information\",\n        \"from_email\": \"invoice@billing.example.net\",\n        \"from_name\": \"Accounts Team\",\n        \"reply_to\": \"\",\n        \"spam_score\": 5,\n        \"spf\": \"none\",\n        \"originating_ip\": \"\",\n        \"links_count\": 0,\n        \"links\": [],\n        \"attachments_count\": 0,\n        \"attachments\": [],\n        \"reporter_domain\": \"example.com\",\n        \"company_id\": 2,\n        \"feedback_requested\": true,\n        \"feedback_provided\": false,\n        \"reported_risk\": 2,\n        \"category\": \"phishing\",\n        \"risk\": 3,\n        \"risk_source\"\
+      : \"signature\",\n        \"sent_at\": \"2026-12-01 09:58:00\",\n        \"reported_at\": \"2026-12-01 10:00:00\",\n        \"assessed_at\": \"2026-12-01 10:00:12\",\n        \"checked_at\": \"2026-12-01 10:00:20\",\n        \"content_status\": \"received\",\n        \"headers\": [\n          {\n            \"key\": \"Return-Path\",\n            \"value\": \"bounce@billing.example.net\"\n          }\n        ],\n        \"assessments\": [\n          {\n            \"risk\": 3,\n            \"category\": \"phishing\",\n            \"confidence\": 0.9,\n            \"source\": \"signature\",\n            \"source_id\": 450,\n            \"assessed_at\": \"2026-12-01 10:00:12\"\n          }\n        ]\n      }\n    }\n  ]\n}"
+- path: /v1/events
+  methods:
+  - GET
+  query_params:
+    from: '{from:.+}'
+    to: '{to:.+}'
+    limit: '2'
+    enrich: 'true'
+    direction: asc
+  request_headers: *id001
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"data\": [\n    {\n      \"event_id\": 9001,\n      \"event\": \"email_reported\",\n      \"email_id\": 1698,\n      \"company_id\": 2,\n      \"created_at\": \"2026-12-01 10:00:00\",\n      \"email\": {\n        \"id\": 1698,\n        \"message_id\": \"a1@billing.example.net\",\n        \"size_bytes\": 48210,\n        \"subject\": \"Action required: update your payment information\",\n        \"from_email\": \"invoice@billing.example.net\",\n        \"from_name\": \"Accounts Team\",\n        \"reply_to\": \"pay@example.org\",\n        \"spam_score\": 5,\n        \"spf\": \"none\",\n        \"originating_ip\": \"203.0.113.10\",\n        \"links_count\": 1,\n        \"links\": [\n          {\n            \"url\": \"https://login.example.org/pay\",\n            \"text\": \"Update\",\n            \"hostname\": \"login.example.org\"\n          }\n        ],\n        \"attachments_count\": 1,\n        \"attachments\": [\n          {\n            \"filename\": \"invoice.pdf\"\
+      ,\n            \"extension\": \"pdf\",\n            \"content_type\": \"application/pdf\",\n            \"content_id\": null,\n            \"is_inline\": false,\n            \"size_bytes\": 34359,\n            \"md5_hash\": \"d41d8cd98f00b204e9800998ecf8427e\",\n            \"sha1_hash\": \"da39a3ee5e6b4b0d3255bfef95601890afd80709\",\n            \"sha256_hash\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n            \"last_modified_at\": null,\n            \"download_screenshot\": null,\n            \"download_file\": \"https://api.mailrisk.com/v1/emails/1698/attachments/1277/export\"\n          }\n        ],\n        \"reporter_domain\": \"example.com\",\n        \"company_id\": 2,\n        \"feedback_requested\": true,\n        \"feedback_provided\": false,\n        \"reported_risk\": 2,\n        \"category\": null,\n        \"risk\": null,\n        \"risk_source\": null,\n        \"sent_at\": \"2026-12-01 09:58:00\",\n        \"reported_at\": \"2026-12-01\
+      \ 10:00:00\",\n        \"assessed_at\": null,\n        \"checked_at\": null,\n        \"content_status\": \"received\",\n        \"headers\": [\n          {\n            \"key\": \"Return-Path\",\n            \"value\": \"bounce@billing.example.net\"\n          }\n        ],\n        \"assessments\": []\n      }\n    },\n    {\n      \"event_id\": 9002,\n      \"event\": \"risk_changed\",\n      \"email_id\": 1698,\n      \"company_id\": 2,\n      \"created_at\": \"2026-12-01 10:00:12\",\n      \"email\": {\n        \"id\": 1698,\n        \"message_id\": \"a1@billing.example.net\",\n        \"size_bytes\": 48210,\n        \"subject\": \"Action required: update your payment information\",\n        \"from_email\": \"invoice@billing.example.net\",\n        \"from_name\": \"Accounts Team\",\n        \"reply_to\": \"pay@example.org\",\n        \"spam_score\": 5,\n        \"spf\": \"none\",\n        \"originating_ip\": \"203.0.113.10\",\n        \"links_count\": 1,\n        \"links\": [\n\
+      \          {\n            \"url\": \"https://login.example.org/pay\",\n            \"text\": \"Update\",\n            \"hostname\": \"login.example.org\"\n          }\n        ],\n        \"attachments_count\": 1,\n        \"attachments\": [\n          {\n            \"filename\": \"invoice.pdf\",\n            \"extension\": \"pdf\",\n            \"content_type\": \"application/pdf\",\n            \"content_id\": null,\n            \"is_inline\": false,\n            \"size_bytes\": 34359,\n            \"md5_hash\": \"d41d8cd98f00b204e9800998ecf8427e\",\n            \"sha1_hash\": \"da39a3ee5e6b4b0d3255bfef95601890afd80709\",\n            \"sha256_hash\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n            \"last_modified_at\": null,\n            \"download_screenshot\": null,\n            \"download_file\": \"https://api.mailrisk.com/v1/emails/1698/attachments/1277/export\"\n          }\n        ],\n        \"reporter_domain\": \"example.com\",\n    \
+      \    \"company_id\": 2,\n        \"feedback_requested\": true,\n        \"feedback_provided\": false,\n        \"reported_risk\": 2,\n        \"category\": \"phishing\",\n        \"risk\": 3,\n        \"risk_source\": \"signature\",\n        \"sent_at\": \"2026-12-01 09:58:00\",\n        \"reported_at\": \"2026-12-01 10:00:00\",\n        \"assessed_at\": \"2026-12-01 10:00:12\",\n        \"checked_at\": \"2026-12-01 10:00:20\",\n        \"content_status\": \"received\",\n        \"headers\": [\n          {\n            \"key\": \"Return-Path\",\n            \"value\": \"bounce@billing.example.net\"\n          }\n        ],\n        \"assessments\": [\n          {\n            \"risk\": 3,\n            \"category\": \"phishing\",\n            \"confidence\": 0.9,\n            \"source\": \"signature\",\n            \"source_id\": 450,\n            \"assessed_at\": \"2026-12-01 10:00:12\"\n          }\n        ]\n      }\n    }\n  ]\n}"
