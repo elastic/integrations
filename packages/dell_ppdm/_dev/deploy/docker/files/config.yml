@@ -1,0 +1,44 @@
+rules:
+- path: /api/v2/login
+  methods:
+  - POST
+  request_body: /"username":"svc-elastic"/
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"access_token\": \"ppdm-token-1\",\n  \"refresh_token\": \"r\",\n  \"token_type\": \"Bearer\",\n  \"expires_in\": 900\n}"
+- path: /api/v2/activities
+  methods:
+  - GET
+  query_params:
+    page: '1'
+    orderby: startTime ASC
+  request_headers:
+    Authorization:
+    - Bearer ppdm-token-1
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"content\": [\n    {\n      \"id\": \"8c6f1e2d-0000-4000-8000-000000000001\",\n      \"name\": \"Protecting Virtual Machine vm-db-01\",\n      \"category\": \"PROTECT\",\n      \"class\": \"COPY\",\n      \"classType\": \"JOB\",\n      \"state\": \"COMPLETED\",\n      \"result\": {\n        \"status\": \"OK\"\n      },\n      \"startTime\": \"2026-12-01T01:00:00.000Z\",\n      \"endTime\": \"2026-12-01T01:12:30.000Z\",\n      \"createTime\": \"2026-12-01T00:59:58.000Z\",\n      \"duration\": 750000,\n      \"progress\": 100,\n      \"asset\": {\n        \"id\": \"a1b2c3d4-0000-4000-8000-000000000010\",\n        \"name\": \"vm-db-01\",\n        \"type\": \"VMWARE_VIRTUAL_MACHINE\"\n      },\n      \"host\": {\n        \"id\": \"h1\",\n        \"name\": \"esx-01.example.local\",\n        \"type\": \"ESXI\"\n      },\n      \"protectionPolicy\": {\n        \"id\": \"p1\",\n        \"name\": \"Gold-Daily\"\n      }\n    },\n    {\n      \"id\": \"8c6f1e2d-0000-4000-8000-000000000002\"\
+      ,\n      \"name\": \"Protecting Database sales\",\n      \"category\": \"PROTECT\",\n      \"class\": \"COPY\",\n      \"classType\": \"JOB\",\n      \"state\": \"COMPLETED\",\n      \"result\": {\n        \"status\": \"FAILED\",\n        \"error\": {\n          \"code\": \"ABA0015\",\n          \"reason\": \"Unable to quiesce the database.\"\n        }\n      },\n      \"startTime\": \"2026-12-01T01:30:00.000Z\",\n      \"endTime\": \"2026-12-01T01:31:10.000Z\",\n      \"duration\": 70000,\n      \"progress\": 100,\n      \"asset\": {\n        \"id\": \"a1b2c3d4-0000-4000-8000-000000000020\",\n        \"name\": \"sales\",\n        \"type\": \"MSSQL_DATABASE\"\n      },\n      \"host\": {\n        \"id\": \"h2\",\n        \"name\": \"sql-01.example.local\",\n        \"type\": \"APP_HOST\"\n      },\n      \"protectionPolicy\": {\n        \"id\": \"p2\",\n        \"name\": \"SQL-Hourly\"\n      }\n    }\n  ],\n  \"page\": {\n    \"number\": 1,\n    \"size\": 100,\n    \"totalPages\"\
+      : 1,\n    \"totalElements\": 2\n  }\n}"
+- path: /api/v2/alerts
+  methods:
+  - GET
+  query_params:
+    page: '1'
+    orderby: postedTime ASC
+  request_headers:
+    Authorization:
+    - Bearer ppdm-token-1
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"content\": [\n    {\n      \"id\": \"f00d0000-0000-4000-8000-000000000001\",\n      \"alertId\": \"PROT0010\",\n      \"postedTime\": \"2026-12-01T01:31:15.000Z\",\n      \"severity\": \"CRITICAL\",\n      \"category\": \"PROTECTION\",\n      \"acknowledgement\": {\n        \"acknowledgeState\": \"UNACKNOWLEDGED\"\n      },\n      \"eventCode\": \"PROT0010\",\n      \"summaryMessage\": \"Protection job for asset sales failed.\",\n      \"detailedDescription\": \"The protection job failed: Unable to quiesce the database.\",\n      \"remediation\": \"Check the application agent logs on sql-01.example.local.\",\n      \"source\": \"PPDM\"\n    },\n    {\n      \"id\": \"f00d0000-0000-4000-8000-000000000002\",\n      \"alertId\": \"SEC0003\",\n      \"postedTime\": \"2026-12-01T02:00:00.000Z\",\n      \"severity\": \"WARNING\",\n      \"category\": \"SECURITY\",\n      \"acknowledgement\": {\n        \"acknowledgeState\": \"UNACKNOWLEDGED\"\n      },\n      \"eventCode\": \"\
+      SEC0003\",\n      \"summaryMessage\": \"Multiple failed login attempts for user admin.\",\n      \"source\": \"PPDM\"\n    }\n  ],\n  \"page\": {\n    \"number\": 1,\n    \"size\": 100,\n    \"totalPages\": 1,\n    \"totalElements\": 2\n  }\n}"
