@@ -324,6 +324,21 @@ processors:
       target_field: http.response.status_code
       ignore_missing: true
       tag: rename-properties_http_status_code_5bf90f5d
+  # httpStatusCode usually arrives as a number, but sometimes as a string
+  # (e.g. "204"). The event.outcome processors compare it numerically.
+  # A value that is not a number is dropped, so the event keeps all other
+  # fields and only event.outcome stays unset.
+  - convert:
+      field: http.response.status_code
+      type: long
+      ignore_missing: true
+      tag: convert-http_response_status_code_to_long
+      if: ctx.http?.response?.status_code instanceof String
+      on_failure:
+        - remove:
+            field: http.response.status_code
+            ignore_missing: true
+            tag: remove-invalid_http_response_status_code
   # `roles` and `wids` arrive as comma-delimited strings with frequent leading
   # whitespace and trailing commas (e.g. " Group.Read.All," or
   # " 0997a1d0-...,"). Normalize first (strip surrounding whitespace/commas)
