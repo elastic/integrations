@@ -313,6 +313,11 @@ processors:
             tag: append_error_message_56e810a0
             field: error.message
             value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.reregistration.iana_id
+      tag: convert_panel_evidence_summary_reregistration_iana_id_to_string_931063da
+      type: string
+      ignore_missing: true
   - foreach:
       field: recordedfuture.playbook_alert.panel_evidence_summary.resolved_record_list
       if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.resolved_record_list instanceof List
@@ -666,6 +671,456 @@ processors:
       tag: set_event_id_from_playbook_alert_playbook_alert_id_e2cbcf18
       copy_from: recordedfuture.playbook_alert.playbook_alert_id
       ignore_empty_value: true
+  - append:
+      field: event.category
+      tag: append_event_category_malware
+      value: malware
+      allow_duplicates: false
+      if: >-
+        ctx.recordedfuture?.playbook_alert?.category?.equalsIgnoreCase('malware_report') == true ||
+        ctx.recordedfuture?.playbook_alert?.panel_status?.alert_rule?.label?.equalsIgnoreCase('malwarereport') == true
+  - append:
+      field: event.type
+      tag: append_event_type_info
+      value: info
+      allow_duplicates: false
+      if: >-
+        ctx.recordedfuture?.playbook_alert?.category?.equalsIgnoreCase('malware_report') == true ||
+        ctx.recordedfuture?.playbook_alert?.panel_status?.alert_rule?.label?.equalsIgnoreCase('malwarereport') == true
+  - date:
+      field: recordedfuture.playbook_alert.panel_triage.date
+      tag: date_panel_triage_date
+      target_field: recordedfuture.playbook_alert.panel_triage.date
+      formats:
+        - ISO8601
+      if: ctx.recordedfuture?.playbook_alert?.panel_triage?.date != null && ctx.recordedfuture.playbook_alert.panel_triage.date != ''
+      on_failure:
+        - remove:
+            tag: remove_panel_triage_date_on_failure
+            field: recordedfuture.playbook_alert.panel_triage.date
+            ignore_missing: true
+        - append:
+            tag: append_error_message_panel_triage_date
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: recordedfuture.playbook_alert.panel_analysis_report.created
+      tag: date_panel_analysis_report_created
+      target_field: recordedfuture.playbook_alert.panel_analysis_report.created
+      formats:
+        - ISO8601
+      if: ctx.recordedfuture?.playbook_alert?.panel_analysis_report?.created != null && ctx.recordedfuture.playbook_alert.panel_analysis_report.created != ''
+      on_failure:
+        - remove:
+            tag: remove_panel_analysis_report_created_on_failure
+            field: recordedfuture.playbook_alert.panel_analysis_report.created
+            ignore_missing: true
+        - append:
+            tag: append_error_message_panel_analysis_report_created
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: recordedfuture.playbook_alert.panel_cached_content.downloaded
+      tag: date_panel_cached_content_downloaded
+      target_field: recordedfuture.playbook_alert.panel_cached_content.downloaded
+      formats:
+        - ISO8601
+      if: ctx.recordedfuture?.playbook_alert?.panel_cached_content?.downloaded != null && ctx.recordedfuture.playbook_alert.panel_cached_content.downloaded != ''
+      on_failure:
+        - remove:
+            tag: remove_panel_cached_content_downloaded_on_failure
+            field: recordedfuture.playbook_alert.panel_cached_content.downloaded
+            ignore_missing: true
+        - append:
+            tag: append_error_message_panel_cached_content_downloaded
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: recordedfuture.playbook_alert.panel_overview.event_time
+      tag: date_panel_overview_event_time
+      target_field: recordedfuture.playbook_alert.panel_overview.event_time
+      formats:
+        - ISO8601
+      if: ctx.recordedfuture?.playbook_alert?.panel_overview?.event_time != null && ctx.recordedfuture.playbook_alert.panel_overview.event_time != ''
+      on_failure:
+        - remove:
+            tag: remove_panel_overview_event_time_on_failure
+            field: recordedfuture.playbook_alert.panel_overview.event_time
+            ignore_missing: true
+        - append:
+            tag: append_error_message_panel_overview_event_time
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: recordedfuture.playbook_alert.panel_overview.deleted_event_time
+      tag: date_panel_overview_deleted_event_time
+      target_field: recordedfuture.playbook_alert.panel_overview.deleted_event_time
+      formats:
+        - ISO8601
+        - yyyy-MM-dd
+      if: ctx.recordedfuture?.playbook_alert?.panel_overview?.deleted_event_time != null && ctx.recordedfuture.playbook_alert.panel_overview.deleted_event_time != ''
+      on_failure:
+        - remove:
+            tag: remove_panel_overview_deleted_event_time_on_failure
+            field: recordedfuture.playbook_alert.panel_overview.deleted_event_time
+            ignore_missing: true
+        - append:
+            tag: append_error_message_panel_overview_deleted_event_time
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: recordedfuture.playbook_alert.panel_overview.most_recent_event.time
+      tag: date_panel_overview_most_recent_event_time
+      target_field: recordedfuture.playbook_alert.panel_overview.most_recent_event.time
+      formats:
+        - ISO8601
+      if: ctx.recordedfuture?.playbook_alert?.panel_overview?.most_recent_event?.time != null && ctx.recordedfuture.playbook_alert.panel_overview.most_recent_event.time != ''
+      on_failure:
+        - remove:
+            tag: remove_panel_overview_most_recent_event_time_on_failure
+            field: recordedfuture.playbook_alert.panel_overview.most_recent_event.time
+            ignore_missing: true
+        - append:
+            tag: append_error_message_panel_overview_most_recent_event_time
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.created_date
+      tag: date_panel_evidence_summary_created_date
+      target_field: recordedfuture.playbook_alert.panel_evidence_summary.created_date
+      formats:
+        - ISO8601
+        - yyyy-MM-dd
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.created_date != null && ctx.recordedfuture.playbook_alert.panel_evidence_summary.created_date != ''
+      on_failure:
+        - remove:
+            tag: remove_panel_evidence_summary_created_date_on_failure
+            field: recordedfuture.playbook_alert.panel_evidence_summary.created_date
+            ignore_missing: true
+        - append:
+            tag: append_error_message_panel_evidence_summary_created_date
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.collected_date
+      tag: date_panel_evidence_summary_collected_date
+      target_field: recordedfuture.playbook_alert.panel_evidence_summary.collected_date
+      formats:
+        - ISO8601
+        - yyyy-MM-dd
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.collected_date != null && ctx.recordedfuture.playbook_alert.panel_evidence_summary.collected_date != ''
+      on_failure:
+        - remove:
+            tag: remove_panel_evidence_summary_collected_date_on_failure
+            field: recordedfuture.playbook_alert.panel_evidence_summary.collected_date
+            ignore_missing: true
+        - append:
+            tag: append_error_message_panel_evidence_summary_collected_date
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.posted_date
+      tag: date_panel_evidence_summary_posted_date
+      target_field: recordedfuture.playbook_alert.panel_evidence_summary.posted_date
+      formats:
+        - ISO8601
+        - yyyy-MM-dd
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.posted_date != null && ctx.recordedfuture.playbook_alert.panel_evidence_summary.posted_date != ''
+      on_failure:
+        - remove:
+            tag: remove_panel_evidence_summary_posted_date_on_failure
+            field: recordedfuture.playbook_alert.panel_evidence_summary.posted_date
+            ignore_missing: true
+        - append:
+            tag: append_error_message_panel_evidence_summary_posted_date
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.last_seen_date
+      tag: date_panel_evidence_summary_last_seen_date
+      target_field: recordedfuture.playbook_alert.panel_evidence_summary.last_seen_date
+      formats:
+        - ISO8601
+        - yyyy-MM-dd
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.last_seen_date != null && ctx.recordedfuture.playbook_alert.panel_evidence_summary.last_seen_date != ''
+      on_failure:
+        - remove:
+            tag: remove_panel_evidence_summary_last_seen_date_on_failure
+            field: recordedfuture.playbook_alert.panel_evidence_summary.last_seen_date
+            ignore_missing: true
+        - append:
+            tag: append_error_message_panel_evidence_summary_last_seen_date
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.check_date
+      tag: date_panel_evidence_summary_check_date
+      target_field: recordedfuture.playbook_alert.panel_evidence_summary.check_date
+      formats:
+        - ISO8601
+        - yyyy-MM-dd
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.check_date != null && ctx.recordedfuture.playbook_alert.panel_evidence_summary.check_date != ''
+      on_failure:
+        - remove:
+            tag: remove_panel_evidence_summary_check_date_on_failure
+            field: recordedfuture.playbook_alert.panel_evidence_summary.check_date
+            ignore_missing: true
+        - append:
+            tag: append_error_message_panel_evidence_summary_check_date
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - date:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.expired_at
+      tag: date_panel_evidence_summary_expired_at
+      target_field: recordedfuture.playbook_alert.panel_evidence_summary.expired_at
+      formats:
+        - ISO8601
+        - yyyy-MM-dd
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.expired_at != null && ctx.recordedfuture.playbook_alert.panel_evidence_summary.expired_at != ''
+      on_failure:
+        - remove:
+            tag: remove_panel_evidence_summary_expired_at_on_failure
+            field: recordedfuture.playbook_alert.panel_evidence_summary.expired_at
+            ignore_missing: true
+        - append:
+            tag: append_error_message_panel_evidence_summary_expired_at
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - foreach:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.assessments
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.assessments instanceof List
+      tag: foreach_panel_evidence_summary_assessments_added
+      processor:
+        date:
+          field: _ingest._value.added
+          tag: date_panel_evidence_summary_assessments_added
+          target_field: _ingest._value.added
+          formats:
+            - ISO8601
+          on_failure:
+            - remove:
+                tag: remove_ingest_value_assessments_added
+                field: _ingest._value.added
+                ignore_missing: true
+  - foreach:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.events
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.events instanceof List
+      tag: foreach_panel_evidence_summary_events_time
+      processor:
+        date:
+          field: _ingest._value.time
+          tag: date_panel_evidence_summary_events_time
+          target_field: _ingest._value.time
+          formats:
+            - ISO8601
+          on_failure:
+            - remove:
+                tag: remove_ingest_value_events_time
+                field: _ingest._value.time
+                ignore_missing: true
+  - foreach:
+      field: recordedfuture.playbook_alert.panel_events_summary.events
+      if: ctx.recordedfuture?.playbook_alert?.panel_events_summary?.events instanceof List
+      tag: foreach_panel_events_summary_events_time
+      processor:
+        date:
+          field: _ingest._value.time
+          tag: date_panel_events_summary_events_time
+          target_field: _ingest._value.time
+          formats:
+            - ISO8601
+          on_failure:
+            - remove:
+                tag: remove_ingest_value_panel_events_summary_time
+                field: _ingest._value.time
+                ignore_missing: true
+  - foreach:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.attackers
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.attackers instanceof List
+      tag: foreach_attackers_created_at
+      processor:
+        date:
+          field: _ingest._value.created_at
+          tag: date_attackers_created_at
+          target_field: _ingest._value.created_at
+          formats:
+            - ISO8601
+          on_failure:
+            - remove:
+                tag: remove_ingest_value_attackers_created_at
+                field: _ingest._value.created_at
+                ignore_missing: true
+  - foreach:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.attackers
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.attackers instanceof List
+      tag: foreach_attackers_reregistration_iana_id_eae17134
+      processor:
+        convert:
+          field: _ingest._value.reregistration.iana_id
+          tag: convert_attackers_reregistration_iana_id_to_string_e534d9de
+          type: string
+          ignore_missing: true
+  - foreach:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.attackers
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.attackers instanceof List
+      tag: foreach_attackers_phishing_verdicts_last_seen
+      processor:
+        foreach:
+          field: _ingest._value.phishing_verdicts
+          ignore_failure: true
+          tag: foreach_phishing_verdicts_last_seen
+          processor:
+            date:
+              field: _ingest._value.last_seen
+              tag: date_phishing_verdicts_last_seen
+              target_field: _ingest._value.last_seen
+              formats:
+                - ISO8601
+              on_failure:
+                - remove:
+                    tag: remove_ingest_value_phishing_verdicts_last_seen
+                    field: _ingest._value.last_seen
+                    ignore_missing: true
+  - foreach:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.attackers
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.attackers instanceof List
+      tag: foreach_attackers_screenshots_created
+      processor:
+        foreach:
+          field: _ingest._value.screenshots
+          ignore_failure: true
+          tag: foreach_attackers_screenshots
+          processor:
+            date:
+              field: _ingest._value.created
+              tag: date_attackers_screenshots_created
+              target_field: _ingest._value.created
+              formats:
+                - ISO8601
+              on_failure:
+                - remove:
+                    tag: remove_ingest_value_attackers_screenshots_created
+                    field: _ingest._value.created
+                    ignore_missing: true
+  - foreach:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.matched_hashes
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.matched_hashes instanceof List
+      tag: foreach_matched_hashes_risk_score
+      processor:
+        convert:
+          field: _ingest._value.risk_score
+          tag: convert_matched_hashes_risk_score_to_long
+          type: long
+          ignore_missing: true
+          on_failure:
+            - remove:
+                tag: remove_ingest_value_matched_hashes_risk_score
+                field: _ingest._value.risk_score
+                ignore_missing: true
+  - foreach:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.matched_hashes
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.matched_hashes instanceof List
+      tag: foreach_matched_hashes_related_hash
+      processor:
+        append:
+          field: related.hash
+          tag: append_matched_hash_sha256_into_related_hash
+          value: '{{{_ingest._value.sha256}}}'
+          allow_duplicates: false
+  - foreach:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.matched_hashes
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.matched_hashes instanceof List
+      tag: foreach_matched_hashes_file_hash_sha256
+      processor:
+        append:
+          field: file.hash.sha256
+          tag: append_matched_hash_sha256_into_file_hash_sha256
+          value: '{{{_ingest._value.sha256}}}'
+          allow_duplicates: false
+  - foreach:
+      field: recordedfuture.playbook_alert.panel_evidence_summary.attackers
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.attackers instanceof List
+      tag: foreach_attackers_phishing_verdicts_url
+      processor:
+        foreach:
+          field: _ingest._value.phishing_verdicts
+          ignore_failure: true
+          tag: foreach_phishing_verdicts_url
+          processor:
+            append:
+              field: url.full
+              tag: append_phishing_verdict_url_into_url_full
+              value: '{{{_ingest._value.url}}}'
+              allow_duplicates: false
+  - foreach:
+      field: recordedfuture.playbook_alert.panel_triage.analyzed_scans
+      if: ctx.recordedfuture?.playbook_alert?.panel_triage?.analyzed_scans instanceof List
+      tag: foreach_panel_triage_analyzed_scans_url
+      processor:
+        append:
+          field: url.full
+          tag: append_analyzed_scan_url_into_url_full
+          value: '{{{_ingest._value.url}}}'
+          allow_duplicates: false
+  - append:
+      field: url.full
+      tag: append_profile_url_id_into_url_full
+      value: '{{{recordedfuture.playbook_alert.panel_evidence_summary.profile_url_id}}}'
+      allow_duplicates: false
+      if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.profile_url_id != null
+  - gsub:
+      field: url.full
+      tag: strip_recordedfuture_url_entity_prefix
+      pattern: '^url:'
+      replacement: ''
+      ignore_missing: true
+  - convert:
+      field: recordedfuture.playbook_alert.panel_overview.location_data.latitude
+      tag: convert_panel_overview_location_data_latitude_to_double_2973da92
+      type: double
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_recordedfuture_playbook_alert_panel_overview_location_data_latitude_0d14929f
+            field: recordedfuture.playbook_alert.panel_overview.location_data.latitude
+        - append:
+            tag: append_error_message_32ddd943
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - convert:
+      field: recordedfuture.playbook_alert.panel_overview.location_data.longitude
+      tag: convert_panel_overview_location_data_longitude_to_double_45db9832
+      type: double
+      ignore_missing: true
+      on_failure:
+        - remove:
+            tag: remove_recordedfuture_playbook_alert_panel_overview_location_data_longitude_c11fd0f4
+            field: recordedfuture.playbook_alert.panel_overview.location_data.longitude
+        - append:
+            tag: append_error_message_4409439b
+            field: error.message
+            value: 'Processor {{{_ingest.on_failure_processor_type}}} with tag {{{_ingest.on_failure_processor_tag}}} in pipeline {{{_ingest.on_failure_pipeline}}} failed with message: {{{_ingest.on_failure_message}}}'
+  - set:
+      field: source.geo.location.lat
+      tag: set_source_geo_location_latitude_from_panel_overview_location_data_latitude_a4c81e12
+      copy_from: recordedfuture.playbook_alert.panel_overview.location_data.latitude
+      ignore_empty_value: true
+  - set:
+      field: source.geo.location.lon
+      tag: set_source_geo_location_longitude_from_panel_overview_location_data_longitude_7e19b4c3
+      copy_from: recordedfuture.playbook_alert.panel_overview.location_data.longitude
+      ignore_empty_value: true
+  - remove:
+      tag: remove_source_geo_location_eb6c1748
+      field: source.geo.location
+      if: >-
+        !(ctx.source?.geo?.location?.lat instanceof double)
+        || !(ctx.source.geo.location.lon instanceof double)
+        || ctx.source.geo.location.lat < -90.0
+        || ctx.source.geo.location.lat > 90.0
+        || ctx.source.geo.location.lon < -180.0
+        || ctx.source.geo.location.lon > 180.0
+      ignore_failure: true
   - foreach:
       field: recordedfuture.playbook_alert.panel_evidence_summary.screenshot_mentions
       if: ctx.recordedfuture?.playbook_alert?.panel_evidence_summary?.screenshot_mentions instanceof List

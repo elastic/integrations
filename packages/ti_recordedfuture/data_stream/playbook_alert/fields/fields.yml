@@ -21,12 +21,82 @@
               type: keyword
             - name: updated
               type: date
+        - name: panel_analysis_report
+          type: group
+          fields:
+            - name: content
+              type: keyword
+            - name: created
+              type: date
+            - name: source
+              type: group
+              fields:
+                - name: entity_id
+                  type: keyword
+                - name: name
+                  type: keyword
+            - name: title
+              type: keyword
+        - name: panel_cached_content
+          type: group
+          fields:
+            - name: content
+              type: keyword
+            - name: downloaded
+              type: date
+            - name: original_url
+              type: keyword
+            - name: title
+              type: keyword
+        - name: panel_events_summary
+          type: group
+          fields:
+            - name: assessments
+              type: group
+              fields:
+                - name: criticality
+                  type: keyword
+                - name: name
+                  type: keyword
+            - name: events
+              type: group
+              fields:
+                - name: assessments
+                  type: group
+                  fields:
+                    - name: criticality
+                      type: keyword
+                    - name: name
+                      type: keyword
+                - name: document_id
+                  type: keyword
+                - name: images
+                  type: keyword
+                - name: source
+                  type: keyword
+                - name: time
+                  type: date
+                - name: translate_title
+                  type: keyword
+                - name: translated_text
+                  type: keyword
+                - name: text
+                  type: keyword
+                - name: url
+                  type: keyword
         - name: panel_evidence_dns
           type: group
           fields:
             - name: ip_list
               type: group
               fields:
+                - name: assessments
+                  type: group
+                  fields:
+                    - name: name
+                      type: keyword
+                    - name: priority
+                      type: keyword
                 - name: context_list
                   type: group
                   fields:
@@ -43,6 +113,13 @@
             - name: mx_list
               type: group
               fields:
+                - name: assessments
+                  type: group
+                  fields:
+                    - name: name
+                      type: keyword
+                    - name: priority
+                      type: keyword
                 - name: context_list
                   type: group
                   fields:
@@ -59,6 +136,13 @@
             - name: ns_list
               type: group
               fields:
+                - name: assessments
+                  type: group
+                  fields:
+                    - name: name
+                      type: keyword
+                    - name: priority
+                      type: keyword
                 - name: context_list
                   type: group
                   fields:
@@ -75,20 +159,222 @@
         - name: panel_evidence_summary
           type: group
           fields:
+            - name: actor
+              type: keyword
+            - name: actor_id
+              type: keyword
+            - name: actor_url
+              type: keyword
+            - name: address1
+              type: keyword
+            - name: address2
+              type: keyword
             - name: affected_products
               type: group
               fields:
                 - name: name
                   type: keyword
+            - name: amount
+              type: double
             - name: assessments
               type: group
               fields:
+                - name: added
+                  type: date
                 - name: criticality
                   type: keyword
+                - name: evidence
+                  type: flattened
+                - name: level
+                  type: long
+                - name: metadata
+                  type: group
+                  fields:
+                    - name: action_to_consider
+                      type: keyword
+                    - name: assessment_description
+                      type: keyword
                 - name: name
+                  type: keyword
+                - name: priority
+                  type: keyword
+                - name: risk_rule
+                  type: keyword
+            - name: attackers
+              type: group
+              fields:
+                - name: assessments
+                  type: group
+                  fields:
+                    - name: name
+                      type: keyword
+                    - name: priority
+                      type: keyword
+                - name: assets
+                  type: flattened
+                - name: attacker
+                  type: keyword
+                - name: cause
+                  type: keyword
+                - name: created_at
+                  type: date
+                - name: logotypes
+                  type: group
+                  fields:
+                    - name: is_high_interest
+                      type: boolean
+                    - name: logotype_id
+                      type: keyword
+                    - name: region
+                      type: group
+                      fields:
+                        - name: max_x
+                          type: long
+                        - name: max_y
+                          type: long
+                        - name: min_x
+                          type: long
+                        - name: min_y
+                          type: long
+                    - name: screenshot_height
+                      type: long
+                    - name: screenshot_id
+                      type: keyword
+                    - name: screenshot_width
+                      type: long
+                    - name: url
+                      type: keyword
+                - name: malicious_dns_records
+                  type: group
+                  fields:
+                    - name: assessments
+                      type: group
+                      fields:
+                        - name: name
+                          type: keyword
+                        - name: priority
+                          type: keyword
+                    - name: date
+                      type: date
+                    - name: id
+                      type: keyword
+                - name: phishing_verdicts
+                  type: group
+                  fields:
+                    - name: brands
+                      type: group
+                      fields:
+                        - name: name
+                          type: keyword
+                    - name: last_seen
+                      type: date
+                    - name: risk_rule_description
+                      type: keyword
+                    - name: risk_rule_id
+                      type: keyword
+                    - name: severity
+                      type: keyword
+                    - name: source
+                      type: keyword
+                    - name: ttps
+                      type: keyword
+                    - name: url
+                      type: keyword
+                - name: priority
+                  type: keyword
+                - name: reregistration
+                  type: group
+                  fields:
+                    - name: expiration
+                      type: date
+                    - name: iana_id
+                      type: keyword
+                    - name: registrar
+                      type: keyword
+                    - name: registrar_name
+                      type: keyword
+                - name: screenshot_mentions
+                  type: group
+                  fields:
+                    - name: analyzed
+                      type: date
+                    - name: document
+                      type: keyword
+                    - name: mentioned_custom_keywords
+                      type: group
+                      fields:
+                        - name: fragment
+                          type: keyword
+                        - name: keyword
+                          type: keyword
+                        - name: reference
+                          type: keyword
+                    - name: mentioned_entities
+                      type: group
+                      fields:
+                        - name: entity
+                          type: group
+                          fields:
+                            - name: id
+                              type: keyword
+                            - name: name
+                              type: keyword
+                            - name: type
+                              type: keyword
+                        - name: fragment
+                          type: keyword
+                        - name: reference
+                          type: keyword
+                    - name: screenshot
+                      type: keyword
+                    - name: url
+                      type: keyword
+                - name: screenshots
+                  type: group
+                  fields:
+                    - name: availability
+                      type: keyword
+                    - name: created
+                      type: date
+                    - name: description
+                      type: keyword
+                    - name: image_id
+                      type: keyword
+                    - name: tag
+                      type: keyword
+                - name: suggested_takedown
+                  type: group
+                  fields:
+                    - name: has_high_interest_logo
+                      type: boolean
+                    - name: has_login_form
+                      type: boolean
+                    - name: has_phishing_verdict
+                      type: boolean
+                    - name: screenshot
+                      type: keyword
+                - name: targets
                   type: keyword
             - name: authorization_url
               type: keyword
+            - name: bank
+              type: keyword
+            - name: bank_routing_number
+              type: keyword
+            - name: cause
+              type: keyword
+            - name: check_date
+              type: date
+            - name: check_id
+              type: keyword
+            - name: check_number
+              type: keyword
+            - name: city1
+              type: keyword
+            - name: city2
+              type: keyword
+            - name: collected_date
+              type: date
             - name: compromised_host
               type: group
               fields:
@@ -108,12 +394,51 @@
                   type: keyword
                 - name: uac
                   type: keyword
+            - name: created_date
+              type: date
+            - name: description
+              type: keyword
+            - name: details
+              type: flattened
+            - name: detected_malwares
+              type: group
+              fields:
+                - name: count
+                  type: long
+                - name: name
+                  type: keyword
             - name: dump
               type: group
               fields:
                 - name: description
                   type: keyword
                 - name: name
+                  type: keyword
+            - name: events
+              type: group
+              fields:
+                - name: assessments
+                  type: group
+                  fields:
+                    - name: criticality
+                      type: keyword
+                    - name: name
+                      type: keyword
+                - name: document_id
+                  type: keyword
+                - name: images
+                  type: keyword
+                - name: source
+                  type: keyword
+                - name: time
+                  type: date
+                - name: translate_title
+                  type: keyword
+                - name: translated_text
+                  type: keyword
+                - name: text
+                  type: keyword
+                - name: url
                   type: keyword
             - name: evidence
               type: group
@@ -138,6 +463,10 @@
                       type: keyword
                 - name: url
                   type: keyword
+            - name: expired
+              type: boolean
+            - name: expired_at
+              type: date
             - name: explanation
               type: keyword
             - name: exposed_secret
@@ -167,6 +496,14 @@
                       type: keyword
                 - name: type
                   type: keyword
+            - name: fraction_number
+              type: keyword
+            - name: identity1
+              type: keyword
+            - name: identity2
+              type: keyword
+            - name: info
+              type: keyword
             - name: infrastructure
               type: group
               fields:
@@ -197,6 +534,8 @@
                       type: keyword
                 - name: security_keywords_in_domain_name
                   type: flattened
+            - name: last_seen_date
+              type: date
             - name: malware_family
               type: group
               fields:
@@ -204,11 +543,62 @@
                   type: keyword
                 - name: name
                   type: keyword
+            - name: matched_assets
+              type: group
+              fields:
+                - name: entity_id
+                  type: keyword
+                - name: name
+                  type: keyword
+                - name: type
+                  type: keyword
+            - name: matched_hashes
+              type: group
+              fields:
+                - name: is_enterprise_submission
+                  type: boolean
+                - name: report_overviews
+                  type: group
+                  fields:
+                    - name: report_id
+                      type: keyword
+                    - name: sandbox_score
+                      type: long
+                    - name: tags
+                      type: keyword
+                - name: risk_score
+                  type: long
+                - name: sha256
+                  type: keyword
+            - name: multiple_checks
+              type: boolean
+            - name: notification_title
+              type: keyword
+            - name: number_of_followers
+              type: long
+            - name: number_of_posts
+              type: long
+            - name: number_of_reports
+              type: long
             - name: phishing_malicious_behavior
               type: group
               fields:
                 - name: threatTypes
                   type: keyword
+            - name: platform_id
+              type: keyword
+            - name: post_url
+              type: keyword
+            - name: posted_date
+              type: date
+            - name: previously_seen
+              type: boolean
+            - name: private_profile
+              type: boolean
+            - name: profile_url_id
+              type: keyword
+            - name: report_limit_reached
+              type: boolean
             - name: repository
               type: group
               fields:
@@ -226,6 +616,8 @@
               fields:
                 - name: expiration
                   type: date
+                - name: iana_id
+                  type: keyword
                 - name: registrar
                   type: keyword
                 - name: registrar_name
@@ -233,6 +625,13 @@
             - name: resolved_record_list
               type: group
               fields:
+                - name: assessments
+                  type: group
+                  fields:
+                    - name: name
+                      type: keyword
+                    - name: priority
+                      type: keyword
                 - name: context_list
                   type: group
                   fields:
@@ -246,6 +645,15 @@
                   type: keyword
                 - name: risk_score
                   type: long
+            - name: sandbox_scores
+              type: group
+              fields:
+                - name: count
+                  type: long
+                - name: score
+                  type: long
+            - name: screenshot_ids
+              type: keyword
             - name: screenshot_mentions
               type: group
               fields:
@@ -295,8 +703,33 @@
                   type: keyword
                 - name: tag
                   type: keyword
+            - name: seen_dates
+              type: keyword
+            - name: seen_ids
+              type: keyword
+            - name: seen_source_ids
+              type: keyword
+            - name: source_id
+              type: keyword
+            - name: source_type
+              type: keyword
+            - name: state1
+              type: keyword
+            - name: state2
+              type: keyword
             - name: subject
               type: keyword
+            - name: suggested_takedown
+              type: group
+              fields:
+                - name: has_high_interest_logo
+                  type: boolean
+                - name: has_login_form
+                  type: boolean
+                - name: has_phishing_verdict
+                  type: boolean
+                - name: screenshot
+                  type: keyword
             - name: summary
               type: group
               fields:
@@ -323,6 +756,14 @@
                   type: keyword
                 - name: name
                   type: keyword
+            - name: user_handle
+              type: keyword
+            - name: user_name
+              type: keyword
+            - name: zip1
+              type: keyword
+            - name: zip2
+              type: keyword
         - name: panel_evidence_whois
           type: group
           fields:
@@ -505,6 +946,75 @@
               type: date
             - name: id
               type: keyword
+        - name: panel_overview
+          type: group
+          fields:
+            - name: ai_insights
+              type: keyword
+            - name: deleted_event_time
+              type: date
+            - name: event_document_id
+              type: keyword
+            - name: event_time
+              type: date
+            - name: event_type
+              type: keyword
+            - name: facility_id
+              type: keyword
+            - name: facility_name
+              type: keyword
+            - name: is_based_on_deleted_event
+              type: boolean
+            - name: location
+              type: keyword
+            - name: location_data
+              type: group
+              fields:
+                - name: latitude
+                  type: double
+                - name: longitude
+                  type: double
+                - name: radius
+                  type: long
+            - name: location_distance
+              type: group
+              fields:
+                - name: facility_name
+                  type: keyword
+                - name: number
+                  type: double
+                - name: unit
+                  type: keyword
+            - name: most_recent_event
+              type: group
+              fields:
+                - name: assessments
+                  type: group
+                  fields:
+                    - name: criticality
+                      type: keyword
+                    - name: name
+                      type: keyword
+                - name: document_id
+                  type: keyword
+                - name: images
+                  type: keyword
+                - name: source
+                  type: keyword
+                - name: time
+                  type: date
+                - name: translate_title
+                  type: keyword
+                - name: translated_text
+                  type: keyword
+                - name: text
+                  type: keyword
+                - name: url
+                  type: keyword
+            - name: source
+              type: keyword
+            - name: watchlist_comment
+              type: keyword
         - name: panel_status
           type: group
           fields:
@@ -519,9 +1029,18 @@
                   type: keyword
             - name: actions_taken
               type: keyword
+            - name: assessments
+              type: group
+              fields:
+                - name: name
+                  type: keyword
+                - name: priority
+                  type: keyword
             - name: assignee_id
               type: keyword
             - name: assignee_name
+              type: keyword
+            - name: attackers
               type: keyword
             - name: case_rule_id
               type: keyword
@@ -576,11 +1095,38 @@
               type: double
             - name: status
               type: keyword
+            - name: tags
+              type: keyword
             - name: targets
               type: flattened
             - name: targets_str
               type: keyword
             - name: updated
               type: date
+        - name: panel_triage
+          type: group
+          fields:
+            - name: analyzed_scans
+              type: group
+              fields:
+                - name: image
+                  type: keyword
+                - name: url
+                  type: keyword
+            - name: assessment
+              type: group
+              fields:
+                - name: criticality
+                  type: keyword
+                - name: name
+                  type: keyword
+                - name: priority
+                  type: keyword
+            - name: date
+              type: date
+            - name: rationale
+              type: keyword
+            - name: triage_id
+              type: keyword
         - name: playbook_alert_id
           type: keyword
