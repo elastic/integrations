@@ -175,11 +175,15 @@ processors:
   - set:
       field: event.outcome
       value: success
-      if: "ctx?.http?.response?.status_code != null && ctx.http.response.status_code < 400"
+      if: "ctx?.http?.response?.status_code != null && ctx.http.response.status_code >= 100 && ctx.http.response.status_code < 400"
   - set:
       field: event.outcome
       value: failure
       if: "ctx?.http?.response?.status_code != null && ctx.http.response.status_code >= 400"
+  - set:
+      field: event.outcome
+      value: unknown
+      if: "ctx?.http?.response?.status_code != null && ctx.http.response.status_code < 100"
   - remove:
       field: 
         - temp
