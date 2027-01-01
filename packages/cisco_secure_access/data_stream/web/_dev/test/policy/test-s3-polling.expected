@@ -1,0 +1,100 @@
+inputs:
+    - data_stream:
+        namespace: ep
+      meta:
+        package:
+            name: cisco_secure_access
+      name: test-s3-polling-cisco_secure_access
+      streams:
+        - access_key_id: ${SECRET_0}
+          bucket_arn: arn:aws:s3:::cisco-managed-us-west-1
+          bucket_list_interval: 10m
+          bucket_list_prefix: 1234567_0123456789abcdef0123456789abcdef01234567/proxylogs/
+          data_stream:
+            dataset: cisco_secure_access.web
+          decoding.codec.csv:
+            enabled: true
+            fields_names:
+                - timestamp
+                - policy_identity_label
+                - internal_client_ip
+                - external_client_ip
+                - destination_ip
+                - content_type
+                - action
+                - url
+                - referer
+                - user_agent
+                - status_code
+                - request_size
+                - response_size
+                - response_body_size
+                - sha256
+                - categories
+                - av_detections
+                - puas
+                - amp_disposition
+                - amp_malware_name
+                - amp_score
+                - policy_identity_type
+                - blocked_categories
+                - identities
+                - identity_types
+                - request_method
+                - dlp_status
+                - certificate_errors
+                - file_name
+                - ruleset_id
+                - rule_id
+                - destination_list_ids
+                - isolate_action
+                - file_action
+                - warn_status
+                - forwarding_method
+                - producer
+                - msp_organization_id
+                - geo_location_of_blocked_destination_countries
+                - application_ids
+                - hostname
+                - data_center
+                - egress
+                - server_name
+                - time_based_rule
+                - security_overridden
+                - detected_response_file_type
+                - warn_categories
+                - organization_id
+                - application_entity_name
+                - application_entity_category
+                - egress_ip
+                - ai_model_name
+                - ai_supply_chain_categories
+                - event_correlation_id
+                - isolation_profile_id
+                - source_country
+          number_of_workers: 1
+          publisher_pipeline.disable_host: true
+          region: us-west-1
+          secret_access_key: ${SECRET_1}
+          tags:
+            - cisco-secure-access
+            - forwarded
+      type: aws-s3
+      use_output: default
+output_permissions:
+    default:
+        _elastic_agent_checks:
+            cluster:
+                - monitor
+        _elastic_agent_monitoring:
+            indices: []
+        uuid-for-permissions-on-related-indices:
+            indices:
+                - names:
+                    - logs-cisco_secure_access.web-ep
+                  privileges:
+                    - auto_configure
+                    - create_doc
+secret_references:
+    - {}
+    - {}

@@ -1,0 +1,954 @@
+---
+description: Pipeline for processing Cisco Secure Access web logs.
+processors:
+  - set:
+      field: ecs.version
+      tag: set_ecs_version
+      value: '9.5.0'
+  - rename:
+      field: message
+      tag: rename_message_to_event_original
+      target_field: event.original
+      ignore_missing: true
+      description: Renames the original `message` field to `event.original` to store a copy of the original message. The `event.original` field is not touched if the document already has one; it may happen when Logstash sends the document.
+      if: ctx.event?.original == null
+  - remove:
+      field: message
+      tag: remove_message
+      ignore_missing: true
+      description: The `message` field is no longer required if the document has an `event.original` field.
+      if: ctx.event?.original != null
+
+  # The agent decodes each CSV row with the aws-s3 CSV codec and sends it as a
+  # JSON object keyed by the snake_case column names in the stream template.
+  - json:
+      field: event.original
+      target_field: json
+      tag: parse_json
+      if: ctx.event?.original != null
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_parse_json
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - script:
+      tag: script_convert_space_case_to_snake_case
+      lang: painless
+      description: Convert space-separated keys to snake_case
+      if: ctx.json != null
+      source: |
+        // Helper: "AI Model Name" -> "ai_model_name", "Destination IP" -> "destination_ip"
+        String spaceToSnake(String str) {
+          if (str == null || str.length() == 0) {
+            return str;
+          }
+          def result = "";
+          def lastWasUnderscore = false;
+          for (int i = 0; i < str.length(); i++) {
+            String c = str.substring(i, i + 1);
+            if (c == " " || c == "-" || c == "_") {
+              if (result.length() > 0 && !lastWasUnderscore) {
+                result += "_";
+                lastWasUnderscore = true;
+              }
+            } else {
+              result += c.toLowerCase();
+              lastWasUnderscore = false;
+            }
+          }
+          return result;
+        }
+        // Recursive function to handle nested fields
+        def convertToSnakeCase(def obj) {
+          if (obj instanceof Map) {
+            def newObj = [:];
+            for (entry in obj.entrySet()) {
+              // Skip fields that contain '@' in their name
+              if (!entry.getKey().contains("@")) {
+                String newKey = spaceToSnake(entry.getKey());
+                newObj[newKey] = convertToSnakeCase(entry.getValue());
+              }
+            }
+            return newObj;
+          } else if (obj instanceof List) {
+            def newList = [];
+            for (item in obj) {
+              newList.add(convertToSnakeCase(item));
+            }
+            return newList;
+          } else {
+            return obj;
+          }
+        }
+        // Apply the conversion — change the target field if needed
+        ctx.json = convertToSnakeCase(ctx.json);
+  - rename:
+      field: json.sha256_hash
+      tag: rename_sha256_hash_to_sha256
+      target_field: json.sha256
+      ignore_missing: true
+  - rename:
+      field: json.host_name
+      tag: rename_host_name_to_hostname
+      target_field: json.hostname
+      ignore_missing: true
+  - rename:
+      field: json.isolate_profile_id
+      tag: rename_isolate_profile_id_to_isolation_profile_id
+      target_field: json.isolation_profile_id
+      ignore_missing: true
+
+  - rename:
+      field: json.internal_client_ip
+      tag: rename_internal_client_ip
+      target_field: source.address
+      ignore_missing: true
+  - rename:
+      field: json.content_type
+      tag: rename_content_type
+      target_field: http.request.mime_type
+      ignore_missing: true
+  - rename:
+      field: json.url
+      tag: rename_url
+      target_field: url.original
+      ignore_missing: true
+  - rename:
+      field: json.referer
+      tag: rename_referer
+      target_field: http.request.referrer
+      ignore_missing: true
+  - rename:
+      field: json.user_agent
+      tag: rename_user_agent
+      target_field: user_agent.original
+      ignore_missing: true
+  - rename:
+      field: json.request_method
+      tag: rename_request_method
+      target_field: http.request.method
+      ignore_missing: true
+  - rename:
+      field: json.sha256
+      tag: rename_sha256
+      target_field: file.hash.sha256
+      ignore_missing: true
+  - rename:
+      field: json.file_name
+      tag: rename_file_name
+      target_field: file.name
+      ignore_missing: true
+  - rename:
+      field: json.ruleset_id
+      tag: rename_ruleset_id
+      target_field: rule.ruleset
+      ignore_missing: true
+  - rename:
+      field: json.rule_id
+      tag: rename_rule_id
+      target_field: rule.id
+      ignore_missing: true
+  # ECS 9.5.0 has no tls.server.name. SNI and certificate CN map to tls.client.server_name.
+  - rename:
+      field: json.server_name
+      tag: rename_server_name
+      target_field: tls.client.server_name
+      ignore_missing: true
+  - rename:
+      field: json.organization_id
+      tag: rename_organization_id
+      target_field: organization.id
+      ignore_missing: true
+  - rename:
+      field: json.policy_identity_label
+      tag: rename_policy_identity_label
+      target_field: cisco_secure_access.web.policy_identity_label
+      ignore_missing: true
+  - rename:
+      field: json.policy_identity_type
+      tag: rename_policy_identity_type
+      target_field: cisco_secure_access.web.policy_identity_type
+      ignore_missing: true
+  - rename:
+      field: json.categories
+      tag: rename_categories
+      target_field: cisco_secure_access.web.categories
+      ignore_missing: true
+  - rename:
+      field: json.av_detections
+      tag: rename_av_detections
+      target_field: cisco_secure_access.web.av_detections
+      ignore_missing: true
+  - rename:
+      field: json.puas
+      tag: rename_puas
+      target_field: cisco_secure_access.web.puas
+      ignore_missing: true
+  - rename:
+      field: json.amp_disposition
+      tag: rename_amp_disposition
+      target_field: cisco_secure_access.web.amp_disposition
+      ignore_missing: true
+  - rename:
+      field: json.amp_malware_name
+      tag: rename_amp_malware_name
+      target_field: cisco_secure_access.web.amp_malware_name
+      ignore_missing: true
+  - rename:
+      field: json.amp_score
+      tag: rename_amp_score
+      target_field: cisco_secure_access.web.amp_score
+      ignore_missing: true
+  - rename:
+      field: json.blocked_categories
+      tag: rename_blocked_categories
+      target_field: cisco_secure_access.web.blocked_categories
+      ignore_missing: true
+  - rename:
+      field: json.identities
+      tag: rename_identities
+      target_field: cisco_secure_access.web.identities
+      ignore_missing: true
+  - rename:
+      field: json.identity_types
+      tag: rename_identity_types
+      target_field: cisco_secure_access.web.identity_types
+      ignore_missing: true
+  - rename:
+      field: json.dlp_status
+      tag: rename_dlp_status
+      target_field: cisco_secure_access.web.dlp_status
+      ignore_missing: true
+  - rename:
+      field: json.certificate_errors
+      tag: rename_certificate_errors
+      target_field: cisco_secure_access.web.certificate_errors
+      ignore_missing: true
+  - rename:
+      field: json.destination_list_ids
+      tag: rename_destination_list_ids
+      target_field: cisco_secure_access.web.destination_list_ids
+      ignore_missing: true
+  - rename:
+      field: json.isolate_action
+      tag: rename_isolate_action
+      target_field: cisco_secure_access.web.isolate_action
+      ignore_missing: true
+  - rename:
+      field: json.file_action
+      tag: rename_file_action
+      target_field: cisco_secure_access.web.file_action
+      ignore_missing: true
+  - rename:
+      field: json.warn_status
+      tag: rename_warn_status
+      target_field: cisco_secure_access.web.warn_status
+      ignore_missing: true
+  - rename:
+      field: json.forwarding_method
+      tag: rename_forwarding_method
+      target_field: cisco_secure_access.web.forwarding_method
+      ignore_missing: true
+  - rename:
+      field: json.producer
+      tag: rename_producer
+      target_field: cisco_secure_access.web.producer
+      ignore_missing: true
+  - rename:
+      field: json.msp_organization_id
+      tag: rename_msp_organization_id
+      target_field: cisco_secure_access.web.msp_organization_id
+      ignore_missing: true
+  - rename:
+      field: json.geo_location_of_blocked_destination_countries
+      tag: rename_blocked_destination_countries
+      target_field: cisco_secure_access.web.geo_location_of_blocked_destination_countries
+      ignore_missing: true
+  - rename:
+      field: json.application_ids
+      tag: rename_application_ids
+      target_field: cisco_secure_access.web.application_ids
+      ignore_missing: true
+  - rename:
+      field: json.hostname
+      tag: rename_hostname
+      target_field: cisco_secure_access.web.hostname
+      ignore_missing: true
+  - rename:
+      field: json.data_center
+      tag: rename_data_center
+      target_field: cisco_secure_access.web.data_center
+      ignore_missing: true
+  - rename:
+      field: json.egress
+      tag: rename_egress
+      target_field: cisco_secure_access.web.egress
+      ignore_missing: true
+  - rename:
+      field: json.time_based_rule
+      tag: rename_time_based_rule
+      target_field: cisco_secure_access.web.time_based_rule
+      ignore_missing: true
+  - rename:
+      field: json.security_overridden
+      tag: rename_security_overridden
+      target_field: cisco_secure_access.web.security_overridden
+      ignore_missing: true
+  - rename:
+      field: json.detected_response_file_type
+      tag: rename_detected_response_file_type
+      target_field: cisco_secure_access.web.detected_response_file_type
+      ignore_missing: true
+  - rename:
+      field: json.warn_categories
+      tag: rename_warn_categories
+      target_field: cisco_secure_access.web.warn_categories
+      ignore_missing: true
+  - rename:
+      field: json.application_entity_name
+      tag: rename_application_entity_name
+      target_field: cisco_secure_access.web.application_entity_name
+      ignore_missing: true
+  - rename:
+      field: json.application_entity_category
+      tag: rename_application_entity_category
+      target_field: cisco_secure_access.web.application_entity_category
+      ignore_missing: true
+  - rename:
+      field: json.ai_model_name
+      tag: rename_ai_model_name
+      target_field: cisco_secure_access.web.ai_model_name
+      ignore_missing: true
+  - rename:
+      field: json.ai_supply_chain_categories
+      tag: rename_ai_supply_chain_categories
+      target_field: cisco_secure_access.web.ai_supply_chain_categories
+      ignore_missing: true
+  - rename:
+      field: json.event_correlation_id
+      tag: rename_event_correlation_id
+      target_field: cisco_secure_access.web.event_correlation_id
+      ignore_missing: true
+  - rename:
+      field: json.isolation_profile_id
+      tag: rename_isolation_profile_id
+      target_field: cisco_secure_access.web.isolation_profile_id
+      ignore_missing: true
+
+  - date:
+      field: json.timestamp
+      tag: date_timestamp
+      target_field: '@timestamp'
+      timezone: UTC
+      formats:
+        - yyyy-MM-dd HH:mm:ss
+        - ISO8601
+      if: ctx.json?.timestamp != null && ctx.json.timestamp != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_date_timestamp
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+
+  - set:
+      field: observer.vendor
+      tag: set_observer_vendor
+      value: Cisco
+  - set:
+      field: observer.product
+      tag: set_observer_product
+      value: Secure Access
+  - set:
+      field: network.protocol
+      tag: set_network_protocol
+      value: http
+
+  - convert:
+      field: source.address
+      tag: convert_source_address_to_ip
+      target_field: source.ip
+      type: ip
+      if: ctx.source?.address != null && ctx.source.address != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_convert_source_address
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - convert:
+      field: json.external_client_ip
+      tag: convert_external_client_ip
+      target_field: source.nat.ip
+      type: ip
+      if: ctx.json?.external_client_ip != null && ctx.json.external_client_ip != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_convert_external_client_ip
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  - convert:
+      field: json.destination_ip
+      tag: convert_destination_ip
+      target_field: destination.ip
+      type: ip
+      if: ctx.json?.destination_ip != null && ctx.json.destination_ip != ''
+      on_failure:
+        - append:
+            field: error.message
+            tag: append_error_convert_destination_ip
+            value: >-
+              Processor '{{{ _ingest.on_failure_processor_type }}}'
+              {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+              {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+              failed with message '{{{ _ingest.on_failure_message }}}'
+  # A corrupt egress value must not fail the document or replace source.nat.ip.
+  - convert:
+      field: json.egress_ip
+      tag: convert_egress_ip
+      target_field: cisco_secure_access.web.egress_ip
+      type: ip
+      ignore_failure: true
+      if: ctx.json?.egress_ip != null && ctx.json.egress_ip != ''
+
+  - convert:
+      field: json.status_code
+      tag: convert_status_code
+      target_field: http.response.status_code
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.json?.status_code != null && ctx.json.status_code != ''
+  - convert:
+      field: json.request_size
+      tag: convert_request_size
+      target_field: http.request.bytes
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.json?.request_size != null && ctx.json.request_size != ''
+  - convert:
+      field: json.response_size
+      tag: convert_response_size
+      target_field: http.response.bytes
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.json?.response_size != null && ctx.json.response_size != ''
+  - convert:
+      field: json.response_body_size
+      tag: convert_response_body_size
+      target_field: http.response.body.bytes
+      type: long
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.json?.response_body_size != null && ctx.json.response_body_size != ''
+
+  - lowercase:
+      field: cisco_secure_access.web.egress
+      tag: lowercase_egress
+      ignore_missing: true
+      if: ctx.cisco_secure_access?.web?.egress instanceof String && ctx.cisco_secure_access.web.egress != ''
+  - convert:
+      field: cisco_secure_access.web.egress
+      tag: convert_egress
+      type: boolean
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.cisco_secure_access?.web?.egress instanceof String && ctx.cisco_secure_access.web.egress != ''
+  - lowercase:
+      field: cisco_secure_access.web.time_based_rule
+      tag: lowercase_time_based_rule
+      ignore_missing: true
+      if: ctx.cisco_secure_access?.web?.time_based_rule instanceof String && ctx.cisco_secure_access.web.time_based_rule != ''
+  - convert:
+      field: cisco_secure_access.web.time_based_rule
+      tag: convert_time_based_rule
+      type: boolean
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.cisco_secure_access?.web?.time_based_rule instanceof String && ctx.cisco_secure_access.web.time_based_rule != ''
+  - lowercase:
+      field: cisco_secure_access.web.security_overridden
+      tag: lowercase_security_overridden
+      ignore_missing: true
+      if: ctx.cisco_secure_access?.web?.security_overridden instanceof String && ctx.cisco_secure_access.web.security_overridden != ''
+  - convert:
+      field: cisco_secure_access.web.security_overridden
+      tag: convert_security_overridden
+      type: boolean
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.cisco_secure_access?.web?.security_overridden instanceof String && ctx.cisco_secure_access.web.security_overridden != ''
+
+  - uri_parts:
+      field: url.original
+      tag: uri_parts_url_original
+      target_field: url
+      keep_original: true
+      ignore_failure: true
+      if: ctx.url?.original != null && ctx.url.original.contains('://')
+  - set:
+      field: _temp.url_domain
+      tag: stash_url_domain
+      copy_from: url.domain
+      ignore_empty_value: true
+      if: ctx.url?.domain != null && ctx.url.domain != ''
+  - registered_domain:
+      field: url.domain
+      tag: registered_domain_url
+      target_field: url
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.url?.domain != null && ctx.url.domain != ''
+  - set:
+      field: url.domain
+      tag: restore_url_domain
+      copy_from: _temp.url_domain
+      override: true
+      ignore_empty_value: true
+      if: ctx._temp?.url_domain != null
+  - remove:
+      field: _temp
+      tag: remove_temp_url_domain
+      ignore_missing: true
+
+  - user_agent:
+      field: user_agent.original
+      tag: enrich_user_agent
+      ignore_missing: true
+      ignore_failure: true
+      if: ctx.user_agent?.original != null && ctx.user_agent.original != ''
+
+  - uppercase:
+      field: cisco_secure_access.web.geo_location_of_blocked_destination_countries
+      tag: uppercase_blocked_destination_countries
+      ignore_missing: true
+      if: >-
+        ctx.cisco_secure_access?.web?.geo_location_of_blocked_destination_countries instanceof String
+        && ctx.cisco_secure_access.web.geo_location_of_blocked_destination_countries != ''
+  - split:
+      field: cisco_secure_access.web.categories
+      tag: split_categories
+      separator: '\s*,\s*'
+      if: ctx.cisco_secure_access?.web?.categories instanceof String && ctx.cisco_secure_access.web.categories != ''
+  - split:
+      field: cisco_secure_access.web.blocked_categories
+      tag: split_blocked_categories
+      separator: '\s*,\s*'
+      if: >-
+        ctx.cisco_secure_access?.web?.blocked_categories instanceof String
+        && ctx.cisco_secure_access.web.blocked_categories != ''
+  - split:
+      field: cisco_secure_access.web.identity_types
+      tag: split_identity_types
+      separator: '\s*,\s*'
+      if: >-
+        ctx.cisco_secure_access?.web?.identity_types instanceof String
+        && ctx.cisco_secure_access.web.identity_types != ''
+  - split:
+      field: cisco_secure_access.web.puas
+      tag: split_puas
+      separator: '\s*,\s*'
+      if: ctx.cisco_secure_access?.web?.puas instanceof String && ctx.cisco_secure_access.web.puas != ''
+  - split:
+      field: cisco_secure_access.web.destination_list_ids
+      tag: split_destination_list_ids
+      separator: '\s*,\s*'
+      if: >-
+        ctx.cisco_secure_access?.web?.destination_list_ids instanceof String
+        && ctx.cisco_secure_access.web.destination_list_ids != ''
+  - split:
+      field: cisco_secure_access.web.application_ids
+      tag: split_application_ids
+      separator: '\s*,\s*'
+      if: >-
+        ctx.cisco_secure_access?.web?.application_ids instanceof String
+        && ctx.cisco_secure_access.web.application_ids != ''
+  - split:
+      field: cisco_secure_access.web.warn_categories
+      tag: split_warn_categories
+      separator: '\s*,\s*'
+      if: >-
+        ctx.cisco_secure_access?.web?.warn_categories instanceof String
+        && ctx.cisco_secure_access.web.warn_categories != ''
+  - split:
+      field: cisco_secure_access.web.ai_supply_chain_categories
+      tag: split_ai_supply_chain_categories
+      separator: '\s*,\s*'
+      if: >-
+        ctx.cisco_secure_access?.web?.ai_supply_chain_categories instanceof String
+        && ctx.cisco_secure_access.web.ai_supply_chain_categories != ''
+  - split:
+      field: cisco_secure_access.web.geo_location_of_blocked_destination_countries
+      tag: split_blocked_destination_countries
+      separator: '\s*,\s*'
+      if: >-
+        ctx.cisco_secure_access?.web?.geo_location_of_blocked_destination_countries instanceof String
+        && ctx.cisco_secure_access.web.geo_location_of_blocked_destination_countries != ''
+  - script:
+      lang: painless
+      tag: split_identities
+      description: >-
+        Splits the comma-separated identities into an array. The policy identity
+        label is the primary identity and may itself contain commas, so it is
+        taken as a whole before splitting the rest.
+      if: >-
+        ctx.cisco_secure_access?.web?.identities instanceof String
+        && ctx.cisco_secure_access.web.identities != ''
+      source: |-
+        def web = ctx.cisco_secure_access.web;
+        String rest = web.identities;
+        List out = new ArrayList();
+        def primary = web.policy_identity_label;
+        if (primary instanceof String && primary.contains(',') && rest.startsWith(primary)) {
+          out.add(primary);
+          rest = rest.substring(primary.length());
+        }
+        for (String item : rest.splitOnToken(',')) {
+          String v = item.trim();
+          if (!v.isEmpty()) {
+            out.add(v);
+          }
+        }
+        web.identities = out;
+  - script:
+      lang: painless
+      tag: map_identities_by_type
+      description: >-
+        Selects the user, host and network identity labels by pairing each
+        identity with its identity type. The policy identity is considered
+        first, then the identities and identity types lists when their lengths match.
+      if: ctx.cisco_secure_access?.web != null
+      params:
+        user_types:
+          - AD Users
+          - Directory Users
+          - Users
+        host_types:
+          - AD Computers
+          - Anyconnect Roaming Client
+          - Roaming Computers
+          - Mobile Devices
+        network_types:
+          - Networks
+          - Internal Networks
+          - Sites
+          - Network Devices
+          - Network Tunnels
+          - CDFW Tunnel Device
+      source: |-
+        def web = ctx.cisco_secure_access.web;
+        List labels = new ArrayList();
+        List types = new ArrayList();
+        if (web.policy_identity_label instanceof String && web.policy_identity_type instanceof String) {
+          labels.add(web.policy_identity_label);
+          types.add(web.policy_identity_type);
+        }
+        if (web.identities instanceof List && web.identity_types instanceof List && web.identities.size() == web.identity_types.size()) {
+          labels.addAll(web.identities);
+          types.addAll(web.identity_types);
+        }
+        String user = null;
+        String host = null;
+        String network = null;
+        for (int i = 0; i < labels.size(); i++) {
+          def t = types.get(i);
+          if (user == null && params.user_types.contains(t)) {
+            user = labels.get(i);
+          } else if (host == null && params.host_types.contains(t)) {
+            host = labels.get(i);
+          } else if (network == null && params.network_types.contains(t)) {
+            network = labels.get(i);
+          }
+        }
+        if (user != null) {
+          if (ctx.user == null) {
+            ctx.user = new HashMap();
+          }
+          ctx.user.name = user;
+        }
+        if (host != null) {
+          if (ctx.host == null) {
+            ctx.host = new HashMap();
+          }
+          ctx.host.name = host;
+        }
+        if (network != null) {
+          if (ctx.network == null) {
+            ctx.network = new HashMap();
+          }
+          ctx.network.name = network;
+        }
+  - grok:
+      field: user.name
+      tag: grok_user_name
+      if: ctx.user?.name != null
+      patterns:
+        - '^%{DATA:user.full_name} \((?<user.email>%{EMAILLOCALPART:user.name}@%{HOSTNAME})\)$'
+        - '^(?<user.email>%{EMAILLOCALPART:user.name}@%{HOSTNAME})$'
+        - '^%{GREEDYDATA:user.name}$'
+  - lowercase:
+      field: host.name
+      tag: lowercase_host_name
+      ignore_missing: true
+
+  - lowercase:
+      field: json.action
+      tag: lowercase_action
+      target_field: event.action
+      ignore_missing: true
+      if: ctx.json?.action != null && ctx.json.action != ''
+  - set:
+      field: event.kind
+      tag: set_event_kind
+      value: event
+  - set:
+      field: event.category
+      tag: set_event_category
+      value: [web, network]
+  - set:
+      field: event.type
+      tag: set_event_type_allowed
+      value: [access, allowed]
+      if: ctx.event?.action == 'allowed' || ctx.event?.action == 'trusted'
+  - set:
+      field: event.type
+      tag: set_event_type_denied
+      value: [access, denied]
+      if: ctx.event?.action == 'blocked'
+  - set:
+      field: event.type
+      tag: set_event_type_access
+      value: [access]
+      if: ctx.event?.type == null
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_success
+      value: success
+      if: ctx.event?.action == 'allowed' || ctx.event?.action == 'trusted'
+  - set:
+      field: event.outcome
+      tag: set_event_outcome_failure
+      value: failure
+      if: ctx.event?.action == 'blocked'
+
+  # IP geolocation and AS lookup. The internal client IP is often private; fall
+  # back to the external client IP so a public address can still be enriched.
+  # Vendor country codes are applied afterwards and replace GeoIP country codes.
+  - geoip:
+      field: source.ip
+      tag: geoip_source_ip
+      target_field: source.geo
+      ignore_missing: true
+      if: ctx.source?.ip != null
+  - geoip:
+      field: source.nat.ip
+      tag: geoip_source_nat_ip
+      target_field: source.geo
+      ignore_missing: true
+      if: ctx.source?.geo == null && ctx.source?.nat?.ip != null
+  - geoip:
+      field: destination.ip
+      tag: geoip_destination_ip
+      target_field: destination.geo
+      ignore_missing: true
+      if: ctx.destination?.ip != null
+  - geoip:
+      database_file: GeoLite2-ASN.mmdb
+      field: source.ip
+      tag: geoip_source_asn
+      target_field: source.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      if: ctx.source?.ip != null
+  - geoip:
+      database_file: GeoLite2-ASN.mmdb
+      field: source.nat.ip
+      tag: geoip_source_nat_asn
+      target_field: source.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      if: ctx.source?.as == null && ctx.source?.nat?.ip != null
+  - geoip:
+      database_file: GeoLite2-ASN.mmdb
+      field: destination.ip
+      tag: geoip_destination_asn
+      target_field: destination.as
+      properties:
+        - asn
+        - organization_name
+      ignore_missing: true
+      if: ctx.destination?.ip != null
+  - rename:
+      field: source.as.asn
+      tag: rename_source_as_asn
+      target_field: source.as.number
+      ignore_missing: true
+  - rename:
+      field: source.as.organization_name
+      tag: rename_source_as_organization_name
+      target_field: source.as.organization.name
+      ignore_missing: true
+  - rename:
+      field: destination.as.asn
+      tag: rename_destination_as_asn
+      target_field: destination.as.number
+      ignore_missing: true
+  - rename:
+      field: destination.as.organization_name
+      tag: rename_destination_as_organization_name
+      target_field: destination.as.organization.name
+      ignore_missing: true
+  # set, not rename: GeoIP may already have written source.geo.country_iso_code.
+  - set:
+      field: source.geo.country_iso_code
+      tag: set_source_country_from_vendor
+      copy_from: json.source_country
+      override: true
+      ignore_empty_value: true
+      if: ctx.json?.source_country != null && ctx.json.source_country != ''
+  - uppercase:
+      field: source.geo.country_iso_code
+      tag: uppercase_source_country_iso_code
+      ignore_missing: true
+      if: ctx.source?.geo?.country_iso_code instanceof String && ctx.source.geo.country_iso_code != ''
+  - set:
+      field: destination.geo.country_iso_code
+      tag: set_destination_country_from_vendor
+      copy_from: cisco_secure_access.web.geo_location_of_blocked_destination_countries
+      override: true
+      if: >-
+        ctx.cisco_secure_access?.web?.geo_location_of_blocked_destination_countries instanceof List
+        && ctx.cisco_secure_access.web.geo_location_of_blocked_destination_countries.size() > 0
+  - set:
+      field: threat.indicator.name
+      tag: set_threat_indicator_name
+      copy_from: cisco_secure_access.web.amp_malware_name
+      ignore_empty_value: true
+      if: >-
+        ctx.cisco_secure_access?.web?.amp_malware_name != null
+        && ctx.cisco_secure_access.web.amp_malware_name != ''
+
+  - append:
+      field: related.ip
+      tag: append_source_ip_to_related_ip
+      value: '{{{source.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.ip != null
+  - append:
+      field: related.ip
+      tag: append_source_nat_ip_to_related_ip
+      value: '{{{source.nat.ip}}}'
+      allow_duplicates: false
+      if: ctx.source?.nat?.ip != null
+  - append:
+      field: related.ip
+      tag: append_destination_ip_to_related_ip
+      value: '{{{destination.ip}}}'
+      allow_duplicates: false
+      if: ctx.destination?.ip != null
+  - append:
+      field: related.ip
+      tag: append_egress_ip_to_related_ip
+      value: '{{{cisco_secure_access.web.egress_ip}}}'
+      allow_duplicates: false
+      if: ctx.cisco_secure_access?.web?.egress_ip != null
+  - append:
+      field: related.user
+      tag: append_user_name_to_related_user
+      value: '{{{user.name}}}'
+      allow_duplicates: false
+      if: ctx.user?.name != null
+  - append:
+      field: related.user
+      tag: append_user_email_to_related_user
+      value: '{{{user.email}}}'
+      allow_duplicates: false
+      if: ctx.user?.email != null
+  - append:
+      field: related.hosts
+      tag: append_host_name_to_related_hosts
+      value: '{{{host.name}}}'
+      allow_duplicates: false
+      if: ctx.host?.name != null
+  - append:
+      field: related.hash
+      tag: append_sha256_to_related_hash
+      value: '{{{file.hash.sha256}}}'
+      allow_duplicates: false
+      if: ctx.file?.hash?.sha256 != null && ctx.file.hash.sha256 != ''
+
+  - remove:
+      field: json
+      tag: remove_json
+      ignore_missing: true
+      description: All known fields are mapped; the remaining parsed object is dropped.
+  - script:
+      tag: script_to_drop_null_values
+      lang: painless
+      description: This script processor iterates over the whole document to remove fields with null values.
+      source: |-
+        void handleMap(Map map) {
+          map.values().removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        void handleList(List list) {
+          list.removeIf(v -> {
+            if (v instanceof Map) {
+              handleMap(v);
+            } else if (v instanceof List) {
+              handleList(v);
+            }
+            return v == null || v == '' || (v instanceof Map && v.size() == 0) || (v instanceof List && v.size() == 0)
+          });
+        }
+        handleMap(ctx);
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_error
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
+on_failure:
+  - append:
+      field: error.message
+      tag: append_pipeline_error_message
+      value: >-
+        Processor '{{{ _ingest.on_failure_processor_type }}}'
+        {{{#_ingest.on_failure_processor_tag}}}with tag '{{{ _ingest.on_failure_processor_tag }}}'
+        {{{/_ingest.on_failure_processor_tag}}}in pipeline '{{{ _ingest.pipeline }}}'
+        failed with message '{{{ _ingest.on_failure_message }}}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event_on_pipeline_error
+      value: preserve_original_event
+      allow_duplicates: false
