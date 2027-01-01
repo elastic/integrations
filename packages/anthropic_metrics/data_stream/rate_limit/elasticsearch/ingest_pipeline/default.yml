@@ -4,7 +4,7 @@ processors:
   - set:
       field: ecs.version
       tag: set_ecs_version
-      value: '9.3.0'
+      value: '9.6.0'
   - remove:
       field:
         - organization
@@ -71,6 +71,15 @@ processors:
       field: '@timestamp'
       tag: set_timestamp_to_ingest_time
       copy_from: _ingest.timestamp
+  - set:
+      tag: set_gen_ai_provider_name
+      field: gen_ai.provider.name
+      value: anthropic
+  - set:
+      tag: set_gen_ai_request_model
+      field: gen_ai.request.model
+      copy_from: anthropic.rate_limit.models
+      if: ctx.anthropic?.rate_limit?.models instanceof List && ctx.anthropic.rate_limit.models.size() > 0
   - set:
       field: event.kind
       tag: set_event_kind
