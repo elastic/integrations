@@ -1,0 +1,39 @@
+rules:
+- path: /dna/system/api/v1/auth/token
+  methods:
+  - POST
+  request_headers:
+    Authorization:
+    - Basic c3ZjLWVsYXN0aWM6dGVzdC1wYXNzd29yZA==
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"Token\": \"catalyst-token-1\"\n}"
+- path: /dna/data/api/v1/event/event-series/audit-logs
+  methods:
+  - GET
+  request_headers:
+    X-Auth-Token:
+    - catalyst-token-1
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "[\n  {\n    \"version\": \"1.0.0\",\n    \"instanceId\": \"c8ef37a4-1d2b-4c3e-9f80-000000000001\",\n    \"eventId\": \"AUDIT_LOG_EVENT\",\n    \"namespace\": \"AUDIT_LOG\",\n    \"name\": \"AUDIT_LOG\",\n    \"description\": \"Executing command 'interface GigabitEthernet1/0/1 shutdown' on device 10.10.20.51\",\n    \"type\": \"AUDIT_LOG\",\n    \"category\": \"INFO\",\n    \"domain\": \"Audit\",\n    \"subDomain\": \"\",\n    \"severity\": 1,\n    \"source\": \"NA\",\n    \"timestamp\": 1796119200000,\n    \"tags\": [],\n    \"details\": {\n      \"requestPayloadDescriptor\": \"CLI\",\n      \"requestPayload\": \"interface Gi1/0/1\\nshutdown\"\n    },\n    \"tntId\": \"5f0a1b2c3d4e5f60718293a4\",\n    \"userId\": \"netadmin\",\n    \"additionalDetails\": {\n      \"clientIP\": \"10.10.20.100\",\n      \"deviceIP\": \"10.10.20.51\"\n    },\n    \"childCount\": \"0\",\n    \"tenantId\": \"SYS0\"\n  },\n  {\n    \"version\": \"1.0.0\",\n    \"instanceId\": \"c8ef37a4-1d2b-4c3e-9f80-000000000002\"\
+      ,\n    \"eventId\": \"AUDIT_LOG_EVENT\",\n    \"namespace\": \"AUDIT_LOG\",\n    \"name\": \"AUDIT_LOG\",\n    \"description\": \"User netadmin logged in\",\n    \"type\": \"AUDIT_LOG\",\n    \"category\": \"INFO\",\n    \"domain\": \"Audit\",\n    \"severity\": 1,\n    \"source\": \"NA\",\n    \"timestamp\": 1796119260000,\n    \"tags\": [],\n    \"userId\": \"netadmin\",\n    \"additionalDetails\": {\n      \"clientIP\": \"10.10.20.100\"\n    },\n    \"childCount\": \"0\",\n    \"tenantId\": \"SYS0\"\n  }\n]"
+- path: /dna/intent/api/v1/issues
+  methods:
+  - GET
+  request_headers:
+    X-Auth-Token:
+    - catalyst-token-1
+  responses:
+  - status_code: 200
+    headers:
+      Content-Type:
+      - application/json
+    body: "{\n  \"version\": \"1.0\",\n  \"totalCount\": 2,\n  \"response\": [\n    {\n      \"issueId\": \"1a2b3c4d-0000-4000-8000-000000000001\",\n      \"name\": \"Interface GigabitEthernet1/0/24 is down on switch SW-ACC-01\",\n      \"siteId\": \"site-paris-hq\",\n      \"deviceId\": \"dev-0001\",\n      \"deviceRole\": \"ACCESS\",\n      \"aiDriven\": \"No\",\n      \"clientMac\": null,\n      \"issue_occurence_count\": 3,\n      \"status\": \"active\",\n      \"priority\": \"P2\",\n      \"category\": \"Connectivity\",\n      \"last_occurence_time\": 1796119500000\n    },\n    {\n      \"issueId\": \"1a2b3c4d-0000-4000-8000-000000000002\",\n      \"name\": \"Wireless client onboarding failures on AP-3F-07\",\n      \"siteId\": \"site-paris-hq\",\n      \"deviceId\": \"dev-0042\",\n      \"deviceRole\": \"ACCESS_POINT\",\n      \"aiDriven\": \"Yes\",\n      \"clientMac\": \"AA:BB:CC:11:22:33\",\n      \"issue_occurence_count\": 12,\n      \"status\": \"active\",\n      \"priority\"\
+      : \"P3\",\n      \"category\": \"Onboarding\",\n      \"last_occurence_time\": 1796119560000\n    }\n  ]\n}"
