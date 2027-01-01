@@ -3,7 +3,7 @@ description: Pipeline for audio_transcriptions usage.
 processors:
     - set:
         field: ecs.version
-        value: '9.3.0'
+        value: '9.6.0'
     - set:
         field: event.created
         copy_from: '@timestamp'
@@ -38,6 +38,12 @@ processors:
         field: openai.audio_transcriptions.model
         target_field: openai.base.model
         ignore_missing: true
+    - remove:
+        tag: remove_null_base_model
+        field: openai.base.model
+        description: Drop a null model. The usage API can send null, and model is a keyword.
+        ignore_missing: true
+        if: ctx.openai?.base?.model == null
     - rename:
         field: openai.audio_transcriptions.project_id
         target_field: openai.base.project_id
@@ -58,6 +64,24 @@ processors:
         field: openai.audio_transcriptions.object
         target_field: openai.base.usage_object_type
         ignore_missing: true
+    - set:
+        tag: set_gen_ai_provider_name
+        field: gen_ai.provider.name
+        value: openai
+    - set:
+        tag: set_gen_ai_request_model
+        field: gen_ai.request.model
+        copy_from: openai.base.model
+        description: The usage API gives one model name per bucket, usually the dated snapshot that served the calls, so it fills both the request and the response model.
+        ignore_empty_value: true
+        if: ctx.openai?.base?.model != null
+    - set:
+        tag: set_gen_ai_response_model
+        field: gen_ai.response.model
+        copy_from: openai.base.model
+        description: Same bucket model name as gen_ai.request.model.
+        ignore_empty_value: true
+        if: ctx.openai?.base?.model != null
     - date:
         field: openai.audio_transcriptions.start_time
         target_field: openai.base.start_time
