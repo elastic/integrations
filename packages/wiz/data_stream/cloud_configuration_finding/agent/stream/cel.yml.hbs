@@ -90,7 +90,7 @@ program: |
         "query": state.query,
         "variables": {
           "first": state.batch_size,
-          "after": state.?end_cursor.value.orValue(null),
+          "after": state.want_more ? state.?end_cursor.value.orValue(null) : null,
           "filterBy": {
             "updatedAt": {
               "after": state.want_more ?
@@ -139,7 +139,12 @@ program: |
           }
         :
           {
-            "events": [],
+            "events": {
+              "error": {
+                "code": "graphql",
+                "message": "POST:" + string(resp.Body),
+              },
+            },
             "want_more": false,
           }
         )
