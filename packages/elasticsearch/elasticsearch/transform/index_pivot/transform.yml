@@ -75,6 +75,8 @@ pivot:
           - field: "elasticsearch.index.total.search.query_time_in_millis"
           - field: "elasticsearch.index.total.indexing.index_total"
           - field: "elasticsearch.index.total.indexing.index_time_in_millis"
+          - field: "elasticsearch.index.shards.total"
+          - field: "elasticsearch.index.shards.primaries"
         sort:
           "@timestamp": "asc"
     # Metrics at the end of the interval
@@ -93,6 +95,8 @@ pivot:
           - field: "elasticsearch.index.total.search.query_time_in_millis"
           - field: "elasticsearch.index.total.indexing.index_total"
           - field: "elasticsearch.index.total.indexing.index_time_in_millis"
+          - field: "elasticsearch.index.shards.total"
+          - field: "elasticsearch.index.shards.primaries"
         sort:
           "@timestamp": "desc"
     # For each gathered metric, calculate the delta
@@ -138,6 +142,20 @@ pivot:
           start: "start[elasticsearch.index.total.indexing.index_time_in_millis]"
           end: "end[elasticsearch.index.total.indexing.index_time_in_millis]"
         script: "Math.max(0, params.end-params.start)"
+    # Shard counts are gauges, not cumulative counters, so the delta is left
+    # signed, so lowering number_of_replicas gives a negative total_delta.
+    elasticsearch.index.shards.total_delta:
+      bucket_script:
+        buckets_path:
+          start: "start[elasticsearch.index.shards.total]"
+          end: "end[elasticsearch.index.shards.total]"
+        script: "params.end-params.start"
+    elasticsearch.index.shards.primaries_delta:
+      bucket_script:
+        buckets_path:
+          start: "start[elasticsearch.index.shards.primaries]"
+          end: "end[elasticsearch.index.shards.primaries]"
+        script: "params.end-params.start"
 dest:
   index: "monitoring-indices"
   pipeline: '{{ ingestPipelineName "monitoring_indices" }}'
@@ -152,5 +170,5 @@ sync:
     delay: 60s
     field: '@timestamp'
 _meta:
-  fleet_transform_version: 0.6.0
+  fleet_transform_version: 0.7.0
   run_as_kibana_system: false
