@@ -1,0 +1,102 @@
+config_version: 2
+interval: {{interval}}
+resource.tracer:
+  enabled: {{enable_request_tracer}}
+  filename: "../../logs/cel/http-request-trace-*.ndjson"
+  maxbackups: 5
+{{#if proxy_url}}
+resource.proxy_url: {{proxy_url}}
+{{/if}}
+{{#if ssl}}
+resource.ssl: {{ssl}}
+{{/if}}
+{{#if http_client_timeout}}
+resource.timeout: {{http_client_timeout}}
+{{/if}}
+resource.url: {{url}}
+state:
+  username: {{escape_string username}}
+  api_key: {{escape_string api_key}}
+  multi_tenant: {{multi_tenant}}
+  delay: {{delay}}
+  initial_interval: {{initial_interval}}
+  page_size: {{page_size}}
+redact:
+  fields:
+    - api_key
+program: |-
+  state.?cursor.since.orValue((now - duration(state.initial_interval)).format("2006-01-02T15:04:05Z")).as(since,
+    (now - duration(state.delay)).format("2006-01-02T15:04:05Z").as(latest,
+      (
+        (state.?until.orValue(null) != null) ?
+          state.until
+        : (state.multi_tenant && since.substring(0, 10) < latest.substring(0, 10)) ?
+          (timestamp(since.substring(0, 10) + "T00:00:00Z") + duration("24h")).format("2006-01-02T15:04:05Z")
+        :
+          latest
+      ).as(until, (until <= since) ?
+        state.with({"events": [], "want_more": false, "next_page": null, "until": null})
+      :
+        request(
+          "GET",
+          state.url.trim_right("/") + (state.multi_tenant ? "/audit_logs?" : "/admin/audit_logs?") + {
+            "startDate": [state.multi_tenant ? (since.substring(0, 10)) : (since.substring(0, 19))],
+            ?"endDate": state.multi_tenant ? optional.none() : optional.of([until.substring(0, 19)]),
+            "limit": [string(int(state.page_size))],
+            ?"cursor": (state.?next_page.orValue(null) != null) ? optional.of([string(state.next_page)]) : optional.none(),
+          }.format_query()
+        ).with(
+          {
+            "Header": {"Accept": ["application/json"], "Authorization": ["Basic " + (state.username + ":" + state.api_key).base64()]},
+          }
+        ).do_request().as(resp, (resp.StatusCode == 200) ?
+          resp.Body.decode_json().as(body,
+            body.?audit_logs.orValue([]).filter(e, !state.multi_tenant || !has(e.timestamp) ||
+            timestamp(e.timestamp) >= timestamp(since) && timestamp(e.timestamp) < timestamp(until)).as(data,
+              (body.?next_cursor.orValue(null) != null && body.next_cursor != "").as(more,
+                state.with(
+                  {
+                    "events": (size(data) > 0) ? data.map(e, {"message": e.encode_json()}) : [{"message": "retry"}],
+                    "want_more": more || state.multi_tenant && until.endsWith("T00:00:00Z") &&
+                    until < latest,
+                    "next_page": more ? dyn(body.next_cursor) : null,
+                    "until": more ? dyn(until) : null,
+                    "cursor": {"since": more ? since : until},
+                  }
+                )
+              )
+            )
+          )
+        :
+          state.with(
+            {
+              "events": {
+                "error": {
+                  "code": string(resp.StatusCode),
+                  "id": string(resp.Status),
+                  "message": "GET audit_logs: " + ((size(resp.Body) != 0) ? string(resp.Body) : (string(resp.Status) + " (" + string(resp.StatusCode) + ")")),
+                },
+              },
+              "want_more": false,
+              "next_page": null,
+              "until": null,
+            }
+          )
+        )
+      )
+    )
+  )
+tags:
+{{#if preserve_original_event}}
+  - preserve_original_event
+{{/if}}
+{{#each tags as |tag|}}
+  - {{tag}}
+{{/each}}
+{{#contains "forwarded" tags}}
+publisher_pipeline.disable_host: true
+{{/contains}}
+{{#if processors}}
+processors:
+{{processors}}
+{{/if}}

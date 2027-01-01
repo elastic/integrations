@@ -1,0 +1,95 @@
+format_version: 3.6.5
+name: weights_and_biases
+title: Weights & Biases
+version: 0.1.0
+source:
+  license: Elastic-2.0
+description: Collect audit logs from Weights & Biases with Elastic Agent.
+type: integration
+categories:
+- security
+- application_observability
+conditions:
+  kibana:
+    version: ^9.4.0
+  elastic:
+    subscription: basic
+icons:
+- src: /img/weights_and_biases-logo.svg
+  title: Weights & Biases logo
+  size: 216x216
+  type: image/svg+xml
+policy_templates:
+- name: weights_and_biases
+  title: Weights & Biases
+  description: Collect audit logs from Weights & Biases with Elastic Agent.
+  deployment_modes:
+    default:
+      enabled: true
+    agentless:
+      enabled: true
+      release: beta
+      organization: security
+      division: engineering
+      team: security-service-integrations
+  inputs:
+  - type: cel
+    title: Collect Weights & Biases data via API
+    description: Collecting the Weights & Biases audit logs through the REST API.
+    vars:
+    - name: url
+      type: text
+      title: Weights & Biases URL
+      description: '`https://api.wandb.ai` for Multi-tenant Cloud, `https://<instance>.wandb.io` for Dedicated Cloud, or the address of your Self-Managed platform.'
+      multi: false
+      required: true
+      show_user: true
+      default: https://api.wandb.ai
+    - name: api_key
+      type: password
+      title: API Key
+      description: API key of the administrator.
+      multi: false
+      required: true
+      show_user: true
+      secret: true
+    - name: username
+      type: text
+      title: Username
+      description: Weights & Biases user name of an organization or instance administrator.
+      multi: false
+      required: true
+      show_user: true
+    - name: multi_tenant
+      type: bool
+      title: Multi-tenant Cloud
+      description: Turn on for the Multi-tenant Cloud (`api.wandb.ai`). Turn off for Dedicated Cloud and Self-Managed, which have another audit log API.
+      multi: false
+      required: true
+      show_user: true
+      default: true
+    - name: http_client_timeout
+      type: text
+      title: HTTP Client Timeout
+      description: Duration before declaring that the HTTP client connection has timed out. Valid time units are ns, us, ms, s, m, h.
+      multi: false
+      required: false
+      show_user: false
+      default: 30s
+    - name: proxy_url
+      type: text
+      title: Proxy URL
+      description: URL to proxy connections in the form of http\[s\]://<user>:<password>@<server name/ip>:<port>. Please ensure your username and password are in URL encoded format.
+      multi: false
+      required: false
+      show_user: false
+    - name: ssl
+      type: yaml
+      title: SSL Configuration
+      description: SSL configuration options. See [documentation](https://www.elastic.co/guide/en/beats/filebeat/current/configuration-ssl.html#ssl-common-config) for details.
+      multi: false
+      required: false
+      show_user: false
+owner:
+  github: zmour
+  type: community
