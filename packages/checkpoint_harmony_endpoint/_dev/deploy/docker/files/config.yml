@@ -679,6 +679,14 @@ rules:
           }
 
 # Zero Phishing
+  # Regression test for the empty "Done" path: the first query uses an initial_interval of
+  # 1000000h (see data_stream/zerophishing/_dev/test/system/test-default-config.yml), so its
+  # startTime falls in the 1900s and returns a task that finishes with no results. The input must
+  # then advance startTime to the previous endTime (a 2000s timestamp), which is the only query
+  # that returns events. If startTime is not advanced, every query starts in the 1900s, matches
+  # this rule again, and no documents are ever produced.
+  # It also matches the follow-up query that starts at the newest record time
+  # (2024-09-02T08:51:08Z), so a later cycle doesn't index the same 3 events again.
   - path: /app/laas-logs-api/api/logs_query
     methods: ["POST"]
     request_headers:
@@ -688,7 +696,51 @@ rules:
         - "application/json"
       Authorization:
         - "Bearer testauthtoken"
-    request_body: /^\{\"cloudService\":\"Harmony Endpoint\",\"filter\":\"product:\\\"Zero Phishing\\\"\",\"limit\":[0-9]+,\"pageLimit\":[0-9]+,\"timeframe\":\{\"endTime\":\"[0-9T\:\-Z]+\",\"startTime\":\"[0-9T\:\-Z]+\"\}\}/
+    request_body: /^\{\"cloudService\":\"Harmony Endpoint\",\"filter\":\"product:\\\"Zero Phishing\\\"\",\"limit\":[0-9]+,\"pageLimit\":[0-9]+,\"timeframe\":\{\"endTime\":\"[0-9T\:\-Z]+\",\"startTime\":\"(19[0-9]{2}\-[0-9T\:\-Z]+|2024\-09\-02T08\:51\:08Z)\"\}\}/
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |
+          {
+            "success": true,
+            "data": {
+              "taskId": "testtaskid-empty"
+            }
+          }
+  - path: /app/laas-logs-api/api/logs_query/testtaskid-empty
+    methods: ["GET"]
+    request_headers:
+      Accept:
+        - "application/json"
+      Content-Type:
+        - "application/json"
+      Authorization:
+        - "Bearer testauthtoken"
+    responses:
+      - status_code: 200
+        headers:
+          Content-Type:
+            - "application/json"
+        body: |
+          {
+            "success": true,
+            "data": {
+              "state": "Done",
+              "pageTokens": []
+            }
+          }
+  - path: /app/laas-logs-api/api/logs_query
+    methods: ["POST"]
+    request_headers:
+      Accept:
+        - "application/json"
+      Content-Type:
+        - "application/json"
+      Authorization:
+        - "Bearer testauthtoken"
+    request_body: /^\{\"cloudService\":\"Harmony Endpoint\",\"filter\":\"product:\\\"Zero Phishing\\\"\",\"limit\":[0-9]+,\"pageLimit\":[0-9]+,\"timeframe\":\{\"endTime\":\"[0-9T\:\-Z]+\",\"startTime\":\"20[0-9]{2}\-[0-9T\:\-Z]+\"\}\}/
     responses:
       - status_code: 200
         headers:
