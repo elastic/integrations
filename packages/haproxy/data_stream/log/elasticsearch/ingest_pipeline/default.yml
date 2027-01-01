@@ -210,7 +210,29 @@ processors:
           }
         }
         handleMap(ctx);
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind_local_failure
+      value: pipeline_error
+      if: ctx.error?.message != null
+      description: Local on_failure handlers of the grok and date processors only append error.message, so mark those documents here.
+  - append:
+      field: tags
+      tag: append_preserve_original_event_local_failure
+      value: preserve_original_event
+      allow_duplicates: false
+      if: ctx.error?.message != null
 on_failure:
   - set:
       field: error.message
+      tag: set_pipeline_error_message
       value: '{{ _ingest.on_failure_message }}'
+  - set:
+      field: event.kind
+      tag: set_pipeline_error_to_event_kind
+      value: pipeline_error
+  - append:
+      field: tags
+      tag: append_preserve_original_event
+      value: preserve_original_event
+      allow_duplicates: false

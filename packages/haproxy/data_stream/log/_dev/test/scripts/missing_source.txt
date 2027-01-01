@@ -22,8 +22,9 @@ stdout '^2$'
 exec jq -s 'all((.error.message | tostring | contains("Provided Grok expressions do not match field value")) and (.error.message | tostring | contains("haproxy.request_date")) and (.error.message | tostring | contains("null def reference") | not))' got.json
 stdout '^true$'
 
-# Both append conditions skip safely despite destination.ip being present.
-exec jq -s 'all(.event.kind == "event" and .related.ip == ["10.0.0.1"] and (.event | has("category") | not) and (.event | has("type") | not))' got.json
+# Both append conditions skip safely despite destination.ip being present, and the
+# local grok/date failures are marked as pipeline_error with the original preserved.
+exec jq -s 'all(.event.kind == "pipeline_error" and (.tags | index("preserve_original_event") != null) and .related.ip == ["10.0.0.1"] and (.event | has("category") | not) and (.event | has("type") | not))' got.json
 stdout '^true$'
 
 # Downstream cleanup removes _conf and strips the explicit null source field.
