@@ -326,7 +326,6 @@ The keys in this format are named like the data stream's fields, so they differ 
 | event.dataset | Event dataset | constant_keyword |
 | event.module | Event module | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
-| log.offset | Log offset. | long |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |
 | zscaler_zpa.app_connector_status.connector.group | The App Connector group name. | keyword |
 | zscaler_zpa.app_connector_status.connector.name | The App Connector name. | keyword |
@@ -509,7 +508,6 @@ An example event for `app_connector_status` looks as following:
 | event.dataset | Event dataset | constant_keyword |
 | event.module | Event module | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
-| log.offset | Log offset. | long |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |
 | zscaler_zpa.audit.client_audit_update | The flag to represent if the event is a client Audit log. | long |
 | zscaler_zpa.audit.object.id | The ID associated with the object name. | keyword |
@@ -637,7 +635,6 @@ An example event for `audit` looks as following:
 | event.dataset | Event dataset | constant_keyword |
 | event.module | Event module | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
-| log.offset | Log offset. | long |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |
 | zscaler_zpa.browser_access.client_private_ip | The private IP address of the user's device. | ip |
 | zscaler_zpa.browser_access.connection.id | The application connection ID. | keyword |
@@ -848,7 +845,6 @@ An example event for `browser_access` looks as following:
 | event.dataset | Event dataset | constant_keyword |
 | event.module | Event module | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
-| log.offset | Log offset. | long |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |
 | zscaler_zpa.user_activity.app_group | The application group name. | keyword |
 | zscaler_zpa.user_activity.app_learn_time | Time in microseconds taken for App Connectors to learn about the requested application and report the learned information to the central authority. | long |
@@ -1083,7 +1079,6 @@ An example event for `user_activity` looks as following:
 | event.dataset | Event dataset | constant_keyword |
 | event.module | Event module | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
-| log.offset | Log offset. | long |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |
 | zscaler_zpa.user_status.client.type | The client type for the request (i.e., Zscaler Client Connector, ZPA LSS, or Web Browser). | keyword |
 | zscaler_zpa.user_status.fqdn.registered | The status of the hostname for the client-to-client connection. The expected values for this field are true or false. | boolean |
@@ -1261,7 +1256,6 @@ An example event for `user_status` looks as following:
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |
 | input.type | Type of filebeat input. | keyword |  |
-| log.offset | Log offset. | long |  |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |  |
 | zscaler_zpa.app_protection.actions | The inspection control actions. | keyword |  |
 | zscaler_zpa.app_protection.application | The application. | keyword |  |
@@ -1495,7 +1489,6 @@ An example event for `app_protection` looks as following:
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
-| log.offset | Log offset. | long |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |
 | zscaler_zpa.microsegmentation_flow.agent_id | The Microsegmentation agent ID. | keyword |
 | zscaler_zpa.microsegmentation_flow.agent_name | The Microsegmentation agent name. | keyword |
@@ -1636,7 +1629,6 @@ An example event for `microsegmentation_flow` looks as following:
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
-| log.offset | Log offset. | long |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |
 | zscaler_zpa.private_service_edge_status.bytes_rx_interface | The bytes received on the interface. | long |
 | zscaler_zpa.private_service_edge_status.bytes_tx_interface | The bytes transmitted on the interface. | long |
@@ -1795,7 +1787,6 @@ An example event for `private_service_edge_status` looks as following:
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |
 | input.type | Type of filebeat input. | keyword |
-| log.offset | Log offset. | long |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |
 | zscaler_zpa.private_cloud_controller_status.bytes_rx_interface | The bytes received on the interface. | long |
 | zscaler_zpa.private_cloud_controller_status.bytes_tx_interface | The bytes transmitted on the interface. | long |
@@ -1960,7 +1951,6 @@ An example event for `private_cloud_controller_status` looks as following:
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |  |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |  |
 | input.type | Type of filebeat input. | keyword |  |  |
-| log.offset | Log offset. | long |  |  |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |  |  |
 | zscaler_zpa.app_connector_metrics.active_connections_to_private_se | The number of active M-Tunnel connections to Private Service Edges. | long |  | gauge |
 | zscaler_zpa.app_connector_metrics.active_connections_to_public_se | The number of active M-Tunnel connections to Public Service Edges. | long |  | gauge |
@@ -2098,7 +2088,6 @@ An example event for `app_connector` looks as following:
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |  |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |  |
 | input.type | Type of filebeat input. | keyword |  |  |
-| log.offset | Log offset. | long |  |  |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |  |  |
 | zscaler_zpa.private_service_edge_metrics.available_disk_bytes | The free disk space available. | long | byte | gauge |
 | zscaler_zpa.private_service_edge_metrics.available_ports | The number of usable ports. | long |  | gauge |
@@ -2206,7 +2195,6 @@ An example event for `private_service_edge` looks as following:
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |  |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |  |
 | input.type | Type of filebeat input. | keyword |  |  |
-| log.offset | Log offset. | long |  |  |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |  |  |
 | zscaler_zpa.private_cloud_controller_metrics.available_disk_bytes | The free disk space available. | long | byte | gauge |
 | zscaler_zpa.private_cloud_controller_metrics.available_ports | The number of usable ports. | long |  | gauge |
@@ -2312,7 +2300,6 @@ An example event for `private_cloud_controller` looks as following:
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |
 | input.type | Type of filebeat input. | keyword |  |
-| log.offset | Log offset. | long |  |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |  |
 | zscaler_zpa.krb_inspection.actions | The inspection control actions. | keyword |  |
 | zscaler_zpa.krb_inspection.application | The application. | keyword |  |
@@ -2472,7 +2459,6 @@ An example event for `krb_inspection` looks as following:
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |
 | input.type | Type of filebeat input. | keyword |  |
-| log.offset | Log offset. | long |  |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |  |
 | zscaler_zpa.ldap_inspection.acl_query_requests | The number of LDAP ACL query requests. | long |  |
 | zscaler_zpa.ldap_inspection.actions | The inspection control actions. | keyword |  |
@@ -2638,7 +2624,6 @@ An example event for `ldap_inspection` looks as following:
 | event.dataset | Name of the dataset. If an event source publishes more than one type of log or events (e.g. access log, error log), the dataset is used to specify which one the event comes from. It's recommended but not required to start the dataset name with the module name, followed by a dot, then the dataset name. | constant_keyword |  |
 | event.module | Name of the module this data is coming from. If your monitoring agent supports the concept of modules or plugins to process events of a given source (e.g. Apache logs), `event.module` should contain the name of this module. | constant_keyword |  |
 | input.type | Type of filebeat input. | keyword |  |
-| log.offset | Log offset. | long |  |
 | log.source.address | Source address from which the log event was read / sent from. | keyword |  |
 | zscaler_zpa.smb_inspection.actions | The inspection control actions. | keyword |  |
 | zscaler_zpa.smb_inspection.application | The application. | keyword |  |
