@@ -135,6 +135,12 @@ processors:
     ignore_empty_value: true
     if: ctx.stripe?.event?.account != null
     tag: set_organization_id_6bae7946
+- set:
+    field: organization.id
+    copy_from: stripe.event.context
+    ignore_empty_value: true
+    if: ctx.organization?.id == null && ctx.stripe?.event?.context != null
+    tag: set_organization_id_from_context
 - convert:
     field: organization.id
     type: string
@@ -198,6 +204,12 @@ processors:
     if: ctx.stripe?.event?.data?.object?.charge != null
     tag: set_stripe_event_resource_charge_25df5349
 - set:
+    field: stripe.event.resource.charge
+    copy_from: stripe.event.data.object.latest_charge
+    ignore_empty_value: true
+    if: ctx.stripe?.event?.data?.object?.latest_charge instanceof String
+    tag: set_stripe_event_resource_charge_from_latest_charge
+- set:
     field: stripe.event.resource.customer
     copy_from: stripe.event.data.object.customer
     ignore_empty_value: true
@@ -210,11 +222,23 @@ processors:
     if: ctx.stripe?.event?.data?.object?.payment_intent != null
     tag: set_stripe_event_resource_payment_intent_1a3c29e3
 - set:
+    field: stripe.event.resource.payment_intent
+    copy_from: stripe.event.data.object.id
+    ignore_empty_value: true
+    if: ctx.stripe?.event?.data?.object?.object == 'payment_intent'
+    tag: set_stripe_event_resource_payment_intent_from_id
+- set:
     field: stripe.event.resource.failure_code
     copy_from: stripe.event.data.object.failure_code
     ignore_empty_value: true
     if: ctx.stripe?.event?.data?.object?.failure_code != null
     tag: set_stripe_event_resource_failure_code_ccdcac48
+- set:
+    field: stripe.event.resource.failure_code
+    copy_from: stripe.event.data.object.last_payment_error.code
+    ignore_empty_value: true
+    if: ctx.stripe?.event?.data?.object?.last_payment_error?.code != null
+    tag: set_stripe_event_resource_failure_code_from_last_payment_error
 - set:
     field: stripe.event.resource.fraud_type
     copy_from: stripe.event.data.object.fraud_type
@@ -313,6 +337,7 @@ processors:
 - remove:
     field:
     - stripe.event.account
+    - stripe.event.context
     - stripe.event.data.object.ip_address
     - stripe.event.id
     - stripe.event.type
